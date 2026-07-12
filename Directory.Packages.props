@@ -1,0 +1,57 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Platform Shared -->
+    <PackageVersion Include="Platform.Shared.Kernel" Version="1.0.0" />
+    <PackageVersion Include="Platform.Shared.Contracts" Version="1.0.0" />
+    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.0.0" />
+    <PackageVersion Include="Platform.Shared.Web" Version="1.0.0" />
+    <PackageVersion Include="Platform.Shared.Security" Version="1.0.0" />
+    <PackageVersion Include="Platform.Shared.Messaging" Version="1.0.0" />
+    <PackageVersion Include="Platform.Shared.Storage" Version="1.0.0" />
+
+    <!-- ASP.NET Core -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
+
+    <!-- EF Core -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.9" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.9" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+
+    <!-- OpenIddict -->
+    <PackageVersion Include="OpenIddict.AspNetCore" Version="6.1.0" />
+    <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="6.1.0" />
+
+    <!-- MediatR + FluentValidation -->
+    <PackageVersion Include="MediatR" Version="12.4.1" />
+    <PackageVersion Include="FluentValidation" Version="11.11.0" />
+    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
+
+    <!-- MassTransit + Kafka -->
+    <PackageVersion Include="MassTransit" Version="8.3.4" />
+    <PackageVersion Include="MassTransit.Kafka" Version="8.3.4" />
+    <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="8.3.4" />
+
+    <!-- Storage (S3) -->
+    <PackageVersion Include="AWSSDK.S3" Version="3.7.412.0" />
+
+    <!-- Observability -->
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.11.1" />
+    <PackageVersion Include="Serilog" Version="4.2.0" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="9.0.0" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.0.0" />
+
+    <!-- Testing -->
+    <PackageVersion Include="NUnit" Version="4.3.2" />
+    <PackageVersion Include="NUnit.Analyzers" Version="4.6.0" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="4.6.0" />
+    <PackageVersion Include="FluentAssertions" Version="7.1.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.2.0" />
+  </ItemGroup>
+</Project>
