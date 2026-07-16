@@ -38,23 +38,25 @@ public static class IdentityEndpoints
         IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
             return Results.Unauthorized();
+        }
 
-        var result = await mediator.Send(new GetMyProfileQuery(userId), ct).ConfigureAwait(false);
+        var result = await mediator.Send(new GetMyProfileQuery(userId), ct);
         return result is null ? Results.NotFound() : Results.Ok(result);
     }
 
     private static async Task<IResult> GetPlayerById(
         Guid id, IMediator mediator, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetPlayerByIdQuery(id), ct).ConfigureAwait(false);
+        var result = await mediator.Send(new GetPlayerByIdQuery(id), ct);
         return result is null ? Results.NotFound() : Results.Ok(result);
     }
 
     private static async Task<IResult> GetOnlinePlayers(
         IMediator mediator, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetOnlinePlayersQuery(), ct).ConfigureAwait(false);
+        var result = await mediator.Send(new GetOnlinePlayersQuery(), ct);
         return Results.Ok(result);
     }
 
@@ -62,16 +64,20 @@ public static class IdentityEndpoints
         HttpRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
             return Results.Unauthorized();
+        }
 
-        var form = await request.ReadFormAsync(ct).ConfigureAwait(false);
+        var form = await request.ReadFormAsync(ct);
         var file = form.Files.GetFile("file");
         if (file is null)
+        {
             return Results.BadRequest(new { error = "File is required." });
+        }
 
-        await using var stream = file.OpenReadStream().ConfigureAwait(false);
+        await using var stream = file.OpenReadStream();
         var cmd = new UploadAvatarCommand(userId, stream, file.ContentType, file.FileName);
-        var objectKey = await mediator.Send(cmd, ct).ConfigureAwait(false);
+        var objectKey = await mediator.Send(cmd, ct);
         return Results.Ok(new { avatarObjectKey = objectKey });
     }
 
@@ -79,10 +85,12 @@ public static class IdentityEndpoints
         UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
             return Results.Unauthorized();
+        }
 
         var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
-        var result = await mediator.Send(cmd, ct).ConfigureAwait(false);
+        var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
     }
 
@@ -90,24 +98,26 @@ public static class IdentityEndpoints
         Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var adminId))
+        {
             return Results.Unauthorized();
+        }
 
         var cmd = new BanPlayerCommand(id, adminId, request.Reason);
-        var result = await mediator.Send(cmd, ct).ConfigureAwait(false);
+        var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
     }
 
     private static async Task<IResult> UnbanPlayer(
         Guid id, IMediator mediator, CancellationToken ct)
     {
-        var result = await mediator.Send(new UnbanPlayerCommand(id), ct).ConfigureAwait(false);
+        var result = await mediator.Send(new UnbanPlayerCommand(id), ct);
         return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
     }
 
     private static async Task<IResult> GetAdminPlayers(
         [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
     {
-        var (items, totalCount) = await mediator.Send(new GetAdminPlayersQuery(page, pageSize), ct).ConfigureAwait(false);
+        var (items, totalCount) = await mediator.Send(new GetAdminPlayersQuery(page, pageSize), ct);
         return Results.Ok(PageResult<PlayerProfileDto>.Create(items, totalCount, page, pageSize));
     }
 }

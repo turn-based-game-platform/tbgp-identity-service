@@ -10,9 +10,11 @@ public sealed class UpdateDisplayNameCommandHandler(IPlayerProfileRepository rep
 {
     public async Task<Result> Handle(UpdateDisplayNameCommand cmd, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct).ConfigureAwait(false);
+        var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct);
         if (profile is null)
+        {
             return DomainErrors.PlayerProfile.NotFoundByUserId(cmd.PlayerId);
+        }
 
         return profile.SetDisplayName(cmd.DisplayName);
     }

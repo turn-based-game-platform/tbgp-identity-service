@@ -9,18 +9,18 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
 {
     public async Task<PlayerProfile?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
-        return await context.PlayerProfiles.FindAsync([id], ct).ConfigureAwait(false);
+        return await context.PlayerProfiles.FindAsync([id], ct);
     }
 
     public async Task<PlayerProfile?> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
     {
         return await context.PlayerProfiles
-            .FirstOrDefaultAsync(p => p.UserId == userId, ct).ConfigureAwait(false);
+            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
     }
 
     public async Task AddAsync(PlayerProfile profile, CancellationToken ct = default)
     {
-        await context.PlayerProfiles.AddAsync(profile, ct).ConfigureAwait(false);
+        await context.PlayerProfiles.AddAsync(profile, ct);
     }
 
     public async Task<List<PlayerProfile>> GetOnlinePlayersAsync(CancellationToken ct = default)
@@ -28,19 +28,19 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         return await context.PlayerProfiles
             .Where(p => !p.IsBanned)
             .OrderBy(p => p.DisplayName)
-            .ToListAsync(ct).ConfigureAwait(false);
+            .ToListAsync(ct);
     }
 
     public async Task<(List<PlayerProfile> Items, int TotalCount)> GetPaginatedAsync(
         int page, int pageSize, CancellationToken ct = default)
     {
         var query = context.PlayerProfiles.AsNoTracking();
-        var totalCount = await query.CountAsync(ct).ConfigureAwait(false);
+        var totalCount = await query.CountAsync(ct);
         var items = await query
             .OrderBy(p => p.RegisteredAtUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToListAsync(ct).ConfigureAwait(false);
+            .ToListAsync(ct);
 
         return (items, totalCount);
     }

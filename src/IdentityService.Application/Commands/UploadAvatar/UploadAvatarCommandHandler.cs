@@ -12,12 +12,14 @@ public sealed class UploadAvatarCommandHandler(
 {
     public async Task<string> Handle(UploadAvatarCommand cmd, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct).ConfigureAwait(false);
+        var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct);
         if (profile is null)
+        {
             throw new InvalidOperationException($"Player profile for user '{cmd.PlayerId}' not found.");
+        }
 
         var objectKey = $"{StorageFolders.Avatars}/{profile.Id}/{cmd.FileName}";
-        await storage.PutObjectAsync(StorageBuckets.IdentityService, objectKey, cmd.Content, cmd.ContentType, ct).ConfigureAwait(false);
+        await storage.PutObjectAsync(StorageBuckets.IdentityService, objectKey, cmd.Content, cmd.ContentType, ct);
 
         profile.SetAvatar(objectKey);
         return objectKey;

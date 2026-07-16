@@ -40,10 +40,14 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
     public Result SetDisplayName(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
+        {
             return DomainErrors.PlayerProfile.DisplayNameEmpty();
+        }
 
         if (displayName.Length > 50)
+        {
             return DomainErrors.PlayerProfile.DisplayNameTooLong(displayName.Length);
+        }
 
         DisplayName = displayName;
         return Result.Success();
@@ -57,7 +61,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
     public Result Ban(Guid bannedByAdminId, string reason)
     {
         if (IsBanned)
+        {
             return DomainErrors.PlayerProfile.AlreadyBanned(Id);
+        }
 
         IsBanned = true;
         BanReason = reason;
@@ -70,7 +76,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
     public Result Unban()
     {
         if (!IsBanned)
+        {
             return DomainErrors.PlayerProfile.NotBanned(Id);
+        }
 
         IsBanned = false;
         UnbannedAtUtc = DateTime.UtcNow;

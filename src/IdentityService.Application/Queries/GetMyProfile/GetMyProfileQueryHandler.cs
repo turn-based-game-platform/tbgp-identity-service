@@ -9,7 +9,7 @@ public sealed class GetMyProfileQueryHandler(IPlayerProfileRepository repository
 {
     public async Task<PlayerProfileDto?> Handle(GetMyProfileQuery query, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(query.UserId, ct).ConfigureAwait(false);
+        var profile = await repository.GetByUserIdAsync(query.UserId, ct);
         return profile is null ? null : PlayerProfileDto.FromEntity(profile);
     }
 }

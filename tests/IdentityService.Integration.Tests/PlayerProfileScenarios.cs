@@ -34,7 +34,7 @@ public sealed class PlayerProfileScenarios
             .WithPassword("test")
             .Build();
 
-        await _container.StartAsync().ConfigureAwait(false);
+        await _container.StartAsync();
 
         var services = new ServiceCollection();
         services.AddIdentityInfrastructure(_container.GetConnectionString());
@@ -45,16 +45,21 @@ public sealed class PlayerProfileScenarios
 
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.Database.EnsureCreatedAsync().ConfigureAwait(false);
+        await db.Database.EnsureCreatedAsync();
     }
 
     [OneTimeTearDown]
     public async Task OneTimeTearDown()
     {
         if (_provider is not null)
-            await _provider.DisposeAsync().ConfigureAwait(false);
+        {
+            await _provider.DisposeAsync();
+        }
+
         if (_container is not null)
-            await _container.DisposeAsync().ConfigureAwait(false);
+        {
+            await _container.DisposeAsync();
+        }
     }
 
     [SetUp]
@@ -63,7 +68,7 @@ public sealed class PlayerProfileScenarios
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         db.PlayerProfiles.RemoveRange(db.PlayerProfiles);
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        await db.SaveChangesAsync();
     }
 
     [Test]
@@ -73,12 +78,12 @@ public sealed class PlayerProfileScenarios
         var repo = scope.ServiceProvider.GetRequiredService<IPlayerProfileRepository>();
         var userId = Guid.CreateVersion7();
         var profile = PlayerProfile.Create(userId, "Alice");
-        await repo.AddAsync(profile, ct: CancellationToken.None).ConfigureAwait(false);
+        await repo.AddAsync(profile, ct: CancellationToken.None);
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        await db.SaveChangesAsync();
 
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-        var result = await mediator.Send(new GetMyProfileQuery(userId)).ConfigureAwait(false);
+        var result = await mediator.Send(new GetMyProfileQuery(userId));
 
         result.Should().NotBeNull();
         result!.DisplayName.Should().Be("Alice");
@@ -94,26 +99,26 @@ public sealed class PlayerProfileScenarios
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Bob");
-        await repo.AddAsync(profile, ct: CancellationToken.None).ConfigureAwait(false);
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        await repo.AddAsync(profile, ct: CancellationToken.None);
+        await db.SaveChangesAsync();
 
         var adminId = Guid.CreateVersion7();
-        var banResult = await mediator.Send(new BanPlayerCommand(profile.Id, adminId, "Griefing")).ConfigureAwait(false);
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        var banResult = await mediator.Send(new BanPlayerCommand(profile.Id, adminId, "Griefing"));
+        await db.SaveChangesAsync();
 
         banResult.IsSuccess.Should().BeTrue();
 
-        var banned = await mediator.Send(new GetPlayerByIdQuery(profile.Id)).ConfigureAwait(false);
+        var banned = await mediator.Send(new GetPlayerByIdQuery(profile.Id));
         banned.Should().NotBeNull();
         banned!.IsBanned.Should().BeTrue();
         banned.BanReason.Should().Be("Griefing");
 
-        var unbanResult = await mediator.Send(new UnbanPlayerCommand(profile.Id)).ConfigureAwait(false);
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        var unbanResult = await mediator.Send(new UnbanPlayerCommand(profile.Id));
+        await db.SaveChangesAsync();
 
         unbanResult.IsSuccess.Should().BeTrue();
 
-        var unbanned = await mediator.Send(new GetPlayerByIdQuery(profile.Id)).ConfigureAwait(false);
+        var unbanned = await mediator.Send(new GetPlayerByIdQuery(profile.Id));
         unbanned.Should().NotBeNull();
         unbanned!.IsBanned.Should().BeFalse();
     }
@@ -127,15 +132,15 @@ public sealed class PlayerProfileScenarios
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
         var profile = PlayerProfile.Create(Guid.CreateVersion7(), "OldName");
-        await repo.AddAsync(profile, ct: CancellationToken.None).ConfigureAwait(false);
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        await repo.AddAsync(profile, ct: CancellationToken.None);
+        await db.SaveChangesAsync();
 
-        var result = await mediator.Send(new UpdateDisplayNameCommand(profile.UserId, "NewName")).ConfigureAwait(false);
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        var result = await mediator.Send(new UpdateDisplayNameCommand(profile.UserId, "NewName"));
+        await db.SaveChangesAsync();
 
         result.IsSuccess.Should().BeTrue();
 
-        var updated = await mediator.Send(new GetPlayerByIdQuery(profile.Id)).ConfigureAwait(false);
+        var updated = await mediator.Send(new GetPlayerByIdQuery(profile.Id));
         updated!.DisplayName.Should().Be("NewName");
     }
 
@@ -149,12 +154,12 @@ public sealed class PlayerProfileScenarios
         for (var i = 0; i < 5; i++)
         {
             var p = PlayerProfile.Create(Guid.CreateVersion7(), $"Player{i}");
-            await repo.AddAsync(p, ct: CancellationToken.None).ConfigureAwait(false);
+            await repo.AddAsync(p, ct: CancellationToken.None);
         }
-        await db.SaveChangesAsync().ConfigureAwait(false);
+        await db.SaveChangesAsync();
 
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-        var (items, totalCount) = await mediator.Send(new GetAdminPlayersQuery(1, 3)).ConfigureAwait(false);
+        var (items, totalCount) = await mediator.Send(new GetAdminPlayersQuery(1, 3));
 
         items.Should().HaveCount(3);
         totalCount.Should().Be(5);

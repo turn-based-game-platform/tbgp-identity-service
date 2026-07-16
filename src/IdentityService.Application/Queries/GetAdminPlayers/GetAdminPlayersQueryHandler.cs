@@ -9,7 +9,7 @@ public sealed class GetAdminPlayersQueryHandler(IPlayerProfileRepository reposit
 {
     public async Task<(List<PlayerProfileDto> Items, int TotalCount)> Handle(GetAdminPlayersQuery query, CancellationToken ct)
     {
-        var (items, totalCount) = await repository.GetPaginatedAsync(query.Page, query.PageSize, ct).ConfigureAwait(false);
+        var (items, totalCount) = await repository.GetPaginatedAsync(query.Page, query.PageSize, ct);
         var dtos = items.Select(PlayerProfileDto.FromEntity).ToList();
         return (dtos, totalCount);
     }

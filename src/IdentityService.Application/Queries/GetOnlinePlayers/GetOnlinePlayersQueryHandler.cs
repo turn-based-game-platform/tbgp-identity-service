@@ -9,7 +9,7 @@ public sealed class GetOnlinePlayersQueryHandler(IPlayerProfileRepository reposi
 {
     public async Task<List<PlayerProfileDto>> Handle(GetOnlinePlayersQuery query, CancellationToken ct)
     {
-        var profiles = await repository.GetOnlinePlayersAsync(ct).ConfigureAwait(false);
+        var profiles = await repository.GetOnlinePlayersAsync(ct);
         return profiles.Select(PlayerProfileDto.FromEntity).ToList();
     }
 }
