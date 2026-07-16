@@ -69,7 +69,7 @@ public static class IdentityEndpoints
         if (file is null)
             return Results.BadRequest(new { error = "File is required." });
 
-        await using var stream = file.OpenReadStream();
+        await using var stream = file.OpenReadStream().ConfigureAwait(false);
         var cmd = new UploadAvatarCommand(userId, stream, file.ContentType, file.FileName);
         var objectKey = await mediator.Send(cmd, ct).ConfigureAwait(false);
         return Results.Ok(new { avatarObjectKey = objectKey });
