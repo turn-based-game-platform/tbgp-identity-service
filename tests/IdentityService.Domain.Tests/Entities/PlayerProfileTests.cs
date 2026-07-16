@@ -1,0 +1,115 @@
+using FluentAssertions;
+using NUnit.Framework;
+using TurnBasedGame.IdentityService.Domain.Entities;
+
+namespace TurnBasedGame.IdentityService.Domain.Tests.Entities;
+
+[TestFixture]
+public sealed class PlayerProfileTests
+{
+    [Test]
+    public void Create_ShouldSetFields()
+    {
+        var userId = Guid.CreateVersion7();
+        var profile = PlayerProfile.Create(userId, "TestPlayer");
+
+        profile.UserId.Should().Be(userId);
+        profile.DisplayName.Should().Be("TestPlayer");
+        profile.IsBanned.Should().BeFalse();
+        profile.RegisteredAtUtc.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public void SetDisplayName_ShouldUpdate()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Old");
+
+        var result = profile.SetDisplayName("New");
+
+        result.IsSuccess.Should().BeTrue();
+        profile.DisplayName.Should().Be("New");
+    }
+
+    [Test]
+    public void SetDisplayName_Empty_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Old");
+
+        var result = profile.SetDisplayName("");
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameEmpty");
+    }
+
+    [Test]
+    public void SetDisplayName_TooLong_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Old");
+
+        var result = profile.SetDisplayName(new string('x', 51));
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameTooLong");
+    }
+
+    [Test]
+    public void Ban_ShouldSetFields()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        var adminId = Guid.CreateVersion7();
+
+        var result = profile.Ban(adminId, "Griefing");
+
+        result.IsSuccess.Should().BeTrue();
+        profile.IsBanned.Should().BeTrue();
+        profile.BanReason.Should().Be("Griefing");
+        profile.BannedByAdminId.Should().Be(adminId);
+        profile.BannedAtUtc.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public void Ban_AlreadyBanned_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        profile.Ban(Guid.CreateVersion7(), "First");
+
+        var result = profile.Ban(Guid.CreateVersion7(), "Second");
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.AlreadyBanned");
+    }
+
+    [Test]
+    public void Unban_ShouldClearBan()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        profile.Ban(Guid.CreateVersion7(), "Griefing");
+
+        var result = profile.Unban();
+
+        result.IsSuccess.Should().BeTrue();
+        profile.IsBanned.Should().BeFalse();
+        profile.UnbannedAtUtc.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public void Unban_NotBanned_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+
+        var result = profile.Unban();
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.NotBanned");
+    }
+
+    [Test]
+    public void SetAvatar_ShouldUpdateKey()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+
+        profile.SetAvatar("avatars/123/file.png");
+
+        profile.AvatarObjectKey.Should().Be("avatars/123/file.png");
+    }
+}

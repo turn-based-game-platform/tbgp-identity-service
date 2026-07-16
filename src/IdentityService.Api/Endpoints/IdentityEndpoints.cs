@@ -1,0 +1,116 @@
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+using Platform.Shared.Web;
+using Platform.Shared.Security;
+using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
+using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
+using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
+using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
+using TurnBasedGame.IdentityService.Application.Dto;
+using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
+using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
+using TurnBasedGame.IdentityService.Application.Queries.GetOnlinePlayers;
+using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
+
+namespace TurnBasedGame.IdentityService.Api.Endpoints;
+
+public static class IdentityEndpoints
+{
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/players").WithTags("Players");
+
+        group.MapGet("/me", GetMyProfile).RequireAuthorization();
+        group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
+        group.MapGet("/online", GetOnlinePlayers).RequireAuthorization();
+        group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
+        group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
+
+        group.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization("platform.admin");
+        group.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization("platform.admin");
+
+        app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization("platform.admin");
+
+        return app;
+    }
+
+    private static async Task<IResult> GetMyProfile(
+        IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+
+        var result = await mediator.Send(new GetMyProfileQuery(userId), ct).ConfigureAwait(false);
+        return result is null ? Results.NotFound() : Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetPlayerById(
+        Guid id, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetPlayerByIdQuery(id), ct).ConfigureAwait(false);
+        return result is null ? Results.NotFound() : Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetOnlinePlayers(
+        IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetOnlinePlayersQuery(), ct).ConfigureAwait(false);
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> UploadAvatar(
+        HttpRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+
+        var form = await request.ReadFormAsync(ct).ConfigureAwait(false);
+        var file = form.Files.GetFile("file");
+        if (file is null)
+            return Results.BadRequest(new { error = "File is required." });
+
+        await using var stream = file.OpenReadStream();
+        var cmd = new UploadAvatarCommand(userId, stream, file.ContentType, file.FileName);
+        var objectKey = await mediator.Send(cmd, ct).ConfigureAwait(false);
+        return Results.Ok(new { avatarObjectKey = objectKey });
+    }
+
+    private static async Task<IResult> UpdateDisplayName(
+        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+
+        var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
+        var result = await mediator.Send(cmd, ct).ConfigureAwait(false);
+        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+    }
+
+    private static async Task<IResult> BanPlayer(
+        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var adminId))
+            return Results.Unauthorized();
+
+        var cmd = new BanPlayerCommand(id, adminId, request.Reason);
+        var result = await mediator.Send(cmd, ct).ConfigureAwait(false);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> UnbanPlayer(
+        Guid id, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(new UnbanPlayerCommand(id), ct).ConfigureAwait(false);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> GetAdminPlayers(
+        [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
+    {
+        var (items, totalCount) = await mediator.Send(new GetAdminPlayersQuery(page, pageSize), ct).ConfigureAwait(false);
+        return Results.Ok(PageResult<PlayerProfileDto>.Create(items, totalCount, page, pageSize));
+    }
+}
+
+public sealed record UpdateDisplayNameRequest(string DisplayName);
+public sealed record BanPlayerRequest(string Reason);
