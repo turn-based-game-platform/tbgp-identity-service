@@ -1,4 +1,5 @@
 using MediatR;
+using Platform.Shared.Kernel.Primitives;
 using Platform.Shared.Storage;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
@@ -15,7 +16,8 @@ public sealed class UploadAvatarCommandHandler(
         var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct);
         if (profile is null)
         {
-            throw new InvalidOperationException($"Player profile for user '{cmd.PlayerId}' not found.");
+            var error = DomainErrors.PlayerProfile.NotFoundByUserId(cmd.PlayerId);
+            throw new DomainException(error.Code, error.Message, error.Parameters);
         }
 
         var objectKey = $"{StorageFolders.Avatars}/{profile.Id}/{cmd.FileName}";
