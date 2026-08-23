@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Platform.Shared.Infrastructure;
 using Testcontainers.PostgreSql;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
@@ -39,6 +40,7 @@ public sealed class PlayerProfileScenarios
         var services = new ServiceCollection();
         services.AddIdentityInfrastructure(_container.GetConnectionString());
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
+        services.AddPlatformBehaviors();
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
         _provider = services.BuildServiceProvider();
@@ -104,7 +106,6 @@ public sealed class PlayerProfileScenarios
 
         var adminId = Guid.CreateVersion7();
         var banResult = await mediator.Send(new BanPlayerCommand(profile.Id, adminId, "Griefing"));
-        await db.SaveChangesAsync();
 
         banResult.IsSuccess.Should().BeTrue();
 
@@ -114,7 +115,6 @@ public sealed class PlayerProfileScenarios
         banned.BanReason.Should().Be("Griefing");
 
         var unbanResult = await mediator.Send(new UnbanPlayerCommand(profile.Id));
-        await db.SaveChangesAsync();
 
         unbanResult.IsSuccess.Should().BeTrue();
 
@@ -136,7 +136,6 @@ public sealed class PlayerProfileScenarios
         await db.SaveChangesAsync();
 
         var result = await mediator.Send(new UpdateDisplayNameCommand(profile.UserId, "NewName"));
-        await db.SaveChangesAsync();
 
         result.IsSuccess.Should().BeTrue();
 
