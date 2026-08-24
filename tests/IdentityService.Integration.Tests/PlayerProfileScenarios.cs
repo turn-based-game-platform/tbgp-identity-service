@@ -38,6 +38,7 @@ public sealed class PlayerProfileScenarios
         await _container.StartAsync();
 
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddIdentityInfrastructure(_container.GetConnectionString());
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
         services.AddPlatformBehaviors();
