@@ -10,6 +10,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Runtime:** .NET 10, C# 14
 - **Auth:** OpenIddict 6.1, ASP.NET Core Identity, JWT Bearer
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
+- **Messaging:** MassTransit 8.3, Kafka (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
 - **CQRS:** MediatR 12.4 (commands/queries only, NOT notifications)
 - **Validation:** FluentValidation 11.11
@@ -24,7 +25,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Custom RowVersion** — use PostgreSQL `xmin` via `.UseXminAsConcurrencyToken()`
 - **Magic strings** — all identifiers (cache keys, error codes) must be type-safe constants/factories
 - **MinIO-specific SDK** — only S3-compatible API via `Platform.Shared.Storage`
-- **Direct `IPublishEndpoint` in command handlers** — events go through EF Core interceptor → Outbox
+- **Direct `IPublishEndpoint` in command handlers** — events go through the platform `DomainEventDispatcherInterceptor` → Outbox. Aggregates raise `IDomainEvent`s; `IdentityDomainEventMapper` maps them to `IntegrationEvent`s (envelope filled by the interceptor)
 - **`IQueryable<T>` from repositories** — return `Task<T?>` or `Task<List<T>>`
 - **In-memory DB for tests** — use Testcontainers (real PostgreSQL container)
 - **Controllers** — Minimal APIs only, `ControllerBase` forbidden
@@ -42,7 +43,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
-- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/Outbox) fire inside that single call.
+- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher) fire inside that single call.
 - **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
 
 ## Naming Conventions
