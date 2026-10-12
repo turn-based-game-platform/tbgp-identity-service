@@ -1,6 +1,7 @@
 using FluentAssertions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure;
@@ -40,7 +41,14 @@ public sealed class PlayerProfileScenarios
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddIdentityInfrastructure(_container.GetConnectionString());
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = _container.GetConnectionString()
+            })
+            .Build();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddIdentityInfrastructure(configuration);
         services.AddScoped<ICurrentUserProvider, TestCurrentUserProvider>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
         services.AddPlatformBehaviors();
