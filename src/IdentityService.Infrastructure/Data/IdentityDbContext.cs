@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TurnBasedGame.IdentityService.Domain.Entities;
@@ -14,5 +15,6 @@ public sealed class IdentityDbContext : DbContext
     {
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
+        builder.AddTransactionalOutboxEntities();
     }
 }

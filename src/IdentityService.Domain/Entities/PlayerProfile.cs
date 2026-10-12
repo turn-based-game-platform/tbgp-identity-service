@@ -2,6 +2,7 @@ using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Kernel.Domain;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Domain.Events;
 
 namespace TurnBasedGame.IdentityService.Domain.Entities;
 
@@ -70,6 +71,8 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
         BannedByAdminId = bannedByAdminId;
         BannedAtUtc = DateTime.UtcNow;
         UnbannedAtUtc = null;
+
+        AddDomainEvent(new PlayerBannedDomainEvent(Id, reason, bannedByAdminId));
         return Result.Success();
     }
 

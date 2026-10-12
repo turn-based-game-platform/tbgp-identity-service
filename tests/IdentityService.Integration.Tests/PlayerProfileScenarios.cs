@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Kernel.Abstractions;
 using Testcontainers.PostgreSql;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
@@ -40,6 +41,7 @@ public sealed class PlayerProfileScenarios
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddIdentityInfrastructure(_container.GetConnectionString());
+        services.AddScoped<ICurrentUserProvider, TestCurrentUserProvider>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
         services.AddPlatformBehaviors();
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
@@ -164,4 +166,13 @@ public sealed class PlayerProfileScenarios
         items.Should().HaveCount(3);
         totalCount.Should().Be(5);
     }
+}
+
+/// <summary>
+/// Test stub for the audit interceptor's current-user dependency. There is no HTTP
+/// context in integration tests, so a fixed user ID is supplied.
+/// </summary>
+internal sealed class TestCurrentUserProvider : ICurrentUserProvider
+{
+    public string? CurrentUserId => null;
 }

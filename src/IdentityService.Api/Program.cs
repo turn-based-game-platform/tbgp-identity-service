@@ -1,6 +1,9 @@
 using FluentValidation;
+using MassTransit;
 using MediatR;
+using Platform.Shared.Contracts.IdentityService;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Messaging;
 using Platform.Shared.Web;
 using Serilog;
 using Serilog.Events;
@@ -8,6 +11,7 @@ using TurnBasedGame.IdentityService.Api.Endpoints;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
 using TurnBasedGame.IdentityService.Application.Validation;
 using TurnBasedGame.IdentityService.Infrastructure;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -32,6 +36,13 @@ try
         ?? throw new InvalidOperationException("Connection string 'Default' is required.");
 
     builder.Services.AddIdentityInfrastructure(connectionString);
+
+    var kafkaServers = builder.Configuration["Kafka:BootstrapServers"]
+        ?? "localhost:9092";
+    builder.Services.AddPlatformMassTransit<IdentityDbContext>(
+        kafkaServers,
+        "identity-service",
+        rider => rider.AddProducer<UserBannedEvent>("identity-service.user-banned"));
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(UpdateDisplayNameCommand).Assembly);
