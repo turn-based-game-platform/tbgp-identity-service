@@ -38,7 +38,7 @@ try
     builder.Services.AddIdentityInfrastructure(connectionString);
 
     var kafkaServers = builder.Configuration["Kafka:BootstrapServers"]
-        ?? "localhost:9092";
+        ?? throw new InvalidOperationException("Kafka:BootstrapServers is required.");
     builder.Services.AddPlatformMassTransit<IdentityDbContext>(
         kafkaServers,
         "identity-service",
