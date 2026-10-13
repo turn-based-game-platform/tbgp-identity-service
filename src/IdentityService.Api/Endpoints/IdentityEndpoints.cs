@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
+using TurnBasedGame.IdentityService.Application.Commands.ConfirmEmail;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
@@ -20,6 +21,7 @@ public static class IdentityEndpoints
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/register", Register).AllowAnonymous();
+        app.MapPost("/confirm-email", ConfirmEmail).AllowAnonymous();
 
         var group = app.MapGroup("/players").WithTags("Players");
 
@@ -46,6 +48,17 @@ public static class IdentityEndpoints
         return result.IsSuccess
             ? Results.Ok(new { userId = result.Value })
             : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> ConfirmEmail(
+        ConfirmEmailRequest request, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(
+            new ConfirmEmailCommand(request.UserId, request.Token), ct);
+
+        return result.IsSuccess
+            ? Results.Ok()
+            : Results.BadRequest(result.Errors);
     }
 
     private static async Task<IResult> GetMyProfile(
@@ -139,3 +152,4 @@ public static class IdentityEndpoints
 public sealed record UpdateDisplayNameRequest(string DisplayName);
 public sealed record BanPlayerRequest(string Reason);
 public sealed record RegisterRequest(string Email, string Password, string DisplayName);
+public sealed record ConfirmEmailRequest(Guid UserId, string Token);
