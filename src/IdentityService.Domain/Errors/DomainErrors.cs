@@ -29,4 +29,17 @@ public static class DomainErrors
             new("PlayerProfile.NotBanned", $"Player '{playerId}' is not banned.",
                 new Dictionary<string, object> { ["playerId"] = playerId });
     }
+
+    public static class Account
+    {
+        public static Error EmailAlreadyExists(string email) =>
+            new("Account.EmailAlreadyExists", $"An account with email '{email}' already exists.",
+                new Dictionary<string, object> { ["email"] = email });
+
+        public static Error InvalidCredentials() =>
+            new("Account.InvalidCredentials", "Invalid email or password.");
+
+        public static Error Banned() =>
+            new("Account.Banned", "This account has been banned.");
+    }
 }
