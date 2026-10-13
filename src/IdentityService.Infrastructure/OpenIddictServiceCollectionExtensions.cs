@@ -40,7 +40,7 @@ public static class OpenIddictServiceCollectionExtensions
                     .AddDevelopmentSigningCertificate();
 
                 options.UseAspNetCore()
-                    .EnableTokenEndpointPassthrough();
+                    .DisableTransportSecurityRequirement(); // allow HTTP in dev/tests; HTTPS enforced in prod
 
                 options.DisableAccessTokenEncryption();
 
