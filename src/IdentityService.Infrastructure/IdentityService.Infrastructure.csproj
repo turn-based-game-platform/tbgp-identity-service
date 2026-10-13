@@ -17,9 +17,11 @@
     <PackageReference Include="Platform.Shared.Contracts" />
     <PackageReference Include="Platform.Shared.Messaging" />
     <PackageReference Include="Platform.Shared.Storage" />
+    <PackageReference Include="Platform.Shared.Security" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="MassTransit" />
     <PackageReference Include="MassTransit.EntityFrameworkCore" />
     <PackageReference Include="OpenIddict.AspNetCore" />
