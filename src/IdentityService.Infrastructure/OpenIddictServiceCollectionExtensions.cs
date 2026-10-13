@@ -44,10 +44,8 @@ public static class OpenIddictServiceCollectionExtensions
 
                 options.DisableAccessTokenEncryption();
 
-                options.AddEventHandler<OpenIddictServerEvents.ProcessSignInContext>(builder =>
-                    builder.UseScopedHandler<BanEnforcementHandler>());
                 options.AddEventHandler<OpenIddictServerEvents.HandleTokenRequestContext>(builder =>
-                    builder.UseScopedHandler<BanTokenRequestHandler>());
+                    builder.UseScopedHandler<TokenRequestHandler>());
             })
             .AddValidation(options =>
             {
