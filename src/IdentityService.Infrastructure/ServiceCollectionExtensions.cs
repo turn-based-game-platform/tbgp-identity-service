@@ -1,10 +1,14 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
+using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 using TurnBasedGame.IdentityService.Infrastructure.Repositories;
+using TurnBasedGame.IdentityService.Infrastructure.Services;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure;
@@ -23,6 +27,20 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
+        services.AddScoped<IAccountService, AccountService>();
+
+        // ASP.NET Core Identity (account system behind PlayerProfile.UserId).
+        services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireLowercase = false;
+            })
+            .AddEntityFrameworkStores<IdentityDbContext>()
+            .AddDefaultTokenProviders();
 
         return services;
     }
