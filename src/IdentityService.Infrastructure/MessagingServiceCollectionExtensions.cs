@@ -10,19 +10,17 @@ namespace TurnBasedGame.IdentityService.Infrastructure;
 public static class MessagingServiceCollectionExtensions
 {
     /// <summary>
-    /// Configures MassTransit with the EF Core transactional outbox (Bus Outbox) and
-    /// a Kafka rider with 1 producer (user banned).
+    /// Configures MassTransit with RabbitMQ and the EF Core transactional outbox
+    /// (Bus Outbox). Producer-only service — publishes <c>UserBannedEvent</c> via
+    /// <c>IPublishEndpoint</c> (routed by message type through the exchange).
     /// </summary>
     public static IServiceCollection AddIdentityMessaging(
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var kafkaBootstrapServers = configuration["Kafka:BootstrapServers"] ?? "localhost:9092";
+        var rabbitMqHost = configuration["RabbitMQ:Host"] ?? "localhost";
 
-        services.AddPlatformMassTransit<IdentityDbContext>(
-            kafkaBootstrapServers,
-            "identity-service",
-            rider => rider.AddProducer<UserBannedEvent>("identity-service.user-banned"));
+        services.AddPlatformMassTransit<IdentityDbContext>(rabbitMqHost);
 
         return services;
     }
