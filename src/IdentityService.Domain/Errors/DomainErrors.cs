@@ -41,5 +41,8 @@ public static class DomainErrors
 
         public static Error Banned() =>
             new("Account.Banned", "This account has been banned.");
+
+        public static Error EmailNotConfirmed() =>
+            new("Account.EmailNotConfirmed", "Email address is not confirmed.");
     }
 }
