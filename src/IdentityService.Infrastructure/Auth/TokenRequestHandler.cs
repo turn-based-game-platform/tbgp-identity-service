@@ -53,6 +53,14 @@ public sealed class TokenRequestHandler(
             return;
         }
 
+        if (!user.EmailConfirmed)
+        {
+            context.Reject(
+                error: OpenIddictConstants.Errors.InvalidGrant,
+                description: "Email address is not confirmed.");
+            return;
+        }
+
         var principal = await CreatePrincipalAsync(user);
         context.SignIn(principal);
     }

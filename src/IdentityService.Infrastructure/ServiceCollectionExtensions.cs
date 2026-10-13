@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Storage;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -28,6 +29,10 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IEmailSender, LoggingEmailSender>();
+
+        // Avatar storage (MinIO/S3 via Platform.Shared.Storage).
+        services.AddPlatformObjectStorage(configuration);
 
         // ASP.NET Core Identity (account system behind PlayerProfile.UserId).
         services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
