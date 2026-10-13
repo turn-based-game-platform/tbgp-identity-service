@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
+using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
 using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
@@ -18,6 +19,8 @@ public static class IdentityEndpoints
 {
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapPost("/register", Register).AllowAnonymous();
+
         var group = app.MapGroup("/players").WithTags("Players");
 
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
@@ -32,6 +35,17 @@ public static class IdentityEndpoints
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization("platform.admin");
 
         return app;
+    }
+
+    private static async Task<IResult> Register(
+        RegisterRequest request, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(
+            new RegisterCommand(request.Email, request.Password, request.DisplayName), ct);
+
+        return result.IsSuccess
+            ? Results.Ok(new { userId = result.Value })
+            : Results.Conflict(result.Errors);
     }
 
     private static async Task<IResult> GetMyProfile(
@@ -124,3 +138,4 @@ public static class IdentityEndpoints
 
 public sealed record UpdateDisplayNameRequest(string DisplayName);
 public sealed record BanPlayerRequest(string Reason);
+public sealed record RegisterRequest(string Email, string Password, string DisplayName);

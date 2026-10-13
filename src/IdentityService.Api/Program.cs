@@ -4,7 +4,7 @@ using Platform.Shared.Infrastructure;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
-using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
+using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Validation;
 using TurnBasedGame.IdentityService.Infrastructure;
 
@@ -21,9 +21,10 @@ try
 
     builder.Services.AddIdentityInfrastructure(builder.Configuration);
     builder.Services.AddIdentityMessaging(builder.Configuration);
+    builder.Services.AddIdentityOpenIddict(builder.Configuration);
 
-    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
-    builder.Services.AddValidatorsFromAssembly(typeof(UpdateDisplayNameCommand).Assembly);
+    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
+    builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
     // Platform behaviors first (Logging wraps SaveChanges), then service ValidationBehavior.
     builder.Services.AddPlatformBehaviors();
     builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
