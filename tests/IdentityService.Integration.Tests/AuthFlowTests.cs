@@ -36,14 +36,9 @@ public sealed class AuthFlowTests
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Development");
-                builder.ConfigureAppConfiguration((_, cfg) =>
-                {
-                    cfg.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["ConnectionStrings:Default"] = _container.GetConnectionString()
-                    });
-                });
+                builder.UseEnvironment("Testing");
+                builder.UseSetting("ConnectionStrings:Default", _container.GetConnectionString());
+                builder.UseSetting("RabbitMQ:Host", "localhost");
             });
 
         using var scope = _factory.Services.CreateScope();
