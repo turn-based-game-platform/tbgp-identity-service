@@ -34,7 +34,7 @@
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
 
-    <!-- MassTransit + Kafka -->
+    <!-- MassTransit + RabbitMQ -->
     <PackageVersion Include="MassTransit" Version="8.3.4" />
     <PackageVersion Include="MassTransit.RabbitMQ" Version="8.3.4" />
     <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="8.3.4" />

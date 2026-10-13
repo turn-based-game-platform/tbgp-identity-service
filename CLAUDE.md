@@ -10,7 +10,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Runtime:** .NET 10, C# 14
 - **Auth:** OpenIddict 6.1, ASP.NET Core Identity, JWT Bearer
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
-- **Messaging:** MassTransit 8.3, Kafka (Outbox via `MassTransit.EntityFrameworkCore`)
+- **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
 - **CQRS:** MediatR 12.4 (commands/queries only, NOT notifications)
 - **Validation:** FluentValidation 11.11
