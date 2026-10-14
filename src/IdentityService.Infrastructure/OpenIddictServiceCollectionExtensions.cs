@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
@@ -10,10 +12,11 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure;
 
 /// <summary>
-/// OpenIddict server configuration: token endpoint, password + refresh grants, JWT
-/// access tokens, and ban enforcement handlers. Also registers the platform user
-/// context and admin policy (the Identity Service validates its own tokens locally via
-/// OpenIddict, so it does not use the JwtBearer-based <c>AddPlatformSecurity</c>).
+/// OpenIddict server configuration: authorization code flow with PKCE (mandatory for
+/// SPA/BFF clients), refresh token flow, JWT access tokens, and ban enforcement
+/// handlers. Also registers the platform user context and admin policy (the Identity
+/// Service validates its own tokens locally via OpenIddict, so it does not use the
+/// JwtBearer-based <c>AddPlatformSecurity</c>).
 /// </summary>
 public static class OpenIddictServiceCollectionExtensions
 {
@@ -29,12 +32,12 @@ public static class OpenIddictServiceCollectionExtensions
             })
             .AddServer(options =>
             {
+                options.SetAuthorizationEndpointUris("/connect/authorize");
                 options.SetTokenEndpointUris("/connect/token");
 
-                options.AllowPasswordFlow()
+                options.AllowAuthorizationCodeFlow()
+                    .RequireProofKeyForCodeExchange()
                     .AllowRefreshTokenFlow();
-
-                options.AcceptAnonymousClients();
 
                 options.AddDevelopmentEncryptionCertificate()
                     .AddDevelopmentSigningCertificate();
@@ -44,6 +47,8 @@ public static class OpenIddictServiceCollectionExtensions
 
                 options.DisableAccessTokenEncryption();
 
+                options.AddEventHandler<OpenIddictServerEvents.HandleAuthorizationRequestContext>(builder =>
+                    builder.UseScopedHandler<AuthorizationRequestHandler>());
                 options.AddEventHandler<OpenIddictServerEvents.HandleTokenRequestContext>(builder =>
                     builder.UseScopedHandler<TokenRequestHandler>());
             })
@@ -52,6 +57,17 @@ public static class OpenIddictServiceCollectionExtensions
                 options.UseLocalServer();
                 options.UseAspNetCore();
             });
+
+        // The Identity cookie (registered by AddIdentity) is the default scheme for the
+        // login session. OpenIddict's UseAspNetCore() would otherwise override the
+        // default scheme, breaking SignInAsync on the login endpoint.
+        services.Configure<AuthenticationOptions>(options =>
+        {
+            options.DefaultScheme = IdentityConstants.ApplicationScheme;
+            options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
+            options.DefaultSignOutScheme = IdentityConstants.ApplicationScheme;
+            options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
+        });
 
         // User context + admin policy (no JwtBearer — OpenIddict validates locally).
         services.AddHttpContextAccessor();

@@ -1,12 +1,16 @@
 using FluentValidation;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Validation;
 using TurnBasedGame.IdentityService.Infrastructure;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 LoggingExtensions.ConfigurePlatformBootstrapLogger();
 
@@ -30,6 +34,7 @@ try
     builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
     builder.Services.AddPlatformWeb();
+    builder.Services.AddAntiforgery();
 
     var app = builder.Build();
 
@@ -40,9 +45,17 @@ try
 
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseAntiforgery();
 
+    app.MapAuthEndpoints();
     app.MapIdentityEndpoints();
     app.UsePlatformWeb();
+
+    // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
+    app.ApplyMigrations<IdentityDbContext>();
+
+    // Seed BFF confidential clients after the schema exists.
+    await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
 
     app.Run();
 }
