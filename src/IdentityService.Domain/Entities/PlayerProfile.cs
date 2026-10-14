@@ -59,6 +59,16 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
         AvatarObjectKey = objectKey;
     }
 
+    /// <summary>
+    /// Requests an email confirmation message for this player. Raises a domain event
+    /// that is dispatched via the transactional outbox and handled asynchronously, so
+    /// registration never blocks on email delivery.
+    /// </summary>
+    public void RequestEmailConfirmation(Guid userId, string email, string token)
+    {
+        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(userId, email, token));
+    }
+
     public Result Ban(Guid bannedByAdminId, string reason)
     {
         if (IsBanned)

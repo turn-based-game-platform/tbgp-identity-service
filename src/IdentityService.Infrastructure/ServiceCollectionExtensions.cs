@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Storage;
+using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -29,7 +30,15 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IAccountService, AccountService>();
-        services.AddScoped<IEmailSender, LoggingEmailSender>();
+
+        // Outbound email via the Resend SDK. The API token is read from the "Resend"
+        // configuration section (user-secrets/env in real environments — never git).
+        var resendOptions = configuration.GetSection(ResendOptions.SectionName).Get<ResendOptions>()
+            ?? new ResendOptions();
+        services.AddOptions<ResendOptions>()
+            .Bind(configuration.GetSection(ResendOptions.SectionName));
+        services.AddResend(o => o.ApiToken = resendOptions.ApiKey);
+        services.AddScoped<IEmailSender, ResendEmailSender>();
 
         // Avatar storage (MinIO/S3 via Platform.Shared.Storage).
         services.AddPlatformObjectStorage(configuration);

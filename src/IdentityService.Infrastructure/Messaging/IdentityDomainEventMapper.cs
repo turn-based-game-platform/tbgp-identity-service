@@ -21,6 +21,12 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
             Reason = e.Reason,
             BannedByAdminId = e.BannedByAdminId
         },
+        EmailConfirmationRequestedDomainEvent e => new EmailConfirmationRequestedEvent
+        {
+            UserId = e.UserId,
+            Email = e.Email,
+            Token = e.Token
+        },
         _ => null
     };
 }

@@ -8,8 +8,7 @@ namespace TurnBasedGame.IdentityService.Application.Commands.Register;
 
 public sealed class RegisterCommandHandler(
     IAccountService accountService,
-    IPlayerProfileRepository profileRepository,
-    IEmailSender emailSender)
+    IPlayerProfileRepository profileRepository)
     : IRequestHandler<RegisterCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(RegisterCommand cmd, CancellationToken ct)
@@ -22,13 +21,17 @@ public sealed class RegisterCommandHandler(
 
         var userId = accountResult.Value;
         var profile = PlayerProfile.Create(userId, cmd.DisplayName);
-        await profileRepository.AddAsync(profile, ct);
 
         var tokenResult = await accountService.GenerateEmailConfirmationTokenAsync(userId, ct);
         if (tokenResult.IsSuccess)
         {
-            await emailSender.SendConfirmationAsync(cmd.Email, tokenResult.Value, ct);
+            // Decoupled delivery: raise a domain event instead of sending synchronously.
+            // The event is dispatched via the transactional outbox and handled by a
+            // consumer in this service, so registration never blocks on email delivery.
+            profile.RequestEmailConfirmation(userId, cmd.Email, tokenResult.Value);
         }
+
+        await profileRepository.AddAsync(profile, ct);
 
         return Result<Guid>.Success(userId);
     }

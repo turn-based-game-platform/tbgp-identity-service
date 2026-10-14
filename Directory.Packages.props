@@ -43,6 +43,9 @@
     <!-- Storage (S3) -->
     <PackageVersion Include="AWSSDK.S3" Version="3.7.412.0" />
 
+    <!-- Email (Resend) -->
+    <PackageVersion Include="Resend" Version="0.23.0" />
+
     <!-- Observability -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.19.1" />
     <PackageVersion Include="Serilog" Version="4.4.0" />
