@@ -22,7 +22,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 [TestFixture]
-public sealed class PlayerProfileScenarios
+public sealed class PlayerProfileScenariosTests
 {
     private PostgreSqlContainer _container = null!;
     private ServiceProvider _provider = null!;
