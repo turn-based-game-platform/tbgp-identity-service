@@ -30,8 +30,7 @@ public sealed class PlayerProfileScenariosTests
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
-        _container = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
+        _container = new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("identity_service")
             .WithUsername("identity_service_user")
             .WithPassword("test")
