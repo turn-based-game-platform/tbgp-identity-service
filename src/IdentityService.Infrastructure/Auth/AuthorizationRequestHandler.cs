@@ -89,7 +89,9 @@ public sealed class AuthorizationRequestHandler(
             scopes.Add("platform.admin");
         }
 
-        identity.SetClaim("scope", string.Join(' ', scopes));
+        // SetScopes (not a raw "scope" claim) so OpenIddict tracks offline_access and
+        // issues a refresh token.
+        identity.SetScopes(scopes);
 
         identity.SetDestinations(static claim => claim.Type switch
         {

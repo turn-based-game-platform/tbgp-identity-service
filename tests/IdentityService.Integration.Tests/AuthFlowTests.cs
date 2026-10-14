@@ -100,7 +100,62 @@ public sealed class AuthFlowTests
 
         // 3. Full Authorization Code + PKCE flow
         var token = await CompleteAuthorizationCodeFlowAsync(client, "alice@example.com", "Password123");
-        token.Should().NotBeNullOrEmpty();
+        token.access_token.Should().NotBeNullOrEmpty();
+        token.refresh_token.Should().NotBeNullOrEmpty();
+    }
+
+    [Test]
+    public async Task RefreshToken_ShouldIssueNewAccessToken()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        await RegisterAndConfirmAsync(client, "frank@example.com", "Password123");
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, "frank@example.com", "Password123");
+        token.refresh_token.Should().NotBeNullOrEmpty();
+
+        // Exchange the refresh token for a new access token.
+        var refreshResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "refresh_token"),
+            new KeyValuePair<string, string>("refresh_token", token.refresh_token!),
+            new KeyValuePair<string, string>("client_id", "user-bff"),
+            new KeyValuePair<string, string>("client_secret", "dev-secret-change-me")
+        ]));
+        refreshResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var refreshed = await refreshResponse.Content.ReadFromJsonAsync<TokenResponse>();
+        refreshed!.access_token.Should().NotBeNullOrEmpty();
+    }
+
+    [Test]
+    public async Task RevokeRefreshToken_ShouldInvalidateIt()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        await RegisterAndConfirmAsync(client, "grace@example.com", "Password123");
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, "grace@example.com", "Password123");
+        token.refresh_token.Should().NotBeNullOrEmpty();
+
+        // Revoke the refresh token.
+        var revokeResponse = await client.PostAsync("/connect/revoke", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("token", token.refresh_token!),
+            new KeyValuePair<string, string>("token_type_hint", "refresh_token"),
+            new KeyValuePair<string, string>("client_id", "user-bff"),
+            new KeyValuePair<string, string>("client_secret", "dev-secret-change-me")
+        ]));
+        revokeResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The revoked refresh token must no longer be usable.
+        var refreshResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "refresh_token"),
+            new KeyValuePair<string, string>("refresh_token", token.refresh_token!),
+            new KeyValuePair<string, string>("client_id", "user-bff"),
+            new KeyValuePair<string, string>("client_secret", "dev-secret-change-me")
+        ]));
+        refreshResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Test]
@@ -176,7 +231,7 @@ public sealed class AuthFlowTests
         duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
-    private async Task<string> CompleteAuthorizationCodeFlowAsync(HttpClient client, string email, string password)
+    private async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(HttpClient client, string email, string password)
     {
         // 1. Login via cookie (with anti-forgery token).
         await LoginAsync(client, email, password);
@@ -202,7 +257,7 @@ public sealed class AuthFlowTests
         ]));
         tokenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var tokenBody = await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>();
-        return tokenBody!.access_token;
+        return tokenBody!;
     }
 
     private static string ExtractCode(string location)
@@ -261,6 +316,7 @@ public sealed class AuthFlowTests
             {
                 OpenIddictConstants.Permissions.Endpoints.Authorization,
                 OpenIddictConstants.Permissions.Endpoints.Token,
+                OpenIddictConstants.Permissions.Endpoints.Revocation,
                 OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
                 OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
                 OpenIddictConstants.Permissions.ResponseTypes.Code,
@@ -346,5 +402,5 @@ public sealed class AuthFlowTests
     }
 
     private sealed record RegisterResponse(Guid userId);
-    private sealed record TokenResponse(string access_token);
+    private sealed record TokenResponse(string access_token, string? refresh_token);
 }

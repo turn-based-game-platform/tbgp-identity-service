@@ -34,6 +34,7 @@ public static class OpenIddictServiceCollectionExtensions
             {
                 options.SetAuthorizationEndpointUris("/connect/authorize");
                 options.SetTokenEndpointUris("/connect/token");
+                options.SetRevocationEndpointUris("/connect/revoke");
 
                 options.AllowAuthorizationCodeFlow()
                     .RequireProofKeyForCodeExchange()
