@@ -115,13 +115,10 @@ public sealed class AuthFlowTests
             displayName = "Bob"
         });
 
-        // Login via cookie succeeds (Identity login), but authorize rejects (email unconfirmed).
-        await LoginAsync(client, "bob@example.com", "Password123");
-
-        var (verifier, challenge) = GeneratePkce();
-        var authorizeResponse = await client.GetAsync(
-            $"/connect/authorize?client_id=user-bff&redirect_uri={Uri.EscapeDataString("http://localhost:5200/signin-oidc")}&response_type=code&scope=openid%20profile%20offline_access&code_challenge={challenge}&code_challenge_method=S256");
-        authorizeResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Login is rejected at the login endpoint (email unconfirmed) — no cookie issued.
+        var loginResponse = await PostLoginAsync(client, "bob@example.com", "Password123");
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
     }
 
     [Test]
@@ -152,13 +149,10 @@ public sealed class AuthFlowTests
             await db.SaveChangesAsync();
         }
 
-        // Login via cookie succeeds (Identity login), but authorize rejects (banned).
-        await LoginAsync(client, "dave@example.com", "Password123");
-
-        var (verifier, challenge) = GeneratePkce();
-        var authorizeResponse = await client.GetAsync(
-            $"/connect/authorize?client_id=user-bff&redirect_uri={Uri.EscapeDataString("http://localhost:5200/signin-oidc")}&response_type=code&scope=openid%20profile%20offline_access&code_challenge={challenge}&code_challenge_method=S256");
-        authorizeResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Login is rejected at the login endpoint (banned) — no cookie issued.
+        var loginResponse = await PostLoginAsync(client, "dave@example.com", "Password123");
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
     }
 
     [Test]

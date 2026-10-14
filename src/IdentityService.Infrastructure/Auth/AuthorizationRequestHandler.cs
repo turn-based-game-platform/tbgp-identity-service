@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
@@ -21,9 +22,20 @@ public sealed class AuthorizationRequestHandler(
 {
     public async ValueTask HandleAsync(OpenIddictServerEvents.HandleAuthorizationRequestContext context)
     {
-        // The user must be authenticated via the Identity Service's login cookie.
+        // The OpenIddict server middleware runs at the very start of the pipeline (via
+        // IStartupFilter), BEFORE UseAuthentication(). HttpContext.User is therefore not
+        // yet populated by the cookie handler, so we must authenticate explicitly.
         var httpContext = context.Transaction.GetHttpRequest()?.HttpContext;
-        var user = httpContext is null ? null : await userManager.GetUserAsync(httpContext.User);
+        if (httpContext is null)
+        {
+            context.Reject(
+                error: OpenIddictConstants.Errors.LoginRequired,
+                description: "The user is not logged in.");
+            return;
+        }
+
+        var authResult = await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        var user = authResult?.Principal is null ? null : await userManager.GetUserAsync(authResult.Principal);
         if (user is null)
         {
             context.Reject(

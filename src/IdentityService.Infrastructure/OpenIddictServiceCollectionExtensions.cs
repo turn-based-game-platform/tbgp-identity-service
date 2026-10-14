@@ -60,13 +60,17 @@ public static class OpenIddictServiceCollectionExtensions
 
         // The Identity cookie (registered by AddIdentity) is the default scheme for the
         // login session. OpenIddict's UseAspNetCore() would otherwise override the
-        // default scheme, breaking SignInAsync on the login endpoint.
+        // default scheme, breaking SignInAsync on the login endpoint. Set ALL defaults
+        // explicitly — DefaultAuthenticateScheme is what UseAuthentication() reads, and
+        // it does NOT fall back to DefaultScheme when explicitly set by OpenIddict.
         services.Configure<AuthenticationOptions>(options =>
         {
             options.DefaultScheme = IdentityConstants.ApplicationScheme;
+            options.DefaultAuthenticateScheme = IdentityConstants.ApplicationScheme;
             options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
             options.DefaultSignOutScheme = IdentityConstants.ApplicationScheme;
             options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
+            options.DefaultForbidScheme = IdentityConstants.ApplicationScheme;
         });
 
         // User context + admin policy (no JwtBearer — OpenIddict validates locally).
