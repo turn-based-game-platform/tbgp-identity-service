@@ -49,6 +49,7 @@ try
 
     app.MapAuthEndpoints();
     app.MapIdentityEndpoints();
+    app.MapEmailTemplateEndpoints();
     app.UsePlatformWeb();
 
     // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
