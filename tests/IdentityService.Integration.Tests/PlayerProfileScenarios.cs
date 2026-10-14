@@ -58,7 +58,7 @@ public sealed class PlayerProfileScenarios
 
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.Database.EnsureCreatedAsync();
+        await db.Database.MigrateAsync();
     }
 
     [OneTimeTearDown]

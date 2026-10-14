@@ -1,11 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using OpenIddict.Abstractions;
 using Testcontainers.PostgreSql;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
@@ -13,7 +18,7 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// End-to-end auth flow over real HTTP (WebApplicationFactory + Testcontainers PostgreSQL):
-/// register → confirm email → login (password grant) → ban → login rejected.
+/// register → confirm email → login (cookie) → authorize (PKCE) → token exchange → ban → rejected.
 /// </summary>
 [TestFixture]
 public sealed class AuthFlowTests
@@ -39,11 +44,19 @@ public sealed class AuthFlowTests
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("ConnectionStrings:Default", _container.GetConnectionString());
                 builder.UseSetting("RabbitMQ:Host", "localhost");
+                builder.ConfigureLogging(logging =>
+                {
+                    logging.ClearProviders();
+                    logging.AddConsole();
+                    logging.SetMinimumLevel(LogLevel.Debug);
+                });
             });
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.Database.EnsureCreatedAsync();
+        await db.Database.MigrateAsync();
+
+        await SeedClientAsync();
     }
 
     [OneTimeTearDown]
@@ -63,7 +76,7 @@ public sealed class AuthFlowTests
     [Test]
     public async Task Register_Confirm_Login_ShouldIssueToken()
     {
-        var client = _factory.CreateClient();
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
         // 1. Register
         var registerResponse = await client.PostAsJsonAsync("/register", new
@@ -76,7 +89,7 @@ public sealed class AuthFlowTests
         var registerBody = await registerResponse.Content.ReadFromJsonAsync<RegisterResponse>();
         registerBody.Should().NotBeNull();
 
-        // 2. Confirm email (token is logged by the stub; read it from the DB-backed user manager)
+        // 2. Confirm email
         var confirmToken = await GetConfirmationTokenAsync(registerBody!.userId);
         var confirmResponse = await client.PostAsJsonAsync("/confirm-email", new
         {
@@ -85,23 +98,15 @@ public sealed class AuthFlowTests
         });
         confirmResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 3. Login (password grant)
-        var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
-        [
-            new KeyValuePair<string, string>("grant_type", "password"),
-            new KeyValuePair<string, string>("username", "alice@example.com"),
-            new KeyValuePair<string, string>("password", "Password123")
-        ]));
-        tokenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var tokenBody = await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>();
-        tokenBody.Should().NotBeNull();
-        tokenBody!.access_token.Should().NotBeNullOrEmpty();
+        // 3. Full Authorization Code + PKCE flow
+        var token = await CompleteAuthorizationCodeFlowAsync(client, "alice@example.com", "Password123");
+        token.Should().NotBeNullOrEmpty();
     }
 
     [Test]
     public async Task Login_WithoutConfirmation_ShouldBeRejected()
     {
-        var client = _factory.CreateClient();
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
         await client.PostAsJsonAsync("/register", new
         {
@@ -110,35 +115,31 @@ public sealed class AuthFlowTests
             displayName = "Bob"
         });
 
-        var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
-        [
-            new KeyValuePair<string, string>("grant_type", "password"),
-            new KeyValuePair<string, string>("username", "bob@example.com"),
-            new KeyValuePair<string, string>("password", "Password123")
-        ]));
-        tokenResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Login via cookie succeeds (Identity login), but authorize rejects (email unconfirmed).
+        await LoginAsync(client, "bob@example.com", "Password123");
+
+        var (verifier, challenge) = GeneratePkce();
+        var authorizeResponse = await client.GetAsync(
+            $"/connect/authorize?client_id=user-bff&redirect_uri={Uri.EscapeDataString("http://localhost:5200/signin-oidc")}&response_type=code&scope=openid%20profile%20offline_access&code_challenge={challenge}&code_challenge_method=S256");
+        authorizeResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Test]
     public async Task Login_WithWrongPassword_ShouldBeRejected()
     {
-        var client = _factory.CreateClient();
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
         await RegisterAndConfirmAsync(client, "carol@example.com", "Password123");
 
-        var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
-        [
-            new KeyValuePair<string, string>("grant_type", "password"),
-            new KeyValuePair<string, string>("username", "carol@example.com"),
-            new KeyValuePair<string, string>("password", "WrongPassword")
-        ]));
-        tokenResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var loginResponse = await PostLoginAsync(client, "carol@example.com", "WrongPassword");
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
     }
 
     [Test]
     public async Task Login_AfterBan_ShouldBeRejected()
     {
-        var client = _factory.CreateClient();
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
         var userId = await RegisterAndConfirmAsync(client, "dave@example.com", "Password123");
 
@@ -151,19 +152,19 @@ public sealed class AuthFlowTests
             await db.SaveChangesAsync();
         }
 
-        var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
-        [
-            new KeyValuePair<string, string>("grant_type", "password"),
-            new KeyValuePair<string, string>("username", "dave@example.com"),
-            new KeyValuePair<string, string>("password", "Password123")
-        ]));
-        tokenResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Login via cookie succeeds (Identity login), but authorize rejects (banned).
+        await LoginAsync(client, "dave@example.com", "Password123");
+
+        var (verifier, challenge) = GeneratePkce();
+        var authorizeResponse = await client.GetAsync(
+            $"/connect/authorize?client_id=user-bff&redirect_uri={Uri.EscapeDataString("http://localhost:5200/signin-oidc")}&response_type=code&scope=openid%20profile%20offline_access&code_challenge={challenge}&code_challenge_method=S256");
+        authorizeResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Test]
     public async Task Register_DuplicateEmail_ShouldConflict()
     {
-        var client = _factory.CreateClient();
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
         await client.PostAsJsonAsync("/register", new
         {
@@ -179,6 +180,105 @@ public sealed class AuthFlowTests
             displayName = "Eve2"
         });
         duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    private async Task<string> CompleteAuthorizationCodeFlowAsync(HttpClient client, string email, string password)
+    {
+        // 1. Login via cookie (with anti-forgery token).
+        await LoginAsync(client, email, password);
+
+        // 2. Authorize with PKCE → get code.
+        var (verifier, challenge) = GeneratePkce();
+        var redirectUri = "http://localhost:5200/signin-oidc";
+        var authorizeResponse = await client.GetAsync(
+            $"/connect/authorize?client_id=user-bff&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&scope=openid%20profile%20offline_access&code_challenge={challenge}&code_challenge_method=S256");
+        authorizeResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var location = authorizeResponse.Headers.Location!.ToString();
+        var code = ExtractCode(location);
+
+        // 3. Exchange code for token.
+        var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "authorization_code"),
+            new KeyValuePair<string, string>("code", code),
+            new KeyValuePair<string, string>("redirect_uri", redirectUri),
+            new KeyValuePair<string, string>("client_id", "user-bff"),
+            new KeyValuePair<string, string>("client_secret", "dev-secret-change-me"),
+            new KeyValuePair<string, string>("code_verifier", verifier)
+        ]));
+        tokenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var tokenBody = await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>();
+        return tokenBody!.access_token;
+    }
+
+    private static string ExtractCode(string location)
+    {
+        var uri = new Uri(location);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        return query["code"]!;
+    }
+
+    private static (string Verifier, string Challenge) GeneratePkce()
+    {
+        var verifier = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        var challengeBytes = SHA256.HashData(Encoding.ASCII.GetBytes(verifier));
+        var challenge = Convert.ToBase64String(challengeBytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        return (verifier, challenge);
+    }
+
+    private async Task SeedClientAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var scopeManager = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
+
+        foreach (var scopeName in new[] { "openid", "profile", "offline_access" })
+        {
+            if (await scopeManager.FindByNameAsync(scopeName) is null)
+            {
+                await scopeManager.CreateAsync(new OpenIddictScopeDescriptor
+                {
+                    Name = scopeName,
+                    DisplayName = scopeName
+                });
+            }
+        }
+
+        if (await manager.FindByClientIdAsync("user-bff") is not null)
+        {
+            return;
+        }
+
+        await manager.CreateAsync(new OpenIddictApplicationDescriptor
+        {
+            ClientId = "user-bff",
+            ClientSecret = "dev-secret-change-me",
+            ClientType = OpenIddictConstants.ClientTypes.Confidential,
+            ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
+            DisplayName = "user-bff",
+            RedirectUris = { new Uri("http://localhost:5200/signin-oidc") },
+            Permissions =
+            {
+                OpenIddictConstants.Permissions.Endpoints.Authorization,
+                OpenIddictConstants.Permissions.Endpoints.Token,
+                OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
+                OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
+                OpenIddictConstants.Permissions.ResponseTypes.Code,
+                "scp:openid",
+                "scp:profile",
+                "scp:offline_access"
+            },
+            Requirements =
+            {
+                OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange
+            }
+        });
     }
 
     private async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password)
@@ -211,6 +311,44 @@ public sealed class AuthFlowTests
         var user = await userManager.FindByIdAsync(userId.ToString());
         user.Should().NotBeNull();
         return await userManager.GenerateEmailConfirmationTokenAsync(user!);
+    }
+
+    /// <summary>
+    /// Performs the login POST with a valid anti-forgery token: GET /login to obtain the
+    /// token + cookie, then POST the form with the token.
+    /// </summary>
+    private async Task LoginAsync(HttpClient client, string email, string password)
+    {
+        var loginResponse = await PostLoginAsync(client, email, password);
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    /// <summary>POSTs /login with a valid anti-forgery token, returning the raw response.</summary>
+    private async Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password)
+    {
+        // GET /login → obtain anti-forgery cookie + token from the form.
+        var getResponse = await client.GetAsync("/login");
+        getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var html = await getResponse.Content.ReadAsStringAsync();
+        var token = ExtractAntiforgeryToken(html);
+
+        return await client.PostAsync("/login", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("email", email),
+            new KeyValuePair<string, string>("password", password),
+            new KeyValuePair<string, string>("returnUrl", "/"),
+            new KeyValuePair<string, string>("__RequestVerificationToken", token)
+        ]));
+    }
+
+    private static string ExtractAntiforgeryToken(string html)
+    {
+        const string marker = "name=\"__RequestVerificationToken\" value=\"";
+        var start = html.IndexOf(marker, StringComparison.Ordinal);
+        start.Should().BeGreaterThanOrEqualTo(0, "the login form should contain an anti-forgery token");
+        start += marker.Length;
+        var end = html.IndexOf('"', start);
+        return html[start..end];
     }
 
     private sealed record RegisterResponse(Guid userId);
