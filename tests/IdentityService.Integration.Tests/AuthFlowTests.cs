@@ -159,6 +159,46 @@ public sealed class AuthFlowTests
     }
 
     [Test]
+    public async Task AdminRole_ShouldGetPlatformAdminScope()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        var userId = await RegisterAndConfirmAsync(client, "henry@example.com", "Password123");
+
+        // Assign the Admin role directly via UserManager.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<Microsoft.AspNetCore.Identity.IdentityUser<Guid>>>();
+            var roleManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.RoleManager<Microsoft.AspNetCore.Identity.IdentityRole<Guid>>>();
+            if (!await roleManager.RoleExistsAsync("Admin"))
+            {
+                await roleManager.CreateAsync(new Microsoft.AspNetCore.Identity.IdentityRole<Guid>("Admin"));
+            }
+            var user = await userManager.FindByIdAsync(userId.ToString());
+            await userManager.AddToRoleAsync(user!, "Admin");
+        }
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, "henry@example.com", "Password123");
+
+        // Decode the JWT payload and assert the platform.admin scope is present.
+        var scopes = DecodeJwtScopes(token.access_token);
+        scopes.Should().Contain("platform.admin");
+    }
+
+    [Test]
+    public async Task RegularUser_ShouldNotGetPlatformAdminScope()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        await RegisterAndConfirmAsync(client, "iris@example.com", "Password123");
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, "iris@example.com", "Password123");
+
+        var scopes = DecodeJwtScopes(token.access_token);
+        scopes.Should().NotContain("platform.admin");
+    }
+
+    [Test]
     public async Task Login_WithoutConfirmation_ShouldBeRejected()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
@@ -265,6 +305,22 @@ public sealed class AuthFlowTests
         var uri = new Uri(location);
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
         return query["code"]!;
+    }
+
+    private static string[] DecodeJwtScopes(string accessToken)
+    {
+        // JWT = header.payload.signature. Payload is base64url-encoded JSON.
+        var payload = accessToken.Split('.')[1];
+        payload = payload.Replace('-', '+').Replace('_', '/');
+        switch (payload.Length % 4)
+        {
+            case 2: payload += "=="; break;
+            case 3: payload += "="; break;
+        }
+        var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var scope = doc.RootElement.GetProperty("scope").GetString() ?? string.Empty;
+        return scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static (string Verifier, string Challenge) GeneratePkce()
