@@ -26,12 +26,28 @@ Clean Architecture / DDD / CQRS — four layers:
 
 ## Endpoints
 
+### Auth (OpenIddict — Authorization Code + PKCE)
+
+| Method | Route | Access |
+|---|---|---|
+| `POST` | `/register` | Anonymous |
+| `POST` | `/confirm-email` | Anonymous |
+| `GET` | `/login` | Anonymous (renders login form) |
+| `POST` | `/login` | Anonymous (sets login cookie) |
+| `POST` | `/logout` | Anonymous (clears login cookie) |
+| `GET` | `/connect/authorize` | OpenIddict (PKCE) |
+| `POST` | `/connect/token` | OpenIddict (code/refresh exchange) |
+| `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
+
+### Players
+
 | Method | Route | Access |
 |---|---|---|
 | `GET` | `/players/me` | Player |
 | `GET` | `/players/{id}` | Player |
 | `GET` | `/players/online` | Player |
 | `PUT` | `/players/me/avatar` | Player |
+| `PUT` | `/players/me/display-name` | Player |
 | `POST` | `/players/{id}/ban` | Admin (`platform.admin` scope) |
 | `POST` | `/players/{id}/unban` | Admin |
 | `GET` | `/admin/players?page=&pageSize=` | Admin |
@@ -40,9 +56,11 @@ Clean Architecture / DDD / CQRS — four layers:
 
 ## Key Design Decisions
 
+- **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler, no append-only journal needed for MVP.
 - **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO). Reads served via YARP generic passthrough (`/media/{bucket}/{key}`) — Identity Service not on the read hot path.
 - **Ban enforcement:** custom OpenIddict handler rejects token issuance/refresh for banned users.
+- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** on all tables via `.UseXminAsConcurrencyToken()`.
 - **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.

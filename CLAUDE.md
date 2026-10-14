@@ -8,7 +8,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 
 ## Technology Stack
 - **Runtime:** .NET 10, C# 14
-- **Auth:** OpenIddict 6.1, ASP.NET Core Identity, JWT Bearer
+- **Auth:** OpenIddict 6.1 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
@@ -46,20 +46,41 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher) fire inside that single call.
 - **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
 
+## Auth (Authorization Code + PKCE — NOT password grant)
+
+- **Flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **removed** (BFF pattern — credentials never pass through the SPA).
+- **Endpoints:** `/connect/authorize`, `/connect/token`, `/connect/revoke` (RFC 7009).
+- **`AuthorizationRequestHandler`** (authorize): explicitly calls `httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme)` — **critical**: OpenIddict middleware runs BEFORE `UseAuthentication()` (via IStartupFilter), so `HttpContext.User` is NOT populated. Must authenticate the cookie explicitly.
+- **`TokenRequestHandler`** (token): refresh grant re-checks ban. Maps `Admin` role → `platform.admin` scope.
+- **`CreatePrincipalAsync` uses `identity.SetScopes(scopes)`** (NOT `SetClaim("scope", ...)`) — otherwise OpenIddict does NOT issue a refresh token.
+- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. Token = native Identity `SecurityStamp`. `IEmailSender` + `LoggingEmailSender` stub.
+- **Logout** (`POST /logout`) only clears the login cookie (`SignOutAsync`). It does NOT revoke refresh tokens — that's the BFF's job (BFF deletes Redis session + calls `/connect/revoke`).
+- **Redis is NOT used by identity** — refresh tokens live in OpenIddict DB (`OpenIddictTokens` table). Redis is for the BFF layer only.
+- **Clients seeded** by `OpenIddictClientSeeder` (static, called from Program.cs after migrations): `user-bff` (redirect `http://localhost:5200/signin-oidc`), `admin-bff` (redirect `http://localhost:5300/signin-oidc`). Both confidential, PKCE required, scopes `openid profile offline_access`.
+
 ## Naming Conventions
 - Solution: `IdentityService.sln`
 - Projects: `TurnBasedGame.IdentityService.Domain`, `.Application`, `.Infrastructure`, `.Api`
 - Tests: `TurnBasedGame.IdentityService.Domain.Tests`, `.Integration.Tests`
 - DB tables/columns: `snake_case` (e.g., `player_profiles`, `display_name`)
-- Endpoints: grouped in `IdentityEndpoints.cs` as extension methods on `IEndpointRouteBuilder`
+- Endpoints: grouped in `IdentityEndpoints.cs` and `AuthEndpoints.cs` as extension methods on `IEndpointRouteBuilder`
 
 ## Endpoints
 | Method | Route | Access |
 |---|---|---|
+| `POST` | `/register` | Anonymous |
+| `POST` | `/confirm-email` | Anonymous |
+| `GET` | `/login` | Anonymous (renders login form) |
+| `POST` | `/login` | Anonymous (sets login cookie) |
+| `POST` | `/logout` | Anonymous (clears login cookie) |
+| `GET` | `/connect/authorize` | OpenIddict (PKCE) |
+| `POST` | `/connect/token` | OpenIddict (code/refresh exchange) |
+| `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
 | `GET` | `/players/me` | Player |
 | `GET` | `/players/{id}` | Player |
 | `GET` | `/players/online` | Player |
 | `PUT` | `/players/me/avatar` | Player |
+| `PUT` | `/players/me/display-name` | Player |
 | `POST` | `/players/{id}/ban` | Admin (`platform.admin`) |
 | `POST` | `/players/{id}/unban` | Admin |
 | `GET` | `/admin/players?page=&pageSize=` | Admin |
