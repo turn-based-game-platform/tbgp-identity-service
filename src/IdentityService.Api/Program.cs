@@ -38,6 +38,8 @@ try
 
     var app = builder.Build();
 
+    app.UsePlatformRequestLogging();
+
     if (app.Environment.IsDevelopment())
     {
         app.UsePlatformSwagger();
