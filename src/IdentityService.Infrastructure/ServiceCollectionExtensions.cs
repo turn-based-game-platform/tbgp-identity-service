@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Storage;
@@ -18,7 +20,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure;
 public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddIdentityInfrastructure(
-        this IServiceCollection services, IConfiguration configuration)
+        this IServiceCollection services, IConfiguration configuration, IWebHostEnvironment environment)
     {
         var connectionString = configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException("Connection string 'Default' is required.");
@@ -38,7 +40,18 @@ public static class ServiceCollectionExtensions
         services.AddOptions<ResendOptions>()
             .Bind(configuration.GetSection(ResendOptions.SectionName));
         services.AddResend(o => o.ApiToken = resendOptions.ApiKey);
-        services.AddScoped<IEmailSender, ResendEmailSender>();
+
+        // Development uses a file-based sender (no real emails); production uses Resend.
+        services.AddOptions<DevEmailOptions>()
+            .Bind(configuration.GetSection(DevEmailOptions.SectionName));
+        if (environment.IsDevelopment())
+        {
+            services.AddScoped<IEmailSender, FileEmailSender>();
+        }
+        else
+        {
+            services.AddScoped<IEmailSender, ResendEmailSender>();
+        }
 
         // Avatar storage (MinIO/S3 via Platform.Shared.Storage).
         services.AddPlatformObjectStorage(configuration);
