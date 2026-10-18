@@ -184,6 +184,52 @@ public sealed class AuthFlowTests
         scopes.Should().Contain("platform.admin");
     }
 
+    /// <summary>
+    /// Regression test for a bug where Identity's own admin endpoints returned 401
+    /// even with a valid admin token: <c>IUserContext.UserId</c> read
+    /// <c>ClaimTypes.NameIdentifier</c>, but OpenIddict's local token validation
+    /// (<c>UseLocalServer</c>) keeps the raw OAuth "sub" claim and does not remap it
+    /// to that legacy URI (unlike JwtBearer's default inbound claim mapping). This
+    /// is the only test in the suite that calls a <c>RequireAuthorization("platform.admin")</c>
+    /// endpoint with a real Bearer token over HTTP — exercising the full
+    /// authenticate → authorize → handler path that the cookie-based tests above skip.
+    /// </summary>
+    [Test]
+    public async Task AdminBan_WithBearerToken_ShouldSucceed()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        var adminId = await RegisterAndConfirmAsync(client, "admin-ban@example.com", "Password123");
+        var playerUserId = await RegisterAndConfirmAsync(client, "player-ban@example.com", "Password123");
+
+        Guid playerId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<Microsoft.AspNetCore.Identity.IdentityUser<Guid>>>();
+            var roleManager = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.RoleManager<Microsoft.AspNetCore.Identity.IdentityRole<Guid>>>();
+            if (!await roleManager.RoleExistsAsync("Admin"))
+            {
+                await roleManager.CreateAsync(new Microsoft.AspNetCore.Identity.IdentityRole<Guid>("Admin"));
+            }
+            var user = await userManager.FindByIdAsync(adminId.ToString());
+            await userManager.AddToRoleAsync(user!, "Admin");
+
+            // The ban endpoint's route id is PlayerProfile.Id, NOT the Identity UserId
+            // returned by /register. Look up the profile id by UserId.
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            playerId = db.PlayerProfiles.Single(p => p.UserId == playerUserId).Id;
+        }
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, "admin-ban@example.com", "Password123");
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/players/{playerId}/ban");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.access_token);
+        request.Content = JsonContent.Create(new { reason = "Griefing" });
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Test]
     public async Task RegularUser_ShouldNotGetPlatformAdminScope()
     {
@@ -308,6 +354,14 @@ public sealed class AuthFlowTests
 
     private static string[] DecodeJwtScopes(string accessToken)
     {
+        var json = DecodeJwtPayload(accessToken);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var scope = doc.RootElement.GetProperty("scope").GetString() ?? string.Empty;
+        return scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static string DecodeJwtPayload(string accessToken)
+    {
         // JWT = header.payload.signature. Payload is base64url-encoded JSON.
         var payload = accessToken.Split('.')[1];
         payload = payload.Replace('-', '+').Replace('_', '/');
@@ -316,10 +370,7 @@ public sealed class AuthFlowTests
             case 2: payload += "=="; break;
             case 3: payload += "="; break;
         }
-        var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        var scope = doc.RootElement.GetProperty("scope").GetString() ?? string.Empty;
-        return scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Encoding.UTF8.GetString(Convert.FromBase64String(payload));
     }
 
     private static (string Verifier, string Challenge) GeneratePkce()
