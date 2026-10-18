@@ -1,8 +1,10 @@
 using FluentAssertions;
 using MediatR;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
@@ -47,7 +49,7 @@ public sealed class PlayerProfileScenariosTests
             })
             .Build();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddIdentityInfrastructure(configuration);
+        services.AddIdentityInfrastructure(configuration, new TestWebHostEnvironment());
         services.AddScoped<ICurrentUserProvider, TestCurrentUserProvider>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
         services.AddPlatformBehaviors();
@@ -182,4 +184,14 @@ public sealed class PlayerProfileScenariosTests
 internal sealed class TestCurrentUserProvider : ICurrentUserProvider
 {
     public string? CurrentUserId => null;
+}
+
+internal sealed class TestWebHostEnvironment : IWebHostEnvironment
+{
+    public string ApplicationName { get; set; } = "Test";
+    public string EnvironmentName { get; set; } = "Testing";
+    public string ContentRootPath { get; set; } = Directory.GetCurrentDirectory();
+    public string WebRootPath { get; set; } = Directory.GetCurrentDirectory();
+    public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
 }
