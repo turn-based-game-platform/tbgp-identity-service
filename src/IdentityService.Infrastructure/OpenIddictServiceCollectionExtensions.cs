@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
+using OpenIddict.Validation.AspNetCore;
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
@@ -64,10 +65,15 @@ public static class OpenIddictServiceCollectionExtensions
         // default scheme, breaking SignInAsync on the login endpoint. Set ALL defaults
         // explicitly — DefaultAuthenticateScheme is what UseAuthentication() reads, and
         // it does NOT fall back to DefaultScheme when explicitly set by OpenIddict.
+        //
+        // DefaultAuthenticateScheme must be the OpenIddict validation (JWT) scheme so
+        // that API endpoints (RequireAuthorization) authenticate Bearer tokens. The
+        // login endpoints use the cookie scheme explicitly via SignInAsync, so they do
+        // not depend on the default authenticate scheme.
         services.Configure<AuthenticationOptions>(options =>
         {
             options.DefaultScheme = IdentityConstants.ApplicationScheme;
-            options.DefaultAuthenticateScheme = IdentityConstants.ApplicationScheme;
+            options.DefaultAuthenticateScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
             options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
             options.DefaultSignOutScheme = IdentityConstants.ApplicationScheme;
             options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;

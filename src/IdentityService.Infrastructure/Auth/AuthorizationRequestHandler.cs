@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
@@ -38,9 +39,14 @@ public sealed class AuthorizationRequestHandler(
         var user = authResult?.Principal is null ? null : await userManager.GetUserAsync(authResult.Principal);
         if (user is null)
         {
-            context.Reject(
-                error: OpenIddictConstants.Errors.LoginRequired,
-                description: "The user is not logged in.");
+            // Not authenticated: redirect to the login page, preserving the original
+            // authorize request so the user returns here after signing in. Rejecting
+            // with LoginRequired would instead bounce straight back to the client's
+            // redirect_uri with an error, which is not the interactive login flow.
+            var returnUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.PathBase}{httpContext.Request.Path}{httpContext.Request.QueryString}";
+            var loginUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
+            httpContext.Response.Redirect(loginUrl);
+            context.HandleRequest();
             return;
         }
 
