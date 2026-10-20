@@ -76,8 +76,12 @@ public static class OpenIddictServiceCollectionExtensions
             options.DefaultAuthenticateScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
             options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
             options.DefaultSignOutScheme = IdentityConstants.ApplicationScheme;
-            options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
-            options.DefaultForbidScheme = IdentityConstants.ApplicationScheme;
+            // API endpoints are called by the BFF with a Bearer token, so challenge/forbid
+            // must return 401/403 (ProblemDetails), NOT redirect to the cookie login page.
+            // /login and /connect/authorize use the cookie scheme explicitly, so they are
+            // unaffected by these defaults.
+            options.DefaultChallengeScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
+            options.DefaultForbidScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
         });
 
         // User context + admin policy (no JwtBearer — OpenIddict validates locally).
