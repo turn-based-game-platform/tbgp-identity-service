@@ -1,0 +1,189 @@
+using System.Net;
+using System.Net.Http.Json;
+using FluentAssertions;
+using NUnit.Framework;
+
+namespace TurnBasedGame.IdentityService.Integration.Tests;
+
+/// <summary>
+/// HTTP-level tests for the player and admin endpoints (through the real app via
+/// <see cref="IdentityIntegrationTestBase"/>). These supersede the former MediatR-only
+/// profile scenario tests: they cover the same business behavior AND the transport seam
+/// (authentication 401, admin scope 403, ownership 404) that in-process handler tests cannot.
+/// </summary>
+[TestFixture]
+public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
+{
+    [Test]
+    public async Task GetMyProfile_AfterRegister_ReturnsProfile()
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("me");
+        await RegisterAndConfirmAsync(client, email, displayName: "Alice");
+        var token = await CompleteAuthorizationCodeFlowAsync(client, email);
+
+        var profile = await GetMeAsync(token.access_token);
+
+        profile.Should().NotBeNull();
+        profile!.DisplayName.Should().Be("Alice");
+        profile.IsBanned.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task GetMyProfile_Anonymous_Returns401()
+    {
+        var client = CreateClient();
+        var response = await client.GetAsync("/players/me");
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task GetPlayerById_Unknown_Returns404()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("viewer"));
+
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/players/{Guid.NewGuid()}", token));
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task UpdateDisplayName_Persists()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename"));
+
+        var update = await client.SendAsync(
+            Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName = "NewName" }));
+        update.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var profile = await GetMeAsync(token);
+        profile!.DisplayName.Should().Be("NewName");
+    }
+
+    [Test]
+    public async Task UpdateDisplayName_Empty_Returns400()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-bad"));
+
+        var response = await client.SendAsync(
+            Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName = "" }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task GetOnlinePlayers_ReturnsList()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("online"));
+
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, "/players/online", token));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var list = await response.Content.ReadFromJsonAsync<List<PlayerDto>>();
+        list.Should().NotBeNull();
+    }
+
+    [Test]
+    public async Task Ban_ThenUnban_TogglesFlags()
+    {
+        var adminClient = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(adminClient, UniqueEmail("admin"), admin: true);
+
+        var victimClient = CreateClient();
+        var victimUserId = await RegisterAndConfirmAsync(victimClient, UniqueEmail("victim"));
+        var victimProfileId = await GetProfileIdByUserIdAsync(victimUserId);
+
+        var ban = await adminClient.SendAsync(
+            Bearer(HttpMethod.Post, $"/players/{victimProfileId}/ban", adminToken, new { reason = "Griefing" }));
+        ban.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var banned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
+        banned!.IsBanned.Should().BeTrue();
+        banned.BanReason.Should().Be("Griefing");
+
+        var unban = await adminClient.SendAsync(
+            Bearer(HttpMethod.Post, $"/players/{victimProfileId}/unban", adminToken));
+        unban.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var unbanned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
+        unbanned!.IsBanned.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task Ban_AsNonAdmin_Returns403()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("regular"));
+
+        var response = await client.SendAsync(
+            Bearer(HttpMethod.Post, $"/players/{Guid.NewGuid()}/ban", token, new { reason = "x" }));
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task Ban_Anonymous_Returns401()
+    {
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync($"/players/{Guid.NewGuid()}/ban", new { reason = "x" });
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task AdminPlayers_Paginates()
+    {
+        var adminClient = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(adminClient, UniqueEmail("admin-list"), admin: true);
+
+        // Seed a few more players so a page can fill.
+        for (var i = 0; i < 3; i++)
+        {
+            await RegisterAndConfirmAsync(CreateClient(), UniqueEmail($"seed{i}"));
+        }
+
+        var response = await adminClient.SendAsync(
+            Bearer(HttpMethod.Get, "/admin/players?page=1&pageSize=2", adminToken));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var page = await response.Content.ReadFromJsonAsync<PageDto>();
+        page.Should().NotBeNull();
+        page!.Items.Should().HaveCountLessThanOrEqualTo(2);
+        page.PageSize.Should().Be(2);
+        page.TotalItems.Should().BeGreaterThanOrEqualTo(4);
+    }
+
+    [Test]
+    public async Task AdminPlayers_AsNonAdmin_Returns403()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("not-admin"));
+
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, "/admin/players?page=1&pageSize=10", token));
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    private Task<PlayerDto?> GetMeAsync(string accessToken) => SendForProfileAsync(HttpMethod.Get, "/players/me", accessToken);
+
+    private async Task<PlayerDto?> GetByIdAsync(HttpClient client, string accessToken, Guid profileId)
+    {
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}", accessToken));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return await response.Content.ReadFromJsonAsync<PlayerDto>();
+    }
+
+    private async Task<PlayerDto?> SendForProfileAsync(HttpMethod method, string path, string accessToken)
+    {
+        using var client = CreateClient();
+        var response = await client.SendAsync(Bearer(method, path, accessToken));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return await response.Content.ReadFromJsonAsync<PlayerDto>();
+    }
+
+    private sealed record PlayerDto(
+        Guid Id, Guid UserId, string DisplayName, string? AvatarObjectKey,
+        DateTime RegisteredAtUtc, bool IsBanned, string? BanReason, DateTime? BannedAtUtc);
+
+    private sealed record PageDto(
+        List<PlayerDto> Items, int Page, int PageSize, int TotalItems, int TotalPages, bool HasPrevious, bool HasNext);
+}
