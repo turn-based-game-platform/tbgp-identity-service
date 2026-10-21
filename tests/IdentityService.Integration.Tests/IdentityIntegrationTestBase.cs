@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OpenIddict.Abstractions;
 using Testcontainers.PostgreSql;
+using Testcontainers.Redis;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -31,6 +32,7 @@ public abstract class IdentityIntegrationTestBase
     private const string RedirectUri = "http://localhost:5200/signin-oidc";
 
     protected PostgreSqlContainer Container { get; private set; } = null!;
+    private RedisContainer _redis = null!;
     protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     [OneTimeSetUp]
@@ -41,14 +43,16 @@ public abstract class IdentityIntegrationTestBase
             .WithUsername("identity_service_user")
             .WithPassword("test")
             .Build();
+        _redis = new RedisBuilder("redis:7-alpine").Build();
 
-        await Container.StartAsync();
+        await Task.WhenAll(Container.StartAsync(), _redis.StartAsync());
 
         Factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("ConnectionStrings:Default", Container.GetConnectionString());
+                builder.UseSetting("ConnectionStrings:redis", _redis.GetConnectionString());
                 builder.UseSetting("RabbitMQ:Host", "localhost");
                 builder.ConfigureLogging(logging =>
                 {
@@ -76,6 +80,11 @@ public abstract class IdentityIntegrationTestBase
         if (Container is not null)
         {
             await Container.DisposeAsync();
+        }
+
+        if (_redis is not null)
+        {
+            await _redis.DisposeAsync();
         }
     }
 

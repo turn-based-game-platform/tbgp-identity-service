@@ -15,6 +15,7 @@
   <ItemGroup>
     <PackageReference Include="Platform.Shared.Web" />
     <PackageReference Include="Platform.Shared.Security" />
+    <PackageReference Include="Platform.Shared.Caching" />
     <PackageReference Include="Platform.Shared.Messaging" />
     <PackageReference Include="Platform.Shared.Contracts" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />

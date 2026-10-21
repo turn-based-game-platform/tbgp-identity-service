@@ -1,11 +1,15 @@
 using MediatR;
+using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.IdentityService.Application.Caching;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 
-public sealed class UnbanPlayerCommandHandler(IPlayerProfileRepository repository)
+public sealed class UnbanPlayerCommandHandler(
+    IPlayerProfileRepository repository,
+    ICacheEvictionCollector cacheEviction)
     : IRequestHandler<UnbanPlayerCommand, Result>
 {
     public async Task<Result> Handle(UnbanPlayerCommand cmd, CancellationToken ct)
@@ -16,6 +20,13 @@ public sealed class UnbanPlayerCommandHandler(IPlayerProfileRepository repositor
             return DomainErrors.PlayerProfile.NotFound(cmd.PlayerId);
         }
 
-        return profile.Unban();
+        var result = profile.Unban();
+        if (result.IsSuccess)
+        {
+            cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
+            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
+        }
+
+        return result;
     }
 }

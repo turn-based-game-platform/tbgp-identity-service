@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
@@ -27,10 +28,13 @@ try
     builder.Services.AddIdentityMessaging(builder.Configuration);
     builder.Services.AddIdentityOpenIddict(builder.Configuration);
 
+    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector.
+    builder.Services.AddPlatformRedis(builder.Configuration);
+
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
-    // Platform behaviors first (Logging wraps SaveChanges), then service ValidationBehavior.
-    builder.Services.AddPlatformBehaviors();
+    // Platform behaviors first (Logging → CacheInvalidation → SaveChanges), then service ValidationBehavior.
+    builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
     builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
     builder.Services.AddPlatformWeb();

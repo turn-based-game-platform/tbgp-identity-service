@@ -1,6 +1,8 @@
 using MediatR;
+using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Primitives;
 using Platform.Shared.Storage;
+using TurnBasedGame.IdentityService.Application.Caching;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
@@ -8,7 +10,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
 
 public sealed class UploadAvatarCommandHandler(
     IPlayerProfileRepository repository,
-    IObjectStorageClient storage)
+    IObjectStorageClient storage,
+    ICacheEvictionCollector cacheEviction)
     : IRequestHandler<UploadAvatarCommand, string>
 {
     public async Task<string> Handle(UploadAvatarCommand cmd, CancellationToken ct)
@@ -24,6 +27,9 @@ public sealed class UploadAvatarCommandHandler(
         await storage.PutObjectAsync(StorageBuckets.IdentityService, objectKey, cmd.Content, cmd.ContentType, ct);
 
         profile.SetAvatar(objectKey);
+        cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
+        cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
+
         return objectKey;
     }
 }
