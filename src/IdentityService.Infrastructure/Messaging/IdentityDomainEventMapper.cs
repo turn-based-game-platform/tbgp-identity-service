@@ -1,0 +1,32 @@
+using Platform.Shared.Contracts;
+using Platform.Shared.Contracts.IdentityService;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Kernel.Domain;
+using TurnBasedGame.IdentityService.Domain.Events;
+
+namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
+
+/// <summary>
+/// Maps identity domain events to their integration event shapes.
+/// The envelope (EventId, OccurredAtUtc, TraceId, CorrelationId) is filled by the
+/// <see cref="DomainEventDispatcherInterceptor"/>, not here.
+/// </summary>
+public sealed class IdentityDomainEventMapper : IDomainEventMapper
+{
+    public IntegrationEvent? Map(IDomainEvent domainEvent) => domainEvent switch
+    {
+        PlayerBannedDomainEvent e => new UserBannedEvent
+        {
+            PlayerId = e.PlayerId,
+            Reason = e.Reason,
+            BannedByAdminId = e.BannedByAdminId
+        },
+        EmailConfirmationRequestedDomainEvent e => new EmailConfirmationRequestedEvent
+        {
+            UserId = e.UserId,
+            Email = e.Email,
+            Token = e.Token
+        },
+        _ => null
+    };
+}

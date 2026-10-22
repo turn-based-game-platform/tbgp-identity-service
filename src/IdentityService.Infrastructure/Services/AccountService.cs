@@ -1,0 +1,88 @@
+using Microsoft.AspNetCore.Identity;
+using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Domain.Repositories;
+
+namespace TurnBasedGame.IdentityService.Infrastructure.Services;
+
+/// <summary>
+/// ASP.NET Core Identity implementation of <see cref="IAccountService"/>.
+/// </summary>
+public sealed class AccountService(
+    UserManager<IdentityUser<Guid>> userManager,
+    IPlayerProfileRepository profiles) : IAccountService
+{
+    public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
+    {
+        var user = new IdentityUser<Guid>
+        {
+            Id = GuidV7.NewGuid(),
+            UserName = email,
+            Email = email,
+            EmailConfirmed = false
+        };
+
+        var result = await userManager.CreateAsync(user, password);
+        if (result.Succeeded)
+        {
+            return Result<Guid>.Success(user.Id);
+        }
+
+        if (result.Errors.Any(e => e.Code == "DuplicateUserName" || e.Code == "DuplicateEmail"))
+        {
+            return DomainErrors.Account.EmailAlreadyExists(email);
+        }
+
+        return Result<Guid>.Failure(result.Errors.Select(e =>
+            new Error($"Account.{e.Code}", e.Description)).ToList());
+    }
+
+    public async Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+        return Result<string>.Success(token);
+    }
+
+    public async Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        var result = await userManager.ConfirmEmailAsync(user, token);
+        return result.Succeeded
+            ? Result.Success()
+            : Result.Failure(new Error("Account.InvalidConfirmationToken", "Invalid or expired confirmation token."));
+    }
+
+    public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByNameAsync(email);
+        if (user is null || !await userManager.CheckPasswordAsync(user, password))
+        {
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        var profile = await profiles.GetByUserIdAsync(user.Id);
+        if (profile is { IsBanned: true })
+        {
+            return DomainErrors.Account.Banned();
+        }
+
+        if (!user.EmailConfirmed)
+        {
+            return DomainErrors.Account.EmailNotConfirmed();
+        }
+
+        return Result<Guid>.Success(user.Id);
+    }
+}

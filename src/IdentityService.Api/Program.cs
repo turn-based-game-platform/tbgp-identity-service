@@ -1,0 +1,83 @@
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Platform.Shared.Caching;
+using Platform.Shared.Infrastructure;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Web;
+using Serilog;
+using TurnBasedGame.IdentityService.Api.Endpoints;
+using TurnBasedGame.IdentityService.Application.Commands.Register;
+using TurnBasedGame.IdentityService.Application.Validation;
+using TurnBasedGame.IdentityService.Infrastructure;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
+
+LoggingExtensions.ConfigurePlatformBootstrapLogger();
+
+try
+{
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.UsePlatformSerilog();
+
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddPlatformOpenApi();
+
+    builder.Services.AddIdentityInfrastructure(builder.Configuration, builder.Environment);
+    builder.Services.AddIdentityMessaging(builder.Configuration);
+    builder.Services.AddIdentityOpenIddict(builder.Configuration);
+
+    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector.
+    builder.Services.AddPlatformRedis(builder.Configuration);
+
+    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
+    builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
+    // Platform behaviors first (Logging → CacheInvalidation → SaveChanges), then service ValidationBehavior.
+    builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
+    builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+
+    builder.Services.AddPlatformWeb();
+    builder.Services.AddAntiforgery();
+
+    var app = builder.Build();
+
+    app.UsePlatformRequestLogging();
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.UsePlatformSwagger();
+    }
+
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseAntiforgery();
+
+    app.MapAuthEndpoints();
+    app.MapIdentityEndpoints();
+    app.MapEmailTemplateEndpoints();
+    app.MapPlatformVersion("identity-service");
+    app.UsePlatformWeb();
+
+    // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
+    app.ApplyMigrations<IdentityDbContext>();
+
+    // Seed BFF confidential clients after the schema exists.
+    await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
+
+    app.Run();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "Application terminated unexpectedly");
+    throw;
+}
+finally
+{
+    Log.CloseAndFlush();
+}
+
+/// <summary>
+/// Exposed for integration tests (WebApplicationFactory).
+/// </summary>
+public partial class Program { }

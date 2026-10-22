@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
+
+namespace TurnBasedGame.IdentityService.Infrastructure;
+
+/// <summary>
+/// Design-time factory for <see cref="IdentityDbContext"/>, used by `dotnet ef`
+/// to generate migrations without running the application.
+/// </summary>
+public sealed class IdentityDbContextFactory : IDesignTimeDbContextFactory<IdentityDbContext>
+{
+    public IdentityDbContext CreateDbContext(string[] args)
+    {
+        var options = new DbContextOptionsBuilder<IdentityDbContext>()
+            .UseNpgsql("Host=localhost;Port=5432;Database=identity_service;Username=identity_service_user;Password=dev")
+            .Options;
+
+        return new IdentityDbContext(options);
+    }
+}
