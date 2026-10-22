@@ -6,14 +6,14 @@
 
   <ItemGroup>
     <!-- Platform Shared -->
-    <PackageVersion Include="Platform.Shared.Kernel" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Contracts" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Web" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Security" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Messaging" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Storage" Version="1.6.11" />
-    <PackageVersion Include="Platform.Shared.Caching" Version="1.6.11" />
+    <PackageVersion Include="Platform.Shared.Kernel" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Contracts" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Web" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Security" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Messaging" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Storage" Version="1.6.12" />
+    <PackageVersion Include="Platform.Shared.Caching" Version="1.6.12" />
 
     <!-- ASP.NET Core -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
