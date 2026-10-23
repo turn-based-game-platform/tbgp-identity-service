@@ -28,6 +28,14 @@ public static class DomainErrors
         public static Error NotBanned(Guid playerId) =>
             new("PlayerProfile.NotBanned", $"Player '{playerId}' is not banned.",
                 new Dictionary<string, object> { ["playerId"] = playerId });
+
+        public static Error AlreadyDeactivated(Guid playerId) =>
+            new("PlayerProfile.AlreadyDeactivated", $"Player '{playerId}' is already deactivated.",
+                new Dictionary<string, object> { ["playerId"] = playerId });
+
+        public static Error NotDeactivated(Guid playerId) =>
+            new("PlayerProfile.NotDeactivated", $"Player '{playerId}' is not deactivated.",
+                new Dictionary<string, object> { ["playerId"] = playerId });
     }
 
     public static class Account
@@ -41,6 +49,9 @@ public static class DomainErrors
 
         public static Error Banned() =>
             new("Account.Banned", "This account has been banned.");
+
+        public static Error Deactivated() =>
+            new("Account.Deactivated", "This account has been deactivated.");
 
         public static Error EmailNotConfirmed() =>
             new("Account.EmailNotConfirmed", "Email address is not confirmed.");

@@ -112,4 +112,52 @@ public sealed class PlayerProfileTests
 
         profile.AvatarObjectKey.Should().Be("avatars/123/file.png");
     }
+
+    [Test]
+    public void Deactivate_ShouldSetFlags()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+
+        var result = profile.Deactivate();
+
+        result.IsSuccess.Should().BeTrue();
+        profile.IsDeleted.Should().BeTrue();
+        profile.DeletedAtUtc.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+    }
+
+    [Test]
+    public void Deactivate_AlreadyDeactivated_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        profile.Deactivate();
+
+        var result = profile.Deactivate();
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.AlreadyDeactivated");
+    }
+
+    [Test]
+    public void Reactivate_ShouldClearFlag()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        profile.Deactivate();
+
+        var result = profile.Reactivate();
+
+        result.IsSuccess.Should().BeTrue();
+        profile.IsDeleted.Should().BeFalse();
+        profile.DeletedAtUtc.Should().BeNull();
+    }
+
+    [Test]
+    public void Reactivate_NotDeactivated_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+
+        var result = profile.Reactivate();
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.NotDeactivated");
+    }
 }
