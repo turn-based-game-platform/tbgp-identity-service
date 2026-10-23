@@ -18,6 +18,20 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
             .FirstOrDefaultAsync(p => p.UserId == userId, ct);
     }
 
+    public async Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
+    {
+        return await context.PlayerProfiles
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
+    }
+
+    public async Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default)
+    {
+        return await context.PlayerProfiles
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
+    }
+
     public async Task AddAsync(PlayerProfile profile, CancellationToken ct = default)
     {
         await context.PlayerProfiles.AddAsync(profile, ct);

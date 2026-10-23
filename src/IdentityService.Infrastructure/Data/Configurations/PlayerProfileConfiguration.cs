@@ -26,11 +26,18 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         builder.Property(x => x.BannedAtUtc);
         builder.Property(x => x.UnbannedAtUtc);
 
+        builder.Property(x => x.IsDeleted).IsRequired().HasColumnName("is_deleted");
+        builder.Property(x => x.DeletedAtUtc).HasColumnName("deleted_at_utc");
+
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.CreatedBy).HasMaxLength(100);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedBy).HasMaxLength(100);
 
         builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
+
+        // Soft-delete: hide deactivated profiles from all reads. The login gate and admin
+        // reactivation opt back in via IgnoreQueryFilters.
+        builder.HasQueryFilter(x => !x.IsDeleted);
     }
 }

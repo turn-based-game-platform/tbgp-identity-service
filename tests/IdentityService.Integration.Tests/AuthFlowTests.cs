@@ -296,6 +296,28 @@ public sealed class AuthFlowTests
     }
 
     [Test]
+    public async Task Login_AfterDeactivation_ShouldBeRejected()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        var userId = await RegisterAndConfirmAsync(client, "deact-login@example.com", "Password123");
+
+        // Deactivate via direct DB access (fixture): set PlayerProfile.IsDeleted = true.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var profile = db.PlayerProfiles.Single(p => p.UserId == userId);
+            profile.Deactivate();
+            await db.SaveChangesAsync();
+        }
+
+        // Login is rejected at the login endpoint (deactivated) — no cookie issued.
+        var loginResponse = await PostLoginAsync(client, "deact-login@example.com", "Password123");
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
+    }
+
+    [Test]
     public async Task Register_DuplicateEmail_ShouldConflict()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });

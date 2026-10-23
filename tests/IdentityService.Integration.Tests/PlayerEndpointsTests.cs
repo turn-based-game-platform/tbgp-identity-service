@@ -163,6 +163,81 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Test]
+    public async Task DeactivateSelf_HidesProfile_ThenAdminReactivates()
+    {
+        var selfClient = CreateClient();
+        var email = UniqueEmail("leaver");
+        var userId = await RegisterAndConfirmAsync(selfClient, email);
+        var profileId = await GetProfileIdByUserIdAsync(userId);
+        var selfToken = (await CompleteAuthorizationCodeFlowAsync(selfClient, email)).access_token;
+
+        // Self-deactivation via DELETE /players/me.
+        var deactivate = await selfClient.SendAsync(Bearer(HttpMethod.Delete, "/players/me", selfToken));
+        deactivate.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // The deactivated profile is now hidden from reads (query filter): admin GET → 404.
+        var adminClient = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(adminClient, UniqueEmail("admin-react"), admin: true);
+        var hidden = await adminClient.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}", adminToken));
+        hidden.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Admin reactivates → visible again.
+        var reactivate = await adminClient.SendAsync(Bearer(HttpMethod.Post, $"/players/{profileId}/reactivate", adminToken));
+        reactivate.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var visible = await adminClient.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}", adminToken));
+        visible.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task AdminDeactivate_HidesPlayer()
+    {
+        var adminClient = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(adminClient, UniqueEmail("admin-deact"), admin: true);
+
+        var victimClient = CreateClient();
+        var victimUserId = await RegisterAndConfirmAsync(victimClient, UniqueEmail("victim-deact"));
+        var victimProfileId = await GetProfileIdByUserIdAsync(victimUserId);
+
+        var deactivate = await adminClient.SendAsync(
+            Bearer(HttpMethod.Post, $"/players/{victimProfileId}/deactivate", adminToken));
+        deactivate.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var hidden = await adminClient.SendAsync(Bearer(HttpMethod.Get, $"/players/{victimProfileId}", adminToken));
+        hidden.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Deactivate_AsNonAdmin_Returns403()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("not-admin-deact"));
+
+        var response = await client.SendAsync(
+            Bearer(HttpMethod.Post, $"/players/{Guid.NewGuid()}/deactivate", token));
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task Reactivate_AsNonAdmin_Returns403()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("not-admin-react"));
+
+        var response = await client.SendAsync(
+            Bearer(HttpMethod.Post, $"/players/{Guid.NewGuid()}/reactivate", token));
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task DeactivateSelf_Anonymous_Returns401()
+    {
+        var client = CreateClient();
+        var response = await client.DeleteAsync("/players/me");
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     private Task<PlayerDto?> GetMeAsync(string accessToken) => SendForProfileAsync(HttpMethod.Get, "/players/me", accessToken);
 
     private async Task<PlayerDto?> GetByIdAsync(HttpClient client, string accessToken, Guid profileId)

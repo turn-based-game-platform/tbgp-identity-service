@@ -70,6 +70,12 @@ public sealed class PlayerProfileCacheTests
         public Task<PlayerProfile?> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
             => Task.FromResult(profile.UserId == userId ? profile : null);
 
+        public Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
+            => Task.FromResult(profile.UserId == userId ? profile : null);
+
+        public Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(profile.Id == id ? profile : null);
+
         public Task AddAsync(PlayerProfile toAdd, CancellationToken ct = default) => Task.CompletedTask;
 
         public Task<List<PlayerProfile>> GetOnlinePlayersAsync(CancellationToken ct = default)

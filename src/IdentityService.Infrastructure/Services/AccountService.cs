@@ -72,10 +72,17 @@ public sealed class AccountService(
             return DomainErrors.Account.InvalidCredentials();
         }
 
-        var profile = await profiles.GetByUserIdAsync(user.Id);
+        // Include deactivated profiles — they are hidden by the global query filter, but the
+        // login gate must still see them to reject a deactivated (or banned) account.
+        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id);
         if (profile is { IsBanned: true })
         {
             return DomainErrors.Account.Banned();
+        }
+
+        if (profile is { IsDeleted: true })
+        {
+            return DomainErrors.Account.Deactivated();
         }
 
         if (!user.EmailConfirmed)

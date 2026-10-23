@@ -4,6 +4,9 @@ using Platform.Shared.Web;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.ConfirmEmail;
+using TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
+using TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
+using TurnBasedGame.IdentityService.Application.Commands.ReactivatePlayer;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
@@ -30,9 +33,12 @@ public static class IdentityEndpoints
         group.MapGet("/online", GetOnlinePlayers).RequireAuthorization();
         group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
+        group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
 
         group.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization("platform.admin");
         group.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization("platform.admin");
+        group.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization("platform.admin");
+        group.MapPost("/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization("platform.admin");
 
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization("platform.admin");
 
@@ -119,6 +125,32 @@ public static class IdentityEndpoints
         var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
         var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+    }
+
+    private static async Task<IResult> DeactivateAccount(
+        IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await mediator.Send(new DeactivateAccountCommand(userId), ct);
+        return result.IsSuccess ? Results.NoContent() : Results.NotFound();
+    }
+
+    private static async Task<IResult> DeactivatePlayer(
+        Guid id, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(new DeactivatePlayerCommand(id), ct);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> ReactivatePlayer(
+        Guid id, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(new ReactivatePlayerCommand(id), ct);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
     }
 
     private static async Task<IResult> BanPlayer(
