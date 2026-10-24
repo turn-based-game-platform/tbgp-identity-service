@@ -21,6 +21,7 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
     public async Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
     {
         return await context.PlayerProfiles
+            .AsNoTracking()
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.UserId == userId, ct);
     }
@@ -40,6 +41,7 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
     public async Task<List<PlayerProfile>> GetOnlinePlayersAsync(CancellationToken ct = default)
     {
         return await context.PlayerProfiles
+            .AsNoTracking()
             .Where(p => !p.IsBanned)
             .OrderBy(p => p.DisplayName)
             .ToListAsync(ct);
