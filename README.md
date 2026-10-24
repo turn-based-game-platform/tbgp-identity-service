@@ -45,11 +45,14 @@ Clean Architecture / DDD / CQRS — four layers:
 |---|---|---|
 | `GET` | `/players/me` | Player |
 | `GET` | `/players/{id}` | Player |
-| `GET` | `/players/online` | Player |
+| `GET` | `/players/by-ids?userIds=` | Player (resolve profiles by user ids; BFF builds the online list) |
 | `PUT` | `/players/me/avatar` | Player |
 | `PUT` | `/players/me/display-name` | Player |
-| `POST` | `/players/{id}/ban` | Admin (`platform.admin` scope) |
-| `POST` | `/players/{id}/unban` | Admin |
+| `DELETE` | `/players/me` | Player (deactivate own account) |
+| `POST` | `/players/{id}/deactivate` | Admin (dual-access — stays under `/players`) |
+| `POST` | `/admin/players/{id}/ban` | Admin (`platform.admin` scope) |
+| `POST` | `/admin/players/{id}/unban` | Admin |
+| `POST` | `/admin/players/{id}/reactivate` | Admin |
 | `GET` | `/admin/players?page=&pageSize=` | Admin |
 | `GET` | `/health` | Public (liveness, no dependencies) |
 | `GET` | `/ready` | Public (readiness, checks PostgreSQL) |
@@ -59,7 +62,7 @@ Clean Architecture / DDD / CQRS — four layers:
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler, no append-only journal needed for MVP.
 - **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO). Reads served via YARP generic passthrough (`/media/{bucket}/{key}`) — Identity Service not on the read hot path.
-- **Ban enforcement:** custom OpenIddict handler rejects token issuance/refresh for banned users.
+- **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /players/me`, admin via `/players/{id}/deactivate` + `/admin/players/{id}/reactivate`; a global query filter hides deactivated profiles.
 - **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** on all tables via `.UseXminAsConcurrencyToken()`.

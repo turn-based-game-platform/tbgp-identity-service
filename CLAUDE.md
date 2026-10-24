@@ -38,7 +38,8 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Primary constructors** everywhere possible
 - **UUIDv7 for all PKs:** `GuidV7.NewGuid()` from Kernel, never `Guid.NewGuid()`
 - **Ban:** flat fields on `PlayerProfile` (IsBanned, BanReason, BannedByAdminId, BannedAtUtc, UnbannedAtUtc) — no separate entity
-- **Ban enforcement:** custom OpenIddict handler rejects token issuance/refresh for banned users
+- **Deactivation (soft-delete):** `PlayerProfile : ISoftDeletable` (`IsDeleted`, `DeletedAtUtc`), distinct from ban (account lifecycle, not moderation). Self via `DELETE /players/me`; admin via `POST /players/{id}/deactivate` / `POST /admin/players/{id}/reactivate`. A global query filter hides deactivated profiles from reads
+- **Ban / deactivation enforcement:** custom OpenIddict handler rejects token issuance/refresh for banned **or** deactivated users; the login gate (login endpoint + authorize + refresh grant) loads the profile past the soft-delete filter and rejects on `IsBanned` or `IsDeleted`
 - **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO), reads served via YARP generic passthrough (`/media/{bucket}/{key}`)
 - **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
@@ -55,7 +56,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **`CreatePrincipalAsync` uses `identity.SetScopes(scopes)`** (NOT `SetClaim("scope", ...)`) — otherwise OpenIddict does NOT issue a refresh token.
 - **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. Token = native Identity `SecurityStamp`. `IEmailSender` + `LoggingEmailSender` stub.
 - **Logout** (`POST /logout`) only clears the login cookie (`SignOutAsync`). It does NOT revoke refresh tokens — that's the BFF's job (BFF deletes Redis session + calls `/connect/revoke`).
-- **Redis is NOT used by identity** — refresh tokens live in OpenIddict DB (`OpenIddictTokens` table). Redis is for the BFF layer only.
+- **Redis — player-profile cache.** Identity uses Redis via `Platform.Shared.Caching` (cache-aside + after-commit eviction) to cache player profiles. Refresh tokens live in the OpenIddict DB (`OpenIddictTokens` table), not Redis; BFF sessions/presence are a separate, BFF-owned concern.
 - **Clients seeded** by `OpenIddictClientSeeder` (static, called from Program.cs after migrations): `user-bff` (redirect `http://localhost:5200/signin-oidc`), `admin-bff` (redirect `http://localhost:5300/signin-oidc`). Both confidential, PKCE required, scopes `openid profile offline_access`.
 
 ## Naming Conventions
@@ -78,11 +79,14 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 | `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
 | `GET` | `/players/me` | Player |
 | `GET` | `/players/{id}` | Player |
-| `GET` | `/players/online` | Player |
+| `GET` | `/players/by-ids?userIds=` | Player (resolve profiles by user ids; BFF builds the online list) |
 | `PUT` | `/players/me/avatar` | Player |
 | `PUT` | `/players/me/display-name` | Player |
-| `POST` | `/players/{id}/ban` | Admin (`platform.admin`) |
-| `POST` | `/players/{id}/unban` | Admin |
+| `DELETE` | `/players/me` | Player (deactivate own account) |
+| `POST` | `/players/{id}/deactivate` | Admin (dual-access — stays under `/players`) |
+| `POST` | `/admin/players/{id}/ban` | Admin (`platform.admin`) |
+| `POST` | `/admin/players/{id}/unban` | Admin |
+| `POST` | `/admin/players/{id}/reactivate` | Admin |
 | `GET` | `/admin/players?page=&pageSize=` | Admin |
 
 ## Build & Test Commands
