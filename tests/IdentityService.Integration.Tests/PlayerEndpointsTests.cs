@@ -96,7 +96,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         var victimProfileId = await GetProfileIdByUserIdAsync(victimUserId);
 
         var ban = await adminClient.SendAsync(
-            Bearer(HttpMethod.Post, $"/players/{victimProfileId}/ban", adminToken, new { reason = "Griefing" }));
+            Bearer(HttpMethod.Post, $"/admin/players/{victimProfileId}/ban", adminToken, new { reason = "Griefing" }));
         ban.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var banned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
@@ -104,7 +104,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         banned.BanReason.Should().Be("Griefing");
 
         var unban = await adminClient.SendAsync(
-            Bearer(HttpMethod.Post, $"/players/{victimProfileId}/unban", adminToken));
+            Bearer(HttpMethod.Post, $"/admin/players/{victimProfileId}/unban", adminToken));
         unban.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var unbanned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
@@ -118,7 +118,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("regular"));
 
         var response = await client.SendAsync(
-            Bearer(HttpMethod.Post, $"/players/{Guid.NewGuid()}/ban", token, new { reason = "x" }));
+            Bearer(HttpMethod.Post, $"/admin/players/{Guid.NewGuid()}/ban", token, new { reason = "x" }));
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -126,7 +126,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
     public async Task Ban_Anonymous_Returns401()
     {
         var client = CreateClient();
-        var response = await client.PostAsJsonAsync($"/players/{Guid.NewGuid()}/ban", new { reason = "x" });
+        var response = await client.PostAsJsonAsync($"/admin/players/{Guid.NewGuid()}/ban", new { reason = "x" });
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
@@ -183,7 +183,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         hidden.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // Admin reactivates → visible again.
-        var reactivate = await adminClient.SendAsync(Bearer(HttpMethod.Post, $"/players/{profileId}/reactivate", adminToken));
+        var reactivate = await adminClient.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{profileId}/reactivate", adminToken));
         reactivate.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var visible = await adminClient.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}", adminToken));
@@ -226,7 +226,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("not-admin-react"));
 
         var response = await client.SendAsync(
-            Bearer(HttpMethod.Post, $"/players/{Guid.NewGuid()}/reactivate", token));
+            Bearer(HttpMethod.Post, $"/admin/players/{Guid.NewGuid()}/reactivate", token));
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 

@@ -35,10 +35,16 @@ public static class IdentityEndpoints
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
         group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
 
-        group.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization("platform.admin");
-        group.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization("platform.admin");
+        // Deactivation is dual-access (a player deactivates their own account via DELETE
+        // /players/me above; an admin deactivates any player here), so it stays under /players.
         group.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization("platform.admin");
-        group.MapPost("/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization("platform.admin");
+
+        // Admin-only actions live under /admin/players: the User BFF only proxies /api/players/**
+        // (it has no /api/admin/** route), so these are physically unreachable through it — only
+        // the Admin BFF reaches /admin/**. The platform.admin scope is enforced regardless.
+        app.MapPost("/admin/players/{id:guid}/ban", BanPlayer).RequireAuthorization("platform.admin");
+        app.MapPost("/admin/players/{id:guid}/unban", UnbanPlayer).RequireAuthorization("platform.admin");
+        app.MapPost("/admin/players/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization("platform.admin");
 
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization("platform.admin");
 

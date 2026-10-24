@@ -222,7 +222,7 @@ public sealed class AuthFlowTests
 
         var token = await CompleteAuthorizationCodeFlowAsync(client, "admin-ban@example.com", "Password123");
 
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/players/{playerId}/ban");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/admin/players/{playerId}/ban");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.access_token);
         request.Content = JsonContent.Create(new { reason = "Griefing" });
         var response = await client.SendAsync(request);
