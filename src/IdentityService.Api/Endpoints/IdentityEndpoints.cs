@@ -14,8 +14,8 @@ using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
 using TurnBasedGame.IdentityService.Application.Dto;
 using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
-using TurnBasedGame.IdentityService.Application.Queries.GetOnlinePlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
+using TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -30,7 +30,7 @@ public static class IdentityEndpoints
 
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
         group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
-        group.MapGet("/online", GetOnlinePlayers).RequireAuthorization();
+        group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
         group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
         group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
@@ -92,10 +92,10 @@ public static class IdentityEndpoints
         return result is null ? Results.NotFound() : Results.Ok(result);
     }
 
-    private static async Task<IResult> GetOnlinePlayers(
-        IMediator mediator, CancellationToken ct)
+    private static async Task<IResult> GetPlayersByIds(
+        [FromQuery] Guid[] userIds, IMediator mediator, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetOnlinePlayersQuery(), ct);
+        var result = await mediator.Send(new GetPlayersByIdsQuery(userIds), ct);
         return Results.Ok(result);
     }
 

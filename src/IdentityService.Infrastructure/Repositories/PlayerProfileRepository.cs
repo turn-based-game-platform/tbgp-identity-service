@@ -38,11 +38,12 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         await context.PlayerProfiles.AddAsync(profile, ct);
     }
 
-    public async Task<List<PlayerProfile>> GetOnlinePlayersAsync(CancellationToken ct = default)
+    public async Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {
+        var ids = userIds as Guid[] ?? userIds.ToArray();
         return await context.PlayerProfiles
             .AsNoTracking()
-            .Where(p => !p.IsBanned)
+            .Where(p => ids.Contains(p.UserId))
             .OrderBy(p => p.DisplayName)
             .ToListAsync(ct);
     }

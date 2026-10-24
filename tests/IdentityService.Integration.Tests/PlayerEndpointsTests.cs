@@ -74,15 +74,33 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task GetOnlinePlayers_ReturnsList()
+    public async Task GetPlayersByIds_ResolvesProfiles()
     {
         var client = CreateClient();
-        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("online"));
+        var email = UniqueEmail("resolve");
+        var userId = await RegisterAndConfirmAsync(client, email, displayName: "Resolvable");
+        var token = await CompleteAuthorizationCodeFlowAsync(client, email);
 
-        var response = await client.SendAsync(Bearer(HttpMethod.Get, "/players/online", token));
+        var response = await client.SendAsync(
+            Bearer(HttpMethod.Get, $"/players/by-ids?userIds={userId}", token.access_token));
+
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var list = await response.Content.ReadFromJsonAsync<List<PlayerDto>>();
-        list.Should().NotBeNull();
+        list.Should().ContainSingle(p => p.UserId == userId && p.DisplayName == "Resolvable");
+    }
+
+    [Test]
+    public async Task GetPlayersByIds_UnknownId_ReturnsEmptyList()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("resolve-empty"));
+
+        var response = await client.SendAsync(
+            Bearer(HttpMethod.Get, $"/players/by-ids?userIds={Guid.NewGuid()}", token));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var list = await response.Content.ReadFromJsonAsync<List<PlayerDto>>();
+        list.Should().BeEmpty();
     }
 
     [Test]
