@@ -5,7 +5,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 ## Stack
 
 - **Runtime:** .NET 10, C# 14
-- **Auth:** OpenIddict 6.1, ASP.NET Core Identity, JWT Bearer
+- **Auth:** OpenIddict 7.7.2, ASP.NET Core Identity, JWT Bearer
 - **Database:** PostgreSQL 16+ (EF Core 10.0, Npgsql), xmin concurrency
 - **Storage:** MinIO (S3-compatible API via `Platform.Shared.Storage`)
 - **Validation:** FluentValidation 11.11

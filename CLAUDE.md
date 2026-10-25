@@ -8,7 +8,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 
 ## Technology Stack
 - **Runtime:** .NET 10, C# 14
-- **Auth:** OpenIddict 6.1 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
+- **Auth:** OpenIddict 7.7.2 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
