@@ -1,5 +1,5 @@
 using Platform.Shared.Contracts;
-using Platform.Shared.Contracts.IdentityService;
+using TurnBasedGame.Contracts.IdentityService;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Kernel.Domain;
 using TurnBasedGame.IdentityService.Domain.Events;
