@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to the Identity Service are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-10-25
+
+Baseline — the functionally-complete, green service at the start of continuous changelog tracking.
+
+### Added
+
+- **Authentication (OpenIddict 7.7.2):** Authorization Code + PKCE + refresh token + revocation (RFC 7009); password grant deliberately removed (BFF pattern — credentials never pass through the SPA). The only service issuing JWTs; the `Admin` role maps to the `platform.admin` scope.
+- **Email confirmation gates login:** register → unconfirmed → confirm (`/confirm-email`, native Identity `SecurityStamp`) → login. Confirmation email decoupled via domain event → Outbox → RabbitMQ consumer in-service; `IEmailSender` abstraction (dev: file/log sender).
+- **Player profiles:** `PlayerProfile` aggregate (display name, avatar, audit); self endpoints (`/players/me`, display-name, avatar) and lookup (`/players/{id}`, `/players/by-ids`).
+- **Avatar storage:** writes `multipart/form-data` → MinIO via `Platform.Shared.Storage` (S3 API); reads served through the BFF/YARP passthrough (`/media/{bucket}/{key}`).
+- **Ban (moderation):** flat fields on `PlayerProfile` (`IsBanned`/reason/by/at); admin `ban`/`unban`; enforced in a custom OpenIddict handler + login gate (token issuance/refresh rejected for banned users). Emits `UserBanned`.
+- **Deactivation (account lifecycle, `ISoftDeletable`):** dual-access — self (`DELETE /players/me`) and admin (`/players/{id}/deactivate`), admin `reactivate`; global query filter hides deactivated profiles; login gate rejects deactivated users.
+- **Admin:** paginated player listing (`/admin/players`), all admin routes require `platform.admin`.
+- **Platform conventions:** EF Core 10 + Npgsql, `xmin` concurrency, UUIDv7 PKs, `IAuditable`, Redis player-profile cache (cache-aside + after-commit eviction), Serilog, `/health` + `/ready`, centralized `IExceptionHandler`.
