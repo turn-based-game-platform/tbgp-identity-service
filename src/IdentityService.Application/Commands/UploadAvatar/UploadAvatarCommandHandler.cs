@@ -20,7 +20,7 @@ public sealed class UploadAvatarCommandHandler(
         if (profile is null)
         {
             var error = DomainErrors.PlayerProfile.NotFoundByUserId(cmd.PlayerId);
-            throw new DomainException(error.Code, error.Message, error.Parameters);
+            throw new DomainException(error.Code, error.Message, error.Parameters, error.Kind);
         }
 
         var objectKey = $"{StorageFolders.Avatars}/{profile.Id}/{cmd.FileName}";

@@ -34,8 +34,9 @@ public sealed class AccountService(
             return DomainErrors.Account.EmailAlreadyExists(email);
         }
 
+        // Remaining ASP.NET Identity failures (weak password, invalid email, etc.) are input validation.
         return Result<Guid>.Failure(result.Errors.Select(e =>
-            new Error($"Account.{e.Code}", e.Description)).ToList());
+            DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
     }
 
     public async Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
@@ -61,7 +62,7 @@ public sealed class AccountService(
         var result = await userManager.ConfirmEmailAsync(user, token);
         return result.Succeeded
             ? Result.Success()
-            : Result.Failure(new Error("Account.InvalidConfirmationToken", "Invalid or expired confirmation token."));
+            : Result.Failure(DomainErrors.Account.InvalidConfirmationToken());
     }
 
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)

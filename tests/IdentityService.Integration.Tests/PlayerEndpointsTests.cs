@@ -70,6 +70,8 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         var response = await client.SendAsync(
             Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName = "" }));
 
+        // Caught by UpdateDisplayNameCommandValidator (FluentValidation) → ValidationException → 400,
+        // the input-validation path; the domain DisplayNameEmpty (422) is defense-in-depth behind it.
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 

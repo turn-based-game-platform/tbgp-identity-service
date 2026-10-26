@@ -52,25 +52,25 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> Register(
-        RegisterRequest request, IMediator mediator, CancellationToken ct)
+        RegisterRequest request, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(
             new RegisterCommand(request.Email, request.Password, request.DisplayName), ct);
 
         return result.IsSuccess
             ? Results.Ok(new { userId = result.Value })
-            : Results.Conflict(result.Errors);
+            : result.ToProblem(http);
     }
 
     private static async Task<IResult> ConfirmEmail(
-        ConfirmEmailRequest request, IMediator mediator, CancellationToken ct)
+        ConfirmEmailRequest request, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(
             new ConfirmEmailCommand(request.UserId, request.Token), ct);
 
         return result.IsSuccess
             ? Results.Ok()
-            : Results.BadRequest(result.Errors);
+            : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetMyProfile(
@@ -111,7 +111,10 @@ public static class IdentityEndpoints
         var file = form.Files.GetFile("file");
         if (file is null)
         {
-            return Results.BadRequest(new { error = "File is required." });
+            // A missing file is a malformed request field (400), returned as ProblemDetails for consistency.
+            return Results.ValidationProblem(
+                new Dictionary<string, string[]> { ["file"] = ["File is required."] },
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "General.Validation" });
         }
 
         await using var stream = file.OpenReadStream();
@@ -121,7 +124,7 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> UpdateDisplayName(
-        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -130,11 +133,11 @@ public static class IdentityEndpoints
 
         var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
         var result = await mediator.Send(cmd, ct);
-        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> DeactivateAccount(
-        IMediator mediator, IUserContext userContext, CancellationToken ct)
+        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -142,25 +145,25 @@ public static class IdentityEndpoints
         }
 
         var result = await mediator.Send(new DeactivateAccountCommand(userId), ct);
-        return result.IsSuccess ? Results.NoContent() : Results.NotFound();
+        return result.IsSuccess ? Results.NoContent() : result.ToProblem(http);
     }
 
     private static async Task<IResult> DeactivatePlayer(
-        Guid id, IMediator mediator, CancellationToken ct)
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new DeactivatePlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> ReactivatePlayer(
-        Guid id, IMediator mediator, CancellationToken ct)
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new ReactivatePlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> BanPlayer(
-        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var adminId))
         {
@@ -169,14 +172,14 @@ public static class IdentityEndpoints
 
         var cmd = new BanPlayerCommand(id, adminId, request.Reason);
         var result = await mediator.Send(cmd, ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> UnbanPlayer(
-        Guid id, IMediator mediator, CancellationToken ct)
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new UnbanPlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetAdminPlayers(

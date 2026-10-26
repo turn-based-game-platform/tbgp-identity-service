@@ -8,52 +8,60 @@ public static class DomainErrors
     {
         public static Error NotFound(Guid playerId) =>
             new("PlayerProfile.NotFound", $"Player profile with ID '{playerId}' was not found.",
-                new Dictionary<string, object> { ["playerId"] = playerId });
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.NotFound);
 
         public static Error NotFoundByUserId(Guid userId) =>
             new("PlayerProfile.NotFoundByUserId", $"Player profile for user '{userId}' was not found.",
-                new Dictionary<string, object> { ["userId"] = userId });
+                new Dictionary<string, object> { ["userId"] = userId }, DomainErrorKind.NotFound);
 
         public static Error DisplayNameEmpty() =>
-            new("PlayerProfile.DisplayNameEmpty", "Display name cannot be empty.");
+            new("PlayerProfile.DisplayNameEmpty", "Display name cannot be empty.", kind: DomainErrorKind.Validation);
 
         public static Error DisplayNameTooLong(int length) =>
             new("PlayerProfile.DisplayNameTooLong", $"Display name is too long ({length} chars, max 50).",
-                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = 50 });
+                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = 50 }, DomainErrorKind.Validation);
 
         public static Error AlreadyBanned(Guid playerId) =>
             new("PlayerProfile.AlreadyBanned", $"Player '{playerId}' is already banned.",
-                new Dictionary<string, object> { ["playerId"] = playerId });
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
 
         public static Error NotBanned(Guid playerId) =>
             new("PlayerProfile.NotBanned", $"Player '{playerId}' is not banned.",
-                new Dictionary<string, object> { ["playerId"] = playerId });
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
 
         public static Error AlreadyDeactivated(Guid playerId) =>
             new("PlayerProfile.AlreadyDeactivated", $"Player '{playerId}' is already deactivated.",
-                new Dictionary<string, object> { ["playerId"] = playerId });
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
 
         public static Error NotDeactivated(Guid playerId) =>
             new("PlayerProfile.NotDeactivated", $"Player '{playerId}' is not deactivated.",
-                new Dictionary<string, object> { ["playerId"] = playerId });
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
     }
 
     public static class Account
     {
         public static Error EmailAlreadyExists(string email) =>
             new("Account.EmailAlreadyExists", $"An account with email '{email}' already exists.",
-                new Dictionary<string, object> { ["email"] = email });
+                new Dictionary<string, object> { ["email"] = email }, DomainErrorKind.Conflict);
 
         public static Error InvalidCredentials() =>
-            new("Account.InvalidCredentials", "Invalid email or password.");
+            new("Account.InvalidCredentials", "Invalid email or password.", kind: DomainErrorKind.Unauthorized);
 
         public static Error Banned() =>
-            new("Account.Banned", "This account has been banned.");
+            new("Account.Banned", "This account has been banned.", kind: DomainErrorKind.Forbidden);
 
         public static Error Deactivated() =>
-            new("Account.Deactivated", "This account has been deactivated.");
+            new("Account.Deactivated", "This account has been deactivated.", kind: DomainErrorKind.Forbidden);
 
         public static Error EmailNotConfirmed() =>
-            new("Account.EmailNotConfirmed", "Email address is not confirmed.");
+            new("Account.EmailNotConfirmed", "Email address is not confirmed.", kind: DomainErrorKind.Forbidden);
+
+        public static Error InvalidConfirmationToken() =>
+            new("Account.InvalidConfirmationToken", "Invalid or expired confirmation token.", kind: DomainErrorKind.Validation);
+
+        // Wraps a raw ASP.NET Core Identity failure (weak password, invalid email, ...) as a typed
+        // input-validation error, keeping the error code catalogued here rather than built inline.
+        public static Error IdentityFailure(string code, string description) =>
+            new($"Account.{code}", description, kind: DomainErrorKind.Validation);
     }
 }
