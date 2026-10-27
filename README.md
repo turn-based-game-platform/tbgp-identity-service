@@ -8,7 +8,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 - **Auth:** OpenIddict 7.7.2, ASP.NET Core Identity, JWT Bearer
 - **Database:** PostgreSQL 16+ (EF Core 10.0, Npgsql), xmin concurrency
 - **Storage:** MinIO (S3-compatible API via `Platform.Shared.Storage`)
-- **Validation:** FluentValidation 11.11
+- **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
 - **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
@@ -60,10 +60,10 @@ Clean Architecture / DDD / CQRS — four layers:
 ## Key Design Decisions
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
-- **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler, no append-only journal needed for MVP.
+- **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
 - **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO). Reads served via YARP generic passthrough (`/media/{bucket}/{key}`) — Identity Service not on the read hot path.
 - **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /players/me`, admin via `/players/{id}/deactivate` + `/admin/players/{id}/reactivate`; a global query filter hides deactivated profiles.
-- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login.
+- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. In Development the confirmation email is written to a local folder (`FileEmailSender`); otherwise it is sent via Resend.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** on all tables via `.UseXminAsConcurrencyToken()`.
 - **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.
