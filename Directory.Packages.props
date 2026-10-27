@@ -8,7 +8,7 @@
     <!-- Platform Shared -->
     <PackageVersion Include="Platform.Shared.Kernel" Version="1.9.0" />
     <PackageVersion Include="Platform.Shared.Contracts" Version="1.9.0" />
-    <PackageVersion Include="TurnBasedGame.Contracts" Version="1.0.0" />
+    <PackageVersion Include="TurnBasedGame.Contracts" Version="1.1.0" />
     <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.9.0" />
     <PackageVersion Include="Platform.Shared.Web" Version="1.9.0" />
     <PackageVersion Include="Platform.Shared.Security" Version="1.9.0" />
