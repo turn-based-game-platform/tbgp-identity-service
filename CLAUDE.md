@@ -12,8 +12,8 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
-- **CQRS:** MediatR 12.4 (commands/queries only, NOT notifications)
-- **Validation:** FluentValidation 11.11
+- **CQRS:** MediatR 12.4.1 (commands/queries only, NOT notifications)
+- **Validation:** FluentValidation 12.2
 - **Logging:** Serilog (structured, English-only messages)
 - **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
 
@@ -54,7 +54,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **`AuthorizationRequestHandler`** (authorize): explicitly calls `httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme)` — **critical**: OpenIddict middleware runs BEFORE `UseAuthentication()` (via IStartupFilter), so `HttpContext.User` is NOT populated. Must authenticate the cookie explicitly.
 - **`TokenRequestHandler`** (token): refresh grant re-checks ban. Maps `Admin` role → `platform.admin` scope.
 - **`CreatePrincipalAsync` uses `identity.SetScopes(scopes)`** (NOT `SetClaim("scope", ...)`) — otherwise OpenIddict does NOT issue a refresh token.
-- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. Token = native Identity `SecurityStamp`. `IEmailSender` + `LoggingEmailSender` stub.
+- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. Token = native Identity `SecurityStamp`. Sending is decoupled (domain event → Outbox → in-service consumer) through `IEmailSender`: `FileEmailSender` in Development (writes the email to a local folder, nothing is sent), `ResendEmailSender` (Resend HTTP API) otherwise.
 - **Logout** (`POST /logout`) only clears the login cookie (`SignOutAsync`). It does NOT revoke refresh tokens — that's the BFF's job (BFF deletes Redis session + calls `/connect/revoke`).
 - **Redis — player-profile cache.** Identity uses Redis via `Platform.Shared.Caching` (cache-aside + after-commit eviction) to cache player profiles. Refresh tokens live in the OpenIddict DB (`OpenIddictTokens` table), not Redis; BFF sessions/presence are a separate, BFF-owned concern.
 - **Clients seeded** by `OpenIddictClientSeeder` (static, called from Program.cs after migrations): `user-bff` (redirect `http://localhost:5200/signin-oidc`), `admin-bff` (redirect `http://localhost:5300/signin-oidc`). Both confidential, PKCE required, scopes `openid profile offline_access`.
@@ -88,6 +88,10 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 | `POST` | `/admin/players/{id}/unban` | Admin |
 | `POST` | `/admin/players/{id}/reactivate` | Admin |
 | `GET` | `/admin/players?page=&pageSize=` | Admin |
+
+## Commits & versioning
+- `type(scope): description`, single line, no body, no co-author. Scope = the area in this repo: `domain`, `application`, `infrastructure`, `api`, `auth`, `email`, `avatar`, `messaging`, `caching`, `deps`, `release`.
+- Own SemVer in `<VersionPrefix>` (`Directory.Build.props`) + `CHANGELOG.md` + git tag `vX.Y.Z` when a feature/fix lands; a dependency-only bump goes under `### Dependencies` without a version bump.
 
 ## Build & Test Commands
 ```bash
