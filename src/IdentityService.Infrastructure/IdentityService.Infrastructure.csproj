@@ -15,6 +15,7 @@
   <ItemGroup>
     <PackageReference Include="Platform.Shared.Infrastructure" />
     <PackageReference Include="Platform.Shared.Contracts" />
+    <PackageReference Include="TurnBasedGame.Contracts" />
     <PackageReference Include="Platform.Shared.Messaging" />
     <PackageReference Include="Platform.Shared.Storage" />
     <PackageReference Include="Platform.Shared.Security" />

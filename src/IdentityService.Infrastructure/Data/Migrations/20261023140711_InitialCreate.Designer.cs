@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261014142816_InitialCreate")]
+    [Migration("20261023140711_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -622,6 +622,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -629,6 +633,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 
                     b.Property<bool>("IsBanned")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
 
                     b.Property<DateTime>("RegisteredAtUtc")
                         .HasColumnType("timestamp with time zone");

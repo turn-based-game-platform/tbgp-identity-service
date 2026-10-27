@@ -50,11 +50,21 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        if (await IsBannedAsync(user.Id))
+        // Include deactivated profiles (hidden by the query filter) so the gate can reject them.
+        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id);
+        if (profile is { IsBanned: true })
         {
             context.Reject(
                 error: OpenIddictConstants.Errors.AccessDenied,
                 description: "This account has been banned.");
+            return;
+        }
+
+        if (profile is { IsDeleted: true })
+        {
+            context.Reject(
+                error: OpenIddictConstants.Errors.AccessDenied,
+                description: "This account has been deactivated.");
             return;
         }
 
@@ -68,12 +78,6 @@ public sealed class AuthorizationRequestHandler(
 
         var principal = await CreatePrincipalAsync(user);
         context.SignIn(principal);
-    }
-
-    private async Task<bool> IsBannedAsync(Guid userId)
-    {
-        var profile = await profiles.GetByUserIdAsync(userId);
-        return profile is { IsBanned: true };
     }
 
     private async Task<ClaimsPrincipal> CreatePrincipalAsync(IdentityUser<Guid> user)

@@ -222,7 +222,7 @@ public sealed class AuthFlowTests
 
         var token = await CompleteAuthorizationCodeFlowAsync(client, "admin-ban@example.com", "Password123");
 
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/players/{playerId}/ban");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/admin/players/{playerId}/ban");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.access_token);
         request.Content = JsonContent.Create(new { reason = "Griefing" });
         var response = await client.SendAsync(request);
@@ -291,6 +291,28 @@ public sealed class AuthFlowTests
 
         // Login is rejected at the login endpoint (banned) — no cookie issued.
         var loginResponse = await PostLoginAsync(client, "dave@example.com", "Password123");
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
+    }
+
+    [Test]
+    public async Task Login_AfterDeactivation_ShouldBeRejected()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        var userId = await RegisterAndConfirmAsync(client, "deact-login@example.com", "Password123");
+
+        // Deactivate via direct DB access (fixture): set PlayerProfile.IsDeleted = true.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var profile = db.PlayerProfiles.Single(p => p.UserId == userId);
+            profile.Deactivate();
+            await db.SaveChangesAsync();
+        }
+
+        // Login is rejected at the login endpoint (deactivated) — no cookie issued.
+        var loginResponse = await PostLoginAsync(client, "deact-login@example.com", "Password123");
         loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
         loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
     }

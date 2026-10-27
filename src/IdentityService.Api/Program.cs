@@ -37,6 +37,9 @@ try
     builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
     builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
+    // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
+    // override, if ever needed, goes here and nowhere else.
+    builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
     builder.Services.AddAntiforgery();
 

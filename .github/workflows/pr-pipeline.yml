@@ -17,6 +17,8 @@ jobs:
       # PACKAGES_READ_TOKEN repository secret — the default GITHUB_TOKEN is scoped to
       # this repo's own org and cannot read another org's private packages.
       NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
+      # TurnBasedGame.Contracts lives in this product org's GitHub Packages feed (separate from platform-shared).
+      NuGetPackageSourceCredentials_tbgp: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 

@@ -34,8 +34,9 @@ public sealed class AccountService(
             return DomainErrors.Account.EmailAlreadyExists(email);
         }
 
+        // Remaining ASP.NET Identity failures (weak password, invalid email, etc.) are input validation.
         return Result<Guid>.Failure(result.Errors.Select(e =>
-            new Error($"Account.{e.Code}", e.Description)).ToList());
+            DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
     }
 
     public async Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
@@ -61,7 +62,7 @@ public sealed class AccountService(
         var result = await userManager.ConfirmEmailAsync(user, token);
         return result.Succeeded
             ? Result.Success()
-            : Result.Failure(new Error("Account.InvalidConfirmationToken", "Invalid or expired confirmation token."));
+            : Result.Failure(DomainErrors.Account.InvalidConfirmationToken());
     }
 
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
@@ -72,10 +73,17 @@ public sealed class AccountService(
             return DomainErrors.Account.InvalidCredentials();
         }
 
-        var profile = await profiles.GetByUserIdAsync(user.Id);
+        // Include deactivated profiles — they are hidden by the global query filter, but the
+        // login gate must still see them to reject a deactivated (or banned) account.
+        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id);
         if (profile is { IsBanned: true })
         {
             return DomainErrors.Account.Banned();
+        }
+
+        if (profile is { IsDeleted: true })
+        {
+            return DomainErrors.Account.Deactivated();
         }
 
         if (!user.EmailConfirmed)

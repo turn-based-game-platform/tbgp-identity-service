@@ -4,6 +4,9 @@ using Platform.Shared.Web;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.ConfirmEmail;
+using TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
+using TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
+using TurnBasedGame.IdentityService.Application.Commands.ReactivatePlayer;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
@@ -11,8 +14,8 @@ using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
 using TurnBasedGame.IdentityService.Application.Dto;
 using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
-using TurnBasedGame.IdentityService.Application.Queries.GetOnlinePlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
+using TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -27,12 +30,21 @@ public static class IdentityEndpoints
 
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
         group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
-        group.MapGet("/online", GetOnlinePlayers).RequireAuthorization();
+        group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
         group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
+        group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
 
-        group.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization("platform.admin");
-        group.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization("platform.admin");
+        // Deactivation is dual-access (a player deactivates their own account via DELETE
+        // /players/me above; an admin deactivates any player here), so it stays under /players.
+        group.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization("platform.admin");
+
+        // Admin-only actions live under /admin/players: the User BFF only proxies /api/players/**
+        // (it has no /api/admin/** route), so these are physically unreachable through it — only
+        // the Admin BFF reaches /admin/**. The platform.admin scope is enforced regardless.
+        app.MapPost("/admin/players/{id:guid}/ban", BanPlayer).RequireAuthorization("platform.admin");
+        app.MapPost("/admin/players/{id:guid}/unban", UnbanPlayer).RequireAuthorization("platform.admin");
+        app.MapPost("/admin/players/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization("platform.admin");
 
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization("platform.admin");
 
@@ -40,25 +52,25 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> Register(
-        RegisterRequest request, IMediator mediator, CancellationToken ct)
+        RegisterRequest request, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(
             new RegisterCommand(request.Email, request.Password, request.DisplayName), ct);
 
         return result.IsSuccess
             ? Results.Ok(new { userId = result.Value })
-            : Results.Conflict(result.Errors);
+            : result.ToProblem(http);
     }
 
     private static async Task<IResult> ConfirmEmail(
-        ConfirmEmailRequest request, IMediator mediator, CancellationToken ct)
+        ConfirmEmailRequest request, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(
             new ConfirmEmailCommand(request.UserId, request.Token), ct);
 
         return result.IsSuccess
             ? Results.Ok()
-            : Results.BadRequest(result.Errors);
+            : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetMyProfile(
@@ -80,10 +92,10 @@ public static class IdentityEndpoints
         return result is null ? Results.NotFound() : Results.Ok(result);
     }
 
-    private static async Task<IResult> GetOnlinePlayers(
-        IMediator mediator, CancellationToken ct)
+    private static async Task<IResult> GetPlayersByIds(
+        [FromQuery] Guid[] userIds, IMediator mediator, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetOnlinePlayersQuery(), ct);
+        var result = await mediator.Send(new GetPlayersByIdsQuery(userIds), ct);
         return Results.Ok(result);
     }
 
@@ -99,7 +111,10 @@ public static class IdentityEndpoints
         var file = form.Files.GetFile("file");
         if (file is null)
         {
-            return Results.BadRequest(new { error = "File is required." });
+            // A missing file is a malformed request field (400), returned as ProblemDetails for consistency.
+            return Results.ValidationProblem(
+                new Dictionary<string, string[]> { ["file"] = ["File is required."] },
+                extensions: new Dictionary<string, object?> { ["errorCode"] = "General.Validation" });
         }
 
         await using var stream = file.OpenReadStream();
@@ -109,7 +124,7 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> UpdateDisplayName(
-        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -118,11 +133,37 @@ public static class IdentityEndpoints
 
         var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
         var result = await mediator.Send(cmd, ct);
-        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> DeactivateAccount(
+        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await mediator.Send(new DeactivateAccountCommand(userId), ct);
+        return result.IsSuccess ? Results.NoContent() : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> DeactivatePlayer(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
+    {
+        var result = await mediator.Send(new DeactivatePlayerCommand(id), ct);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> ReactivatePlayer(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
+    {
+        var result = await mediator.Send(new ReactivatePlayerCommand(id), ct);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> BanPlayer(
-        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var adminId))
         {
@@ -131,14 +172,14 @@ public static class IdentityEndpoints
 
         var cmd = new BanPlayerCommand(id, adminId, request.Reason);
         var result = await mediator.Send(cmd, ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> UnbanPlayer(
-        Guid id, IMediator mediator, CancellationToken ct)
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new UnbanPlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetAdminPlayers(

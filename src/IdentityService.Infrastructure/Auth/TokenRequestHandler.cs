@@ -31,18 +31,26 @@ public sealed class TokenRequestHandler(
     private async Task HandleRefreshAsync(OpenIddictServerEvents.HandleTokenRequestContext context)
     {
         var subject = context.Principal?.GetClaim(OpenIddictConstants.Claims.Subject);
-        if (subject is not null && Guid.TryParse(subject, out var userId) && await IsBannedAsync(userId))
+        if (subject is null || !Guid.TryParse(subject, out var userId))
+        {
+            return;
+        }
+
+        // Include deactivated profiles (hidden by the query filter) so refresh is rejected too.
+        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(userId);
+        if (profile is { IsBanned: true })
         {
             logger.LogWarning("Rejecting refresh token for banned user {UserId}", userId);
             context.Reject(
                 error: OpenIddictConstants.Errors.AccessDenied,
                 description: "This account has been banned.");
         }
-    }
-
-    private async Task<bool> IsBannedAsync(Guid userId)
-    {
-        var profile = await profiles.GetByUserIdAsync(userId);
-        return profile is { IsBanned: true };
+        else if (profile is { IsDeleted: true })
+        {
+            logger.LogWarning("Rejecting refresh token for deactivated user {UserId}", userId);
+            context.Reject(
+                error: OpenIddictConstants.Errors.AccessDenied,
+                description: "This account has been deactivated.");
+        }
     }
 }

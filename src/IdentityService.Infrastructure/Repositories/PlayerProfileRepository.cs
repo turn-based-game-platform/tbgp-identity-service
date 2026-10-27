@@ -18,15 +18,32 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
             .FirstOrDefaultAsync(p => p.UserId == userId, ct);
     }
 
+    public async Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
+    {
+        return await context.PlayerProfiles
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
+    }
+
+    public async Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default)
+    {
+        return await context.PlayerProfiles
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
+    }
+
     public async Task AddAsync(PlayerProfile profile, CancellationToken ct = default)
     {
         await context.PlayerProfiles.AddAsync(profile, ct);
     }
 
-    public async Task<List<PlayerProfile>> GetOnlinePlayersAsync(CancellationToken ct = default)
+    public async Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {
+        var ids = userIds as Guid[] ?? userIds.ToArray();
         return await context.PlayerProfiles
-            .Where(p => !p.IsBanned)
+            .AsNoTracking()
+            .Where(p => ids.Contains(p.UserId))
             .OrderBy(p => p.DisplayName)
             .ToListAsync(ct);
     }

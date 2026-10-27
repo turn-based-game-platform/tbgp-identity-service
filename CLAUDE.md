@@ -8,12 +8,12 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 
 ## Technology Stack
 - **Runtime:** .NET 10, C# 14
-- **Auth:** OpenIddict 6.1 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
+- **Auth:** OpenIddict 7.7.2 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
-- **CQRS:** MediatR 12.4 (commands/queries only, NOT notifications)
-- **Validation:** FluentValidation 11.11
+- **CQRS:** MediatR 12.4.1 (commands/queries only, NOT notifications)
+- **Validation:** FluentValidation 12.2
 - **Logging:** Serilog (structured, English-only messages)
 - **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
 
@@ -38,9 +38,10 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Primary constructors** everywhere possible
 - **UUIDv7 for all PKs:** `GuidV7.NewGuid()` from Kernel, never `Guid.NewGuid()`
 - **Ban:** flat fields on `PlayerProfile` (IsBanned, BanReason, BannedByAdminId, BannedAtUtc, UnbannedAtUtc) — no separate entity
-- **Ban enforcement:** custom OpenIddict handler rejects token issuance/refresh for banned users
+- **Deactivation (soft-delete):** `PlayerProfile : ISoftDeletable` (`IsDeleted`, `DeletedAtUtc`), distinct from ban (account lifecycle, not moderation). Self via `DELETE /players/me`; admin via `POST /players/{id}/deactivate` / `POST /admin/players/{id}/reactivate`. A global query filter hides deactivated profiles from reads
+- **Ban / deactivation enforcement:** custom OpenIddict handler rejects token issuance/refresh for banned **or** deactivated users; the login gate (login endpoint + authorize + refresh grant) loads the profile past the soft-delete filter and rejects on `IsBanned` or `IsDeleted`
 - **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO), reads served via YARP generic passthrough (`/media/{bucket}/{key}`)
-- **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
+- **Exception handling:** centralized `IExceptionHandler` (`Platform.Shared.Web`) maps `ValidationException`→400 and `DomainException`→HTTP status by its `DomainErrorKind` (`NotFound`→404, `Forbidden`→403, `Unauthorized`→401, `Validation`→422, `Conflict`→409), other→500 — all as RFC 7807 ProblemDetails carrying `errorCode`/`traceId`/`params`. `Result` failures go through the same envelope via `result.ToProblem(http)`. Input validation (FluentValidation, e.g. empty display name) stays `400`; a business-rule violation is `422`
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
 - **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher) fire inside that single call.
@@ -53,9 +54,9 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **`AuthorizationRequestHandler`** (authorize): explicitly calls `httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme)` — **critical**: OpenIddict middleware runs BEFORE `UseAuthentication()` (via IStartupFilter), so `HttpContext.User` is NOT populated. Must authenticate the cookie explicitly.
 - **`TokenRequestHandler`** (token): refresh grant re-checks ban. Maps `Admin` role → `platform.admin` scope.
 - **`CreatePrincipalAsync` uses `identity.SetScopes(scopes)`** (NOT `SetClaim("scope", ...)`) — otherwise OpenIddict does NOT issue a refresh token.
-- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. Token = native Identity `SecurityStamp`. `IEmailSender` + `LoggingEmailSender` stub.
+- **Email confirmation gates login:** register → unconfirmed → confirm via `/confirm-email` → login. Token = native Identity `SecurityStamp`. Sending is decoupled (domain event → Outbox → in-service consumer) through `IEmailSender`: `FileEmailSender` in Development (writes the email to a local folder, nothing is sent), `ResendEmailSender` (Resend HTTP API) otherwise.
 - **Logout** (`POST /logout`) only clears the login cookie (`SignOutAsync`). It does NOT revoke refresh tokens — that's the BFF's job (BFF deletes Redis session + calls `/connect/revoke`).
-- **Redis is NOT used by identity** — refresh tokens live in OpenIddict DB (`OpenIddictTokens` table). Redis is for the BFF layer only.
+- **Redis — player-profile cache.** Identity uses Redis via `Platform.Shared.Caching` (cache-aside + after-commit eviction) to cache player profiles. Refresh tokens live in the OpenIddict DB (`OpenIddictTokens` table), not Redis; BFF sessions/presence are a separate, BFF-owned concern.
 - **Clients seeded** by `OpenIddictClientSeeder` (static, called from Program.cs after migrations): `user-bff` (redirect `http://localhost:5200/signin-oidc`), `admin-bff` (redirect `http://localhost:5300/signin-oidc`). Both confidential, PKCE required, scopes `openid profile offline_access`.
 
 ## Naming Conventions
@@ -78,12 +79,19 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 | `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
 | `GET` | `/players/me` | Player |
 | `GET` | `/players/{id}` | Player |
-| `GET` | `/players/online` | Player |
+| `GET` | `/players/by-ids?userIds=` | Player (resolve profiles by user ids; BFF builds the online list) |
 | `PUT` | `/players/me/avatar` | Player |
 | `PUT` | `/players/me/display-name` | Player |
-| `POST` | `/players/{id}/ban` | Admin (`platform.admin`) |
-| `POST` | `/players/{id}/unban` | Admin |
+| `DELETE` | `/players/me` | Player (deactivate own account) |
+| `POST` | `/players/{id}/deactivate` | Admin (dual-access — stays under `/players`) |
+| `POST` | `/admin/players/{id}/ban` | Admin (`platform.admin`) |
+| `POST` | `/admin/players/{id}/unban` | Admin |
+| `POST` | `/admin/players/{id}/reactivate` | Admin |
 | `GET` | `/admin/players?page=&pageSize=` | Admin |
+
+## Commits & versioning
+- `type(scope): description`, single line, no body, no co-author. Scope = the area in this repo: `domain`, `application`, `infrastructure`, `api`, `auth`, `email`, `avatar`, `messaging`, `caching`, `deps`, `release`.
+- Own SemVer in `<VersionPrefix>` (`Directory.Build.props`) + `CHANGELOG.md` + git tag `vX.Y.Z` when a feature/fix lands; a dependency-only bump goes under `### Dependencies` without a version bump.
 
 ## Build & Test Commands
 ```bash

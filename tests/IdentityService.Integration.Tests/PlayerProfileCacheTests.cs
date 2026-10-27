@@ -70,10 +70,16 @@ public sealed class PlayerProfileCacheTests
         public Task<PlayerProfile?> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
             => Task.FromResult(profile.UserId == userId ? profile : null);
 
+        public Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
+            => Task.FromResult(profile.UserId == userId ? profile : null);
+
+        public Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(profile.Id == id ? profile : null);
+
         public Task AddAsync(PlayerProfile toAdd, CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task<List<PlayerProfile>> GetOnlinePlayersAsync(CancellationToken ct = default)
-            => Task.FromResult(new List<PlayerProfile> { profile });
+        public Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
+            => Task.FromResult(userIds.Contains(profile.UserId) ? new List<PlayerProfile> { profile } : []);
 
         public Task<(List<PlayerProfile> Items, int TotalCount)> GetPaginatedAsync(
             int page, int pageSize, CancellationToken ct = default)

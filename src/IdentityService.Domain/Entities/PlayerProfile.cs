@@ -6,7 +6,7 @@ using TurnBasedGame.IdentityService.Domain.Events;
 
 namespace TurnBasedGame.IdentityService.Domain.Entities;
 
-public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
+public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeletable
 {
     public Guid UserId { get; private set; }
     public string DisplayName { get; private set; } = null!;
@@ -18,6 +18,13 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
     public Guid? BannedByAdminId { get; private set; }
     public DateTime? BannedAtUtc { get; private set; }
     public DateTime? UnbannedAtUtc { get; private set; }
+
+    // ISoftDeletable — account deactivation (set via Deactivate/Reactivate). A global query
+    // filter hides deactivated profiles from reads; the login gate checks the flag explicitly
+    // (bypassing the filter) so a deactivated player cannot sign in. Distinct from a ban: ban is
+    // moderation (visible, admin-driven), deactivation is account lifecycle (hidden).
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
     public string? CreatedBy { get; set; }
@@ -95,6 +102,32 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable
 
         IsBanned = false;
         UnbannedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>Deactivates (soft-deletes) the account. The login gate then rejects sign-in.</summary>
+    public Result Deactivate()
+    {
+        if (IsDeleted)
+        {
+            return DomainErrors.PlayerProfile.AlreadyDeactivated(Id);
+        }
+
+        IsDeleted = true;
+        DeletedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>Reactivates a deactivated account (admin action, mirrors Unban).</summary>
+    public Result Reactivate()
+    {
+        if (!IsDeleted)
+        {
+            return DomainErrors.PlayerProfile.NotDeactivated(Id);
+        }
+
+        IsDeleted = false;
+        DeletedAtUtc = null;
         return Result.Success();
     }
 }
