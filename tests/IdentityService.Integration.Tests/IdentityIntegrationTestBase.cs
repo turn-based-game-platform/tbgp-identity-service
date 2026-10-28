@@ -7,11 +7,12 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OpenIddict.Abstractions;
+using Platform.Shared.Testing;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -54,12 +55,10 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("ConnectionStrings:Default", Container.GetConnectionString());
                 builder.UseSetting("ConnectionStrings:redis", _redis.GetConnectionString());
                 builder.UseSetting("RabbitMQ:Host", "localhost");
-                builder.ConfigureLogging(logging =>
-                {
-                    logging.ClearProviders();
-                    logging.AddConsole();
-                    logging.SetMinimumLevel(LogLevel.Warning);
-                });
+
+                // No broker runs here, so the bus's connection retries are expected noise.
+                builder.ConfigureLogging(logging => logging.AddPlatformTestLogging("MassTransit"));
+                builder.ConfigureTestServices(ConfigureTestServices);
             });
 
         using var scope = Factory.Services.CreateScope();
@@ -86,6 +85,14 @@ public abstract class IdentityIntegrationTestBase
         {
             await _redis.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// Replaces services of the real app for one fixture (e.g. an external dependency with a substitute).
+    /// Runs after the app's own registrations.
+    /// </summary>
+    protected virtual void ConfigureTestServices(IServiceCollection services)
+    {
     }
 
     /// <summary>A cookie-carrying client with auto-redirect disabled (so redirects are asserted).</summary>

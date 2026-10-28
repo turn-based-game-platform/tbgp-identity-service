@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using OpenIddict.Abstractions;
+using Platform.Shared.Testing;
 using Testcontainers.PostgreSql;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
@@ -43,12 +43,9 @@ public sealed class AuthFlowTests
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("ConnectionStrings:Default", _container.GetConnectionString());
                 builder.UseSetting("RabbitMQ:Host", "localhost");
-                builder.ConfigureLogging(logging =>
-                {
-                    logging.ClearProviders();
-                    logging.AddConsole();
-                    logging.SetMinimumLevel(LogLevel.Debug);
-                });
+
+                // No broker runs here, so the bus's connection retries are expected noise.
+                builder.ConfigureLogging(logging => logging.AddPlatformTestLogging("MassTransit"));
             });
 
         using var scope = _factory.Services.CreateScope();
