@@ -1,3 +1,6 @@
+using FluentValidation;
+using FluentValidation.Results;
+using FluentValidation.Validators;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Web;
@@ -107,14 +110,26 @@ public static class IdentityEndpoints
             return Results.Unauthorized();
         }
 
+        // Reading a form from a request that is not one throws InvalidOperationException (a 500); answer it as
+        // the client mistake it is — 415, through the same path as any request the framework cannot bind.
+        if (!request.HasFormContentType)
+        {
+            throw new BadHttpRequestException("The avatar must be sent as multipart/form-data.", StatusCodes.Status415UnsupportedMediaType);
+        }
+
         var form = await request.ReadFormAsync(ct);
-        var file = form.Files.GetFile("file");
+        var file = form.Files.GetFile(UploadAvatarCommand.FileField);
         if (file is null)
         {
-            // A missing file is a malformed request field (400), returned as ProblemDetails for consistency.
-            return Results.ValidationProblem(
-                new Dictionary<string, string[]> { ["file"] = ["File is required."] },
-                extensions: new Dictionary<string, object?> { ["errorCode"] = "General.Validation" });
+            // A missing file fails like any other invalid field: the platform validation error (400), under
+            // the field the form uses, in the same shape the command validator reports type and size.
+            throw new ValidationException(
+            [
+                new ValidationFailure(UploadAvatarCommand.FileField, "File is required.")
+                {
+                    ErrorCode = nameof(NotEmptyValidator<object, object>)
+                }
+            ]);
         }
 
         await using var stream = file.OpenReadStream();
