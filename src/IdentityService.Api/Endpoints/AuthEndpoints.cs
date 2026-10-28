@@ -25,7 +25,9 @@ public static class AuthEndpoints
         }).AllowAnonymous();
 
         app.MapPost("/login", Login).AllowAnonymous();
-        app.MapPost("/logout", Logout).AllowAnonymous();
+        // Passed as a Delegate: a method taking only HttpContext would otherwise bind to the RequestDelegate
+        // overload, which discards the returned IResult — the redirect would never be sent (ASP0016).
+        app.MapPost("/logout", (Delegate)Logout).AllowAnonymous();
 
         return app;
     }
