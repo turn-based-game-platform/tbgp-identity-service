@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Explicit nulls on every channel** (`Platform.Shared.*` **1.10.0**): HTTP responses, bus messages and the profile cache write a null property as `"field": null` instead of omitting it (0.2.1 below still omitted nulls), so every field of a contract is always present. Readers are unaffected.
+- **One error contract for the frontend** (`Platform.Shared.*` **1.11.0**): a validation error is a list of `{ field, code, message, params }` under the request's own field names (camelCase, as the client sent them) with stable codes (`Validation.NotEmpty`, `Validation.Email`, …) — **breaking for a client that parsed the old `errors` dictionary**. A request that cannot be bound (malformed JSON, a value of the wrong type) is a 400 naming the field, in every environment, and every error status answers with a problem body carrying `errorCode` + `traceId`, including an authentication challenge (401), a forbidden call (403) and an unknown route (404).
+- **The platform request pipeline:** request validation runs in the shared `ValidationBehavior` (the local copy is gone), and the error middleware runs first, so a failure in authentication or antiforgery answers with a problem body, not an empty 500.
+- **Consumer retries, configured** (`Messaging:Retry`: 1 s, 5 s, 15 s): the confirmation-email consumer retries a transient provider failure instead of moving the message to `_error` at once, consumes through the transactional inbox (a redelivered message is handled once), and logs under the trace of the request that registered the player.
+
+### Fixed
+
+- **`POST /logout` lost its redirect:** the handler was bound as a `RequestDelegate`, which discards the returned result, so logout cleared the login cookie but answered an empty 200. It now redirects to `/login`.
+- **Avatar upload:** a missing file came back in the old error shape, and a request that was not a form crashed with a 500. Every avatar problem (missing, wrong type, too large) is now a validation error under the `file` field, and a non-form request is a 415.
+- **Email-template admin endpoints** answered every provider failure as a 400 carrying the provider's own message (which can describe an API-key problem). An unknown template is now a 404 `EmailTemplate.NotFound`, a template the provider rejects a 422 `EmailTemplate.Rejected` with its reason, and any other failure a 502 `General.UpstreamFailure` naming only `email-provider`.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host).
+
 ## [0.2.1] - 2026-10-27
 
 ### Changed
