@@ -1,5 +1,4 @@
 using FluentValidation;
-using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
@@ -8,7 +7,6 @@ using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
-using TurnBasedGame.IdentityService.Application.Validation;
 using TurnBasedGame.IdentityService.Infrastructure;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -33,9 +31,8 @@ try
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
-    // Platform behaviors first (Logging → CacheInvalidation → SaveChanges), then service ValidationBehavior.
+    // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
     builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
-    builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
     // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
     // override, if ever needed, goes here and nowhere else.
@@ -46,6 +43,10 @@ try
     var app = builder.Build();
 
     app.UsePlatformRequestLogging();
+
+    // The error middleware first, so a failure anywhere below (authentication, antiforgery, an endpoint)
+    // and every bodyless error status answer with the platform problem body.
+    app.UsePlatformWeb();
 
     if (app.Environment.IsDevelopment())
     {
@@ -60,7 +61,6 @@ try
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();
     app.MapPlatformVersion("identity-service");
-    app.UsePlatformWeb();
 
     // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
     app.ApplyMigrations<IdentityDbContext>();
