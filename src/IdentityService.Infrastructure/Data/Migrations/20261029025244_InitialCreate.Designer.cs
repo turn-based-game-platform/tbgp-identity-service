@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261023140711_InitialCreate")]
+    [Migration("20261029025244_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -630,6 +630,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsBanned")
                         .HasColumnType("boolean");

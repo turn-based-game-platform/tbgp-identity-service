@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using MediatR;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
+using TurnBasedGame.IdentityService.Application.Commands.SyncAdminBadge;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
@@ -13,12 +15,14 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 /// <summary>
 /// Handles the authorization endpoint (Authorization Code flow + PKCE). The user is
 /// already authenticated via the Identity Service's own cookie (login session). This
-/// handler enforces the login gate (ban + email confirmation) and signs in the
-/// authorization code principal. The code is later exchanged at the token endpoint.
+/// handler enforces the login gate (ban, deactivation, email confirmation), brings the
+/// admin badge up to date, decides the granted scopes (<see cref="ScopeGrant"/>) and signs
+/// in the authorization code principal. The code is later exchanged at the token endpoint.
 /// </summary>
 public sealed class AuthorizationRequestHandler(
     UserManager<IdentityUser<Guid>> userManager,
-    IPlayerProfileRepository profiles)
+    IPlayerProfileRepository profiles,
+    ISender sender)
     : IOpenIddictServerHandler<OpenIddictServerEvents.HandleAuthorizationRequestContext>
 {
     public async ValueTask HandleAsync(OpenIddictServerEvents.HandleAuthorizationRequestContext context)
@@ -76,11 +80,24 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        var principal = await CreatePrincipalAsync(user);
-        context.SignIn(principal);
+        var roles = await userManager.GetRolesAsync(user);
+        await sender.Send(new SyncAdminBadgeCommand(user.Id, roles.Contains(AccountRoles.Admin)));
+
+        // Granted = requested ∩ allowed for the client (OpenIddict has checked it) ∩ allowed for the account.
+        var requested = context.Request.GetScopes();
+        var notAllowed = ScopeGrant.NotAllowed(requested, roles);
+        if (notAllowed.Count > 0)
+        {
+            context.Reject(
+                error: OpenIddictConstants.Errors.AccessDenied,
+                description: $"This account may not be granted {string.Join(' ', notAllowed)}.");
+            return;
+        }
+
+        context.SignIn(CreatePrincipal(user, requested));
     }
 
-    private async Task<ClaimsPrincipal> CreatePrincipalAsync(IdentityUser<Guid> user)
+    private static ClaimsPrincipal CreatePrincipal(IdentityUser<Guid> user, IEnumerable<string> scopes)
     {
         var identity = new ClaimsIdentity(
             authenticationType: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
@@ -90,14 +107,6 @@ public sealed class AuthorizationRequestHandler(
         identity.SetClaim(OpenIddictConstants.Claims.Subject, user.Id.ToString());
         identity.SetClaim(OpenIddictConstants.Claims.Name, user.UserName ?? user.Email ?? user.Id.ToString());
         identity.SetClaim(OpenIddictConstants.Claims.Email, user.Email ?? string.Empty);
-
-        // Role → scope mapping: admins get the platform.admin scope.
-        var roles = await userManager.GetRolesAsync(user);
-        var scopes = new List<string> { "openid", "profile", "offline_access" };
-        if (roles.Contains("Admin"))
-        {
-            scopes.Add("platform.admin");
-        }
 
         // SetScopes (not a raw "scope" claim) so OpenIddict tracks offline_access and
         // issues a refresh token.

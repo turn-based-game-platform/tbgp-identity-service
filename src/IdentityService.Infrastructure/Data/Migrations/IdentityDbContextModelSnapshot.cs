@@ -628,6 +628,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsBanned")
                         .HasColumnType("boolean");
 

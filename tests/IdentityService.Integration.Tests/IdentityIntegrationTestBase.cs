@@ -8,13 +8,13 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using OpenIddict.Abstractions;
+using Platform.Shared.Security;
 using Platform.Shared.Testing;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -28,9 +28,7 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 /// </summary>
 public abstract class IdentityIntegrationTestBase
 {
-    private const string UserBffClientId = "user-bff";
-    private const string UserBffSecret = "dev-secret-change-me";
-    private const string RedirectUri = "http://localhost:5200/signin-oidc";
+    private const string ClientSecret = "dev-secret-change-me";
 
     protected PostgreSqlContainer Container { get; private set; } = null!;
     private RedisContainer _redis = null!;
@@ -61,11 +59,8 @@ public abstract class IdentityIntegrationTestBase
                 builder.ConfigureTestServices(ConfigureTestServices);
             });
 
-        using var scope = Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.Database.MigrateAsync();
-
-        await SeedClientAsync();
+        // Starting the app applies the migrations and seeds the BFF clients (OpenIddictClientSeeder), as in production.
+        _ = Factory.Server;
     }
 
     [OneTimeTearDown]
@@ -117,31 +112,58 @@ public abstract class IdentityIntegrationTestBase
         return userId;
     }
 
-    /// <summary>Full Authorization Code + PKCE flow through the real endpoints; returns the token pair.</summary>
-    protected async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(HttpClient client, string email, string password = "Password123")
+    /// <summary>
+    /// Signs in and runs the authorization request of a BFF client (PKCE); returns the authorize response — a
+    /// redirect to the client carrying either the code or the error — and the PKCE verifier.
+    /// </summary>
+    protected async Task<(HttpResponseMessage Response, string Verifier)> AuthorizeAsync(
+        HttpClient client, string email, BffClient bff, string password = "Password123")
     {
         await LoginAsync(client, email, password);
 
         var (verifier, challenge) = GeneratePkce();
-        var authorizeResponse = await client.GetAsync(
-            $"/connect/authorize?client_id={UserBffClientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}&response_type=code&scope=openid%20profile%20offline_access&code_challenge={challenge}&code_challenge_method=S256");
-        authorizeResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        var code = ExtractCode(authorizeResponse.Headers.Location!.ToString());
+        var response = await client.GetAsync(
+            $"/connect/authorize?client_id={bff.ClientId}&redirect_uri={Uri.EscapeDataString(bff.RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(bff.Scope)}&code_challenge={challenge}&code_challenge_method=S256");
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return (response, verifier);
+    }
+
+    /// <summary>Full Authorization Code + PKCE flow through the real endpoints (the player app unless
+    /// <paramref name="bff"/> says otherwise); returns the token pair.</summary>
+    protected async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(
+        HttpClient client, string email, string password = "Password123", BffClient? bff = null)
+    {
+        bff ??= BffClient.User;
+        var (authorize, verifier) = await AuthorizeAsync(client, email, bff, password);
+        var code = ExtractCode(authorize.Headers.Location!.ToString());
 
         var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
         [
             new KeyValuePair<string, string>("grant_type", "authorization_code"),
             new KeyValuePair<string, string>("code", code),
-            new KeyValuePair<string, string>("redirect_uri", RedirectUri),
-            new KeyValuePair<string, string>("client_id", UserBffClientId),
-            new KeyValuePair<string, string>("client_secret", UserBffSecret),
+            new KeyValuePair<string, string>("redirect_uri", bff.RedirectUri),
+            new KeyValuePair<string, string>("client_id", bff.ClientId),
+            new KeyValuePair<string, string>("client_secret", ClientSecret),
             new KeyValuePair<string, string>("code_verifier", verifier)
         ]));
         tokenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         return (await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>())!;
     }
 
-    /// <summary>Registers + confirms a player and returns a Bearer-carrying request helper via the access token.</summary>
+    /// <summary>The refresh grant of a BFF client (the player app unless <paramref name="bff"/> says otherwise).</summary>
+    protected static Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refreshToken, BffClient? bff = null)
+        => client.PostAsync("/connect/token", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "refresh_token"),
+            new KeyValuePair<string, string>("refresh_token", refreshToken),
+            new KeyValuePair<string, string>("client_id", (bff ?? BffClient.User).ClientId),
+            new KeyValuePair<string, string>("client_secret", ClientSecret)
+        ]));
+
+    /// <summary>
+    /// Registers + confirms a player and returns an access token: an admin signs in through the admin app (the
+    /// player app never grants admin rights).
+    /// </summary>
     protected async Task<string> RegisterConfirmAndGetTokenAsync(HttpClient client, string email, bool admin = false)
     {
         var userId = await RegisterAndConfirmAsync(client, email);
@@ -150,7 +172,7 @@ public abstract class IdentityIntegrationTestBase
             await AssignAdminRoleAsync(userId);
         }
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, email);
+        var token = await CompleteAuthorizationCodeFlowAsync(client, email, bff: admin ? BffClient.Admin : BffClient.User);
         return token.access_token;
     }
 
@@ -159,13 +181,21 @@ public abstract class IdentityIntegrationTestBase
         using var scope = Factory.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-        if (!await roleManager.RoleExistsAsync("Admin"))
+        if (!await roleManager.RoleExistsAsync(AccountRoles.Admin))
         {
-            await roleManager.CreateAsync(new IdentityRole<Guid>("Admin"));
+            await roleManager.CreateAsync(new IdentityRole<Guid>(AccountRoles.Admin));
         }
 
         var user = await userManager.FindByIdAsync(userId.ToString());
-        await userManager.AddToRoleAsync(user!, "Admin");
+        await userManager.AddToRoleAsync(user!, AccountRoles.Admin);
+    }
+
+    protected async Task RemoveAdminRoleAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        await userManager.RemoveFromRoleAsync(user!, AccountRoles.Admin);
     }
 
     /// <summary>The ban/get-by-id routes key on PlayerProfile.Id, not the Identity userId.</summary>
@@ -257,49 +287,19 @@ public abstract class IdentityIntegrationTestBase
     private static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private async Task SeedClientAsync()
+    /// <summary>The two BFF clients the app seeds (OpenIddictClientSeeder): the player app and the admin app.</summary>
+    protected sealed record BffClient(string ClientId, string RedirectUri, string Scope)
     {
-        using var scope = Factory.Services.CreateScope();
-        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-        var scopeManager = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
+        public static readonly BffClient User =
+            new("user-bff", "http://localhost:5200/signin-oidc", "openid profile offline_access");
 
-        foreach (var scopeName in new[] { "openid", "profile", "offline_access" })
-        {
-            if (await scopeManager.FindByNameAsync(scopeName) is null)
-            {
-                await scopeManager.CreateAsync(new OpenIddictScopeDescriptor { Name = scopeName, DisplayName = scopeName });
-            }
-        }
-
-        if (await manager.FindByClientIdAsync(UserBffClientId) is not null)
-        {
-            return;
-        }
-
-        await manager.CreateAsync(new OpenIddictApplicationDescriptor
-        {
-            ClientId = UserBffClientId,
-            ClientSecret = UserBffSecret,
-            ClientType = OpenIddictConstants.ClientTypes.Confidential,
-            ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
-            DisplayName = UserBffClientId,
-            RedirectUris = { new Uri(RedirectUri) },
-            Permissions =
-            {
-                OpenIddictConstants.Permissions.Endpoints.Authorization,
-                OpenIddictConstants.Permissions.Endpoints.Token,
-                OpenIddictConstants.Permissions.Endpoints.Revocation,
-                OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
-                OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
-                OpenIddictConstants.Permissions.ResponseTypes.Code,
-                "scp:openid",
-                "scp:profile",
-                "scp:offline_access"
-            },
-            Requirements = { OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange }
-        });
+        public static readonly BffClient Admin =
+            new("admin-bff", "http://localhost:5300/signin-oidc", $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
     }
 
     protected sealed record RegisterResponse(Guid userId);
     protected sealed record TokenResponse(string access_token, string? refresh_token);
+
+    /// <summary>A token endpoint error (RFC 6749 §5.2).</summary>
+    protected sealed record TokenErrorResponse(string error, string? error_description);
 }

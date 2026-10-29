@@ -13,6 +13,9 @@ public sealed record PlayerProfileDto
     public string? BanReason { get; init; }
     public DateTime? BannedAtUtc { get; init; }
 
+    /// <summary>The admin badge: the player held the admin role at their last sign-in.</summary>
+    public bool IsAdmin { get; init; }
+
     public static PlayerProfileDto FromEntity(PlayerProfile entity) => new()
     {
         Id = entity.Id,
@@ -22,6 +25,7 @@ public sealed record PlayerProfileDto
         RegisteredAtUtc = entity.RegisteredAtUtc,
         IsBanned = entity.IsBanned,
         BanReason = entity.BanReason,
-        BannedAtUtc = entity.BannedAtUtc
+        BannedAtUtc = entity.BannedAtUtc,
+        IsAdmin = entity.IsAdmin
     };
 }

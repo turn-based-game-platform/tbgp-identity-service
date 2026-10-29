@@ -1,22 +1,22 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
-using OpenIddict.Server.AspNetCore;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Handles the token endpoint: authorization code exchange (PKCE) and refresh grant
-/// (checks ban before re-issuing). The password grant is intentionally NOT supported —
-/// the BFF pattern (blueprint §12.1) mandates Authorization Code + PKCE, so credentials
-/// never pass through the SPA. Maps the "Admin" role to the <c>platform.admin</c> scope
-/// claim so downstream services can authorize admin endpoints via the scope.
+/// Handles the token endpoint: authorization code exchange (PKCE) and the refresh grant. The password grant is
+/// intentionally NOT supported — the BFF pattern (blueprint §12.1) mandates Authorization Code + PKCE, so
+/// credentials never pass through the SPA. A refresh re-checks what the sign-in checked: a banned or deactivated
+/// account, or one that no longer holds the role a granted scope needs, gets <c>invalid_grant</c> — the
+/// standard answer for a grant that is no longer valid (RFC 6749 §5.2), on which a client ends its session and
+/// the user signs in again, getting what the account holds now.
 /// </summary>
 public sealed class TokenRequestHandler(
     IPlayerProfileRepository profiles,
+    UserManager<IdentityUser<Guid>> userManager,
     ILogger<TokenRequestHandler> logger)
     : IOpenIddictServerHandler<OpenIddictServerEvents.HandleTokenRequestContext>
 {
@@ -42,15 +42,30 @@ public sealed class TokenRequestHandler(
         {
             logger.LogWarning("Rejecting refresh token for banned user {UserId}", userId);
             context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
+                error: OpenIddictConstants.Errors.InvalidGrant,
                 description: "This account has been banned.");
+            return;
         }
-        else if (profile is { IsDeleted: true })
+
+        if (profile is { IsDeleted: true })
         {
             logger.LogWarning("Rejecting refresh token for deactivated user {UserId}", userId);
             context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
+                error: OpenIddictConstants.Errors.InvalidGrant,
                 description: "This account has been deactivated.");
+            return;
+        }
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        IList<string> roles = user is null ? [] : await userManager.GetRolesAsync(user);
+        var notAllowed = ScopeGrant.NotAllowed(context.Principal!.GetScopes(), roles);
+        if (notAllowed.Count > 0)
+        {
+            logger.LogWarning("Rejecting refresh token for user {UserId}: no longer allowed {Scopes}",
+                userId, string.Join(' ', notAllowed));
+            context.Reject(
+                error: OpenIddictConstants.Errors.InvalidGrant,
+                description: "This account no longer holds the access this session was granted.");
         }
     }
 }

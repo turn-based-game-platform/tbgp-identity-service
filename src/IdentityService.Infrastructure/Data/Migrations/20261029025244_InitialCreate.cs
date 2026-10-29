@@ -149,6 +149,7 @@ public partial class InitialCreate : Migration
                 BannedByAdminId = table.Column<Guid>(type: "uuid", nullable: true),
                 BannedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 UnbannedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                IsAdmin = table.Column<bool>(type: "boolean", nullable: false),
                 is_deleted = table.Column<bool>(type: "boolean", nullable: false),
                 deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),

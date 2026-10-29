@@ -19,6 +19,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? BannedAtUtc { get; private set; }
     public DateTime? UnbannedAtUtc { get; private set; }
 
+    /// <summary>
+    /// Whether the player held the admin role at their last sign-in — the admin badge other players see. The
+    /// role lives in the account system; the sign-in flow keeps this copy up to date (<see cref="SetAdmin"/>).
+    /// </summary>
+    public bool IsAdmin { get; private set; }
+
     // ISoftDeletable — account deactivation (set via Deactivate/Reactivate). A global query
     // filter hides deactivated profiles from reads; the login gate checks the flag explicitly
     // (bypassing the filter) so a deactivated player cannot sign in. Distinct from a ban: ban is
@@ -74,6 +80,18 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public void RequestEmailConfirmation(Guid userId, string email, string token)
     {
         AddDomainEvent(new EmailConfirmationRequestedDomainEvent(userId, email, token));
+    }
+
+    /// <summary>Brings the admin badge in line with the account's role; returns whether it changed.</summary>
+    public bool SetAdmin(bool isAdmin)
+    {
+        if (IsAdmin == isAdmin)
+        {
+            return false;
+        }
+
+        IsAdmin = isAdmin;
+        return true;
     }
 
     public Result Ban(Guid bannedByAdminId, string reason)

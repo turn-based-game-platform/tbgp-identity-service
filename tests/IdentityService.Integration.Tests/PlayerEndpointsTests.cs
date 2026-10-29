@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -27,6 +28,35 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         profile.Should().NotBeNull();
         profile!.DisplayName.Should().Be("Alice");
         profile.IsBanned.Should().BeFalse();
+        profile.IsAdmin.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task AdminBadge_ShouldFollowTheRole_AsOfTheLastSignIn()
+    {
+        TestLog.Arrange("an admin who has signed in (through the player app), and a player looking at the profile");
+        var adminClient = CreateClient();
+        var adminEmail = UniqueEmail("badge-admin");
+        var adminUserId = await RegisterAndConfirmAsync(adminClient, adminEmail);
+        await AssignAdminRoleAsync(adminUserId);
+        var adminToken = await CompleteAuthorizationCodeFlowAsync(adminClient, adminEmail);
+        var adminProfileId = await GetProfileIdByUserIdAsync(adminUserId);
+        var viewerToken = await RegisterConfirmAndGetTokenAsync(CreateClient(), UniqueEmail("badge-viewer"));
+
+        TestLog.Act("the player and the admin read the admin's profile");
+        var seenByPlayer = await GetByIdAsync(CreateClient(), viewerToken, adminProfileId);
+        var seenBySelf = await GetMeAsync(adminToken.access_token);
+
+        TestLog.Assert("the badge shows for both");
+        seenByPlayer!.IsAdmin.Should().BeTrue();
+        seenBySelf!.IsAdmin.Should().BeTrue();
+
+        TestLog.Act("the admin role is taken away and the account signs in again");
+        await RemoveAdminRoleAsync(adminUserId);
+        await CompleteAuthorizationCodeFlowAsync(CreateClient(), adminEmail);
+
+        TestLog.Assert("the badge is gone — the cached profile was evicted");
+        (await GetByIdAsync(CreateClient(), viewerToken, adminProfileId))!.IsAdmin.Should().BeFalse();
     }
 
     [Test]
@@ -277,7 +307,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
     private sealed record PlayerDto(
         Guid Id, Guid UserId, string DisplayName, string? AvatarObjectKey,
-        DateTime RegisteredAtUtc, bool IsBanned, string? BanReason, DateTime? BannedAtUtc);
+        DateTime RegisteredAtUtc, bool IsBanned, string? BanReason, DateTime? BannedAtUtc, bool IsAdmin);
 
     private sealed record PageDto(
         List<PlayerDto> Items, int Page, int PageSize, int TotalItems, int TotalPages, bool HasPrevious, bool HasNext);
