@@ -1,0 +1,32 @@
+@*
+    The frame every page of this service shares. Pages are Razor components rendered by the minimal API
+    endpoints: Razor encodes every value it writes, in text and in attributes, so no input reaches the markup raw.
+*@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Title</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+        label { display: block; margin: .75rem 0 .25rem; }
+        input:not([type=hidden]) { width: 100%; padding: .4rem; box-sizing: border-box; }
+        button { margin-top: 1rem; padding: .5rem 1rem; }
+        .alert { color: #b00020; }
+        .notice { color: #1b5e20; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>@Title</h1>
+        @ChildContent
+    </main>
+</body>
+</html>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

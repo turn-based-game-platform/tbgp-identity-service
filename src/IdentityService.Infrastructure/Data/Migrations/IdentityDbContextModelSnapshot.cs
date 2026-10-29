@@ -612,6 +612,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.Property<Guid?>("BannedByAdminId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ConfirmationEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

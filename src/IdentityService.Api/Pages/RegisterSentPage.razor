@@ -1,0 +1,24 @@
+<AuthLayout Title="Check your email">
+    @if (Resent)
+    {
+        <p class="notice" role="status">
+            If an account with that address is waiting for confirmation, a new link is on its way and the earlier
+            ones no longer work. If it does not arrive, you can ask again a little later.
+        </p>
+    }
+    else
+    {
+        <p>We have sent you a link to confirm your email address. Open it to finish creating your account.</p>
+    }
+    <p>Nothing arrived? Check your spam folder, or send the email again:</p>
+    <ResendForm ReturnUrl="@ReturnUrl" />
+    <p><a href="@PageLinks.ToLogin(ReturnUrl)">Back to sign in</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>Where confirming the email leads back to: a local path, already checked (<see cref="ReturnUrls"/>).</summary>
+    [Parameter] public string? ReturnUrl { get; set; }
+
+    /// <summary>The player has just asked for the email again.</summary>
+    [Parameter] public bool Resent { get; set; }
+}

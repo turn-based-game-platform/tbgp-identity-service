@@ -47,8 +47,10 @@ public sealed class AuthorizationRequestHandler(
             // authorize request so the user returns here after signing in. Rejecting
             // with LoginRequired would instead bounce straight back to the client's
             // redirect_uri with an error, which is not the interactive login flow.
-            var returnUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}{httpContext.Request.PathBase}{httpContext.Request.Path}{httpContext.Request.QueryString}";
-            var loginUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
+            // The return address is a local path: the pages follow nothing else (no open redirect).
+            var request = httpContext.Request;
+            var returnUrl = $"{request.PathBase}{request.Path}{request.QueryString}";
+            var loginUrl = $"{request.Scheme}://{request.Host}{request.PathBase}/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
             httpContext.Response.Redirect(loginUrl);
             context.HandleRequest();
             return;

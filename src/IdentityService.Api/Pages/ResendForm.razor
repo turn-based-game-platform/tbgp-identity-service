@@ -1,0 +1,15 @@
+@* Asks for a new confirmation email. The answer is the same whatever the address (it reveals nothing). *@
+<form method="post" action="@PageLinks.ResendConfirmation">
+    <AntiforgeryToken />
+    @if (ReturnUrl is not null)
+    {
+        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    }
+    <label for="email">Email</label>
+    <input id="email" type="email" name="email" required autocomplete="email" />
+    <button type="submit">Send the email again</button>
+</form>
+
+@code {
+    [Parameter] public string? ReturnUrl { get; set; }
+}

@@ -22,10 +22,8 @@ public sealed class EmailConfirmationRequestedConsumer(
     {
         var msg = context.Message;
 
-        // The confirmation URL is built here (not in the domain) so the frontend base
-        // URL stays a configuration concern. The token is URL-encoded for the query string.
-        var confirmationUrl =
-            $"{options.Value.ConfirmationBaseUrl.TrimEnd('/')}/confirm-email?userId={msg.UserId}&token={Uri.EscapeDataString(msg.Token)}";
+        // The link is built here (not in the domain) so this service's public address stays a configuration concern.
+        var confirmationUrl = ConfirmationLink.For(options.Value.ConfirmationBaseUrl, msg);
 
         await emailSender.SendConfirmationAsync(msg.Email, confirmationUrl, context.CancellationToken);
 

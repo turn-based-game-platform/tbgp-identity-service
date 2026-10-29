@@ -51,12 +51,45 @@ public sealed class AccountService(
         return Result<string>.Success(token);
     }
 
+    public async Task<Result<string>> RenewEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        // A token is bound to the security stamp it was issued under: a new stamp invalidates every link sent before.
+        var rotated = await userManager.UpdateSecurityStampAsync(user);
+        if (!rotated.Succeeded)
+        {
+            return Result<string>.Failure(rotated.Errors.Select(e =>
+                DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
+        }
+
+        var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+        return Result<string>.Success(token);
+    }
+
+    public async Task<UnconfirmedAccount?> FindUnconfirmedAccountAsync(string email, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        return user is { EmailConfirmed: false, Email: { } registered }
+            ? new UnconfirmedAccount(user.Id, registered)
+            : null;
+    }
+
     public async Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default)
     {
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
             return DomainErrors.Account.InvalidCredentials();
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return Result.Success();
         }
 
         var result = await userManager.ConfirmEmailAsync(user, token);

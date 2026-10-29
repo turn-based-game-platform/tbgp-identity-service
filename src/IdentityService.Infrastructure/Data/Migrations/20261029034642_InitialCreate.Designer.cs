@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261029025244_InitialCreate")]
+    [Migration("20261029034642_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -614,6 +614,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 
                     b.Property<Guid?>("BannedByAdminId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConfirmationEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");

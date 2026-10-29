@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Storage;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -32,6 +34,17 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IAccountService, AccountService>();
+
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .Validate(
+                o => Uri.TryCreate(o.DefaultReturnUrl, UriKind.Absolute, out _),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.DefaultReturnUrl)} must be an absolute URL.")
+            .ValidateOnStart();
+
+        // The confirmation link's lifetime is the lifespan of the provider that issues its token.
+        services.AddOptions<DataProtectionTokenProviderOptions>()
+            .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
 
         // Outbound email via the Resend SDK. The API token is read from the "Resend"
         // configuration section (user-secrets/env in real environments — never git).

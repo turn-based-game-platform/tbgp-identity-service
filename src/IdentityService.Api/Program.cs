@@ -39,6 +39,8 @@ try
     builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
     builder.Services.AddAntiforgery();
+    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints.
+    builder.Services.AddRazorComponents();
 
     var app = builder.Build();
 
@@ -58,6 +60,7 @@ try
     app.UseAntiforgery();
 
     app.MapAuthEndpoints();
+    app.MapRegistrationEndpoints();
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();
     app.MapPlatformVersion("identity-service");

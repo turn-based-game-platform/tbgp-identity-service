@@ -1,9 +1,13 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
+using TurnBasedGame.IdentityService.Domain.Errors;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -16,15 +20,11 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/login", (string? returnUrl, HttpContext httpContext, IAntiforgery antiforgery) =>
-        {
-            var tokens = antiforgery.GetAndStoreTokens(httpContext);
-            return Results.Content(
-                LoginPageHtml(returnUrl ?? "/", tokens.RequestToken ?? string.Empty),
-                "text/html");
-        }).AllowAnonymous();
+        app.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed) =>
+            new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true }))
+            .AllowAnonymous();
 
-        app.MapPost("/login", Login).AllowAnonymous();
+        app.MapPost(PageLinks.Login, Login).AllowAnonymous();
         // Passed as a Delegate: a method taking only HttpContext would otherwise bind to the RequestDelegate
         // overload, which discards the returned IResult — the redirect would never be sent (ASP0016).
         app.MapPost("/logout", (Delegate)Logout).AllowAnonymous();
@@ -38,18 +38,23 @@ public static class AuthEndpoints
         [FromForm] string? returnUrl,
         HttpContext httpContext,
         IAccountService accountService,
-        UserManager<IdentityUser<Guid>> userManager)
+        UserManager<IdentityUser<Guid>> userManager,
+        IOptions<AuthOptions> options)
     {
+        var local = ReturnUrls.Local(returnUrl);
+
         var result = await accountService.ValidateLoginAsync(email, password);
-        if (!result.IsSuccess)
+        if (result.IsFailure)
         {
-            return Results.Redirect($"/login?error=invalid&returnUrl={Uri.EscapeDataString(returnUrl ?? "/")}");
+            // Past a wrong address or password the gate says what stops the account (the password was right).
+            var error = result.Errors[0];
+            return Failed(local, email, error.Message, offerResend: error.Code == DomainErrors.Account.EmailNotConfirmed().Code);
         }
 
         var user = await userManager.FindByIdAsync(result.Value.ToString());
         if (user is null)
         {
-            return Results.Redirect($"/login?error=invalid&returnUrl={Uri.EscapeDataString(returnUrl ?? "/")}");
+            return Failed(local, email, DomainErrors.Account.InvalidCredentials().Message, offerResend: false);
         }
 
         var claims = new List<Claim>
@@ -66,29 +71,18 @@ public static class AuthEndpoints
             principal,
             new AuthenticationProperties { IsPersistent = false });
 
-        return Results.Redirect(returnUrl ?? "/");
+        return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);
     }
+
+    private static RazorComponentResult Failed(string? returnUrl, string email, string error, bool offerResend) =>
+        new RazorComponentResult<LoginPage>(new { ReturnUrl = returnUrl, Email = email, Error = error, OfferResend = offerResend })
+        {
+            StatusCode = StatusCodes.Status400BadRequest
+        };
 
     private static async Task<IResult> Logout(HttpContext httpContext)
     {
         await httpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-        return Results.Redirect("/login");
+        return Results.Redirect(PageLinks.Login);
     }
-
-    private static string LoginPageHtml(string returnUrl, string requestToken) => $$"""
-        <!DOCTYPE html>
-        <html>
-        <head><title>Sign in</title></head>
-        <body>
-            <h1>Sign in</h1>
-            <form method="post" action="/login">
-                <input type="hidden" name="returnUrl" value="{{returnUrl}}" />
-                <input type="hidden" name="__RequestVerificationToken" value="{{requestToken}}" />
-                <div><label>Email <input type="email" name="email" required /></label></div>
-                <div><label>Password <input type="password" name="password" required /></label></div>
-                <button type="submit">Sign in</button>
-            </form>
-        </body>
-        </html>
-        """;
 }

@@ -6,11 +6,9 @@ using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
-using TurnBasedGame.IdentityService.Application.Commands.ConfirmEmail;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
 using TurnBasedGame.IdentityService.Application.Commands.ReactivatePlayer;
-using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
 using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
@@ -26,9 +24,6 @@ public static class IdentityEndpoints
 {
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/register", Register).AllowAnonymous();
-        app.MapPost("/confirm-email", ConfirmEmail).AllowAnonymous();
-
         var group = app.MapGroup("/players").WithTags("Players");
 
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
@@ -52,28 +47,6 @@ public static class IdentityEndpoints
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization("platform.admin");
 
         return app;
-    }
-
-    private static async Task<IResult> Register(
-        RegisterRequest request, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(
-            new RegisterCommand(request.Email, request.Password, request.DisplayName), ct);
-
-        return result.IsSuccess
-            ? Results.Ok(new { userId = result.Value })
-            : result.ToProblem(http);
-    }
-
-    private static async Task<IResult> ConfirmEmail(
-        ConfirmEmailRequest request, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(
-            new ConfirmEmailCommand(request.UserId, request.Token), ct);
-
-        return result.IsSuccess
-            ? Results.Ok()
-            : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetMyProfile(
@@ -207,5 +180,3 @@ public static class IdentityEndpoints
 
 public sealed record UpdateDisplayNameRequest(string DisplayName);
 public sealed record BanPlayerRequest(string Reason);
-public sealed record RegisterRequest(string Email, string Password, string DisplayName);
-public sealed record ConfirmEmailRequest(Guid UserId, string Token);

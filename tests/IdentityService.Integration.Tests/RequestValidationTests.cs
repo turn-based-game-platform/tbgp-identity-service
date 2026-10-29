@@ -15,31 +15,6 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 public sealed class RequestValidationTests : IdentityIntegrationTestBase
 {
     [Test]
-    public async Task Register_ShouldNameEachInvalidField()
-    {
-        var client = CreateClient();
-
-        var response = await client.PostAsJsonAsync("/register", new { email = "not-an-email", password = "short", displayName = "" });
-
-        var errors = await ErrorsAsync(response);
-        errors.Should().ContainKey("email").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.Email");
-        errors.Should().ContainKey("password").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MinimumLength");
-        errors["password"].GetProperty("params").GetProperty("minLength").GetInt32().Should().Be(8);
-        errors.Should().ContainKey("displayName").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.NotEmpty");
-    }
-
-    [Test]
-    public async Task ConfirmEmail_ShouldNameEachInvalidField()
-    {
-        var client = CreateClient();
-
-        var response = await client.PostAsJsonAsync("/confirm-email", new { userId = Guid.Empty, token = "" });
-
-        var errors = await ErrorsAsync(response);
-        errors.Keys.Should().BeEquivalentTo(["userId", "token"]);
-    }
-
-    [Test]
     public async Task UpdateDisplayName_ShouldNameTheField()
     {
         var client = CreateClient();

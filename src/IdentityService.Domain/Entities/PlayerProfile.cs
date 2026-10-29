@@ -25,6 +25,13 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     /// </summary>
     public bool IsAdmin { get; private set; }
 
+    /// <summary>
+    /// When the last confirmation email was requested for this account. At most one goes out within the cooldown
+    /// (<see cref="RequestEmailConfirmation"/>): anyone who knows an address could otherwise flood it — and kill
+    /// its links, since every new email invalidates the ones before.
+    /// </summary>
+    public DateTime? ConfirmationEmailRequestedAtUtc { get; private set; }
+
     // ISoftDeletable — account deactivation (set via Deactivate/Reactivate). A global query
     // filter hides deactivated profiles from reads; the login gate checks the flag explicitly
     // (bypassing the filter) so a deactivated player cannot sign in. Distinct from a ban: ban is
@@ -72,14 +79,25 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         AvatarObjectKey = objectKey;
     }
 
+    /// <summary>Whether a confirmation email was requested less than <paramref name="cooldown"/> ago.</summary>
+    public bool IsConfirmationEmailCoolingDown(TimeSpan cooldown) =>
+        ConfirmationEmailRequestedAtUtc is { } last && DateTime.UtcNow - last < cooldown;
+
     /// <summary>
-    /// Requests an email confirmation message for this player. Raises a domain event
-    /// that is dispatched via the transactional outbox and handled asynchronously, so
-    /// registration never blocks on email delivery.
+    /// Requests an email confirmation message for this player — refused within the cooldown. Raises a domain
+    /// event that is dispatched via the transactional outbox and handled asynchronously, so registration never
+    /// blocks on email delivery; the request time is the state change it is saved with.
     /// </summary>
-    public void RequestEmailConfirmation(Guid userId, string email, string token)
+    public Result RequestEmailConfirmation(string email, string token, string? returnUrl, TimeSpan cooldown)
     {
-        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(userId, email, token));
+        if (IsConfirmationEmailCoolingDown(cooldown))
+        {
+            return DomainErrors.PlayerProfile.ConfirmationEmailCoolingDown(Id);
+        }
+
+        ConfirmationEmailRequestedAtUtc = DateTime.UtcNow;
+        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(UserId, email, token, returnUrl));
+        return Result.Success();
     }
 
     /// <summary>Brings the admin badge in line with the account's role; returns whether it changed.</summary>

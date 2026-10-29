@@ -3,19 +3,24 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using FluentAssertions;
+using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -52,7 +57,10 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("ConnectionStrings:Default", Container.GetConnectionString());
                 builder.UseSetting("ConnectionStrings:redis", _redis.GetConnectionString());
-                builder.UseSetting("RabbitMQ:Host", "localhost");
+                // No broker here, and never the local one (a running Aspire stack has RabbitMQ on localhost: the
+                // test host would join the dev service's queues and deliver its own outbox there). Outbox messages
+                // therefore stay in the database, where the tests read the confirmation emails.
+                builder.UseSetting("RabbitMQ:Host", "rabbitmq.invalid");
 
                 // No broker runs here, so the bus's connection retries are expected noise.
                 builder.ConfigureLogging(logging => logging.AddPlatformTestLogging("MassTransit"));
@@ -97,19 +105,75 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>Unique email per call so tests sharing one container never collide.</summary>
     protected static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@test.com";
 
-    /// <summary>Registers + confirms a player over HTTP; returns the Identity userId.</summary>
+    /// <summary>
+    /// Registers a player through the registration page and confirms through the link of the email it queued;
+    /// returns the Identity userId.
+    /// </summary>
     protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string displayName = "Player")
     {
-        var registerResponse = await client.PostAsJsonAsync("/register", new { email, password, displayName });
-        registerResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await registerResponse.Content.ReadFromJsonAsync<RegisterResponse>();
-        var userId = body!.userId;
+        var register = await RegisterAsync(client, email, password, displayName);
+        register.StatusCode.Should().Be(HttpStatusCode.Redirect, await register.Content.ReadAsStringAsync());
 
-        var token = await GetConfirmationTokenAsync(userId);
-        var confirmResponse = await client.PostAsJsonAsync("/confirm-email", new { userId, token });
-        confirmResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var confirmation = (await QueuedConfirmationEmailsAsync(email)).Single();
+        var confirm = await client.GetAsync(confirmation.Link);
+        confirm.StatusCode.Should().Be(HttpStatusCode.Redirect, await confirm.Content.ReadAsStringAsync());
 
-        return userId;
+        return confirmation.UserId;
+    }
+
+    /// <summary>Submits the registration page (with its anti-forgery token).</summary>
+    protected Task<HttpResponseMessage> RegisterAsync(
+        HttpClient client, string email, string password = "Password123", string displayName = "Player", string? returnUrl = null)
+        => SubmitFormAsync(client, "/register", "/register",
+            ("email", email), ("password", password), ("displayName", displayName), ("returnUrl", returnUrl));
+
+    /// <summary>
+    /// Opens a page as a browser would (which sets the anti-forgery cookie), then posts its form to
+    /// <paramref name="action"/> with the page's anti-forgery token and the given fields (a null field is left out).
+    /// </summary>
+    protected static async Task<HttpResponseMessage> SubmitFormAsync(
+        HttpClient client, string page, string action, params (string Name, string? Value)[] fields)
+    {
+        var pageResponse = await client.GetAsync(page);
+        pageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var token = ExtractAntiforgeryToken(await pageResponse.Content.ReadAsStringAsync());
+
+        return await client.PostAsync(action, new FormUrlEncodedContent(
+            fields.Where(f => f.Value is not null)
+                .Select(f => new KeyValuePair<string, string>(f.Name, f.Value!))
+                .Append(new KeyValuePair<string, string>("__RequestVerificationToken", token))));
+    }
+
+    /// <summary>
+    /// The confirmation emails queued for an address, oldest first, as their outbox messages (no broker runs here,
+    /// so they stay in the outbox). Each carries the link the email will hold, relative to this service.
+    /// </summary>
+    protected async Task<IReadOnlyList<QueuedConfirmation>> QueuedConfirmationEmailsAsync(string email)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var bodies = await db.Set<OutboxMessage>()
+            .Where(m => m.MessageType.Contains(nameof(EmailConfirmationRequestedEvent)))
+            .OrderBy(m => m.SequenceNumber)
+            .Select(m => m.Body)
+            .ToListAsync();
+
+        var options = PlatformJson.CreateDefault();
+        return bodies
+            .Select(body => JsonDocument.Parse(body).RootElement.GetProperty("message").Deserialize<EmailConfirmationRequestedEvent>(options)!)
+            .Where(message => message.Email == email)
+            .Select(message => new QueuedConfirmation(message.UserId, ConfirmationLink.For(string.Empty, message), message.ReturnUrl))
+            .ToList();
+    }
+
+    /// <summary>Lets the next confirmation email for the account go out at once (as if the cooldown had passed).</summary>
+    protected async Task EndConfirmationEmailCooldownAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await db.PlayerProfiles.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.ConfirmationEmailRequestedAtUtc, DateTime.UtcNow.AddHours(-1)));
     }
 
     /// <summary>
@@ -220,41 +284,21 @@ public abstract class IdentityIntegrationTestBase
         return request;
     }
 
-    private async Task<string> GetConfirmationTokenAsync(Guid userId)
-    {
-        using var scope = Factory.Services.CreateScope();
-        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
-        var user = await userManager.FindByIdAsync(userId.ToString());
-        user.Should().NotBeNull();
-        return await userManager.GenerateEmailConfirmationTokenAsync(user!);
-    }
-
     private async Task LoginAsync(HttpClient client, string email, string password)
     {
         var loginResponse = await PostLoginAsync(client, email, password);
-        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect, await loginResponse.Content.ReadAsStringAsync());
     }
 
-    protected async Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password)
-    {
-        var getResponse = await client.GetAsync("/login");
-        getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var token = ExtractAntiforgeryToken(await getResponse.Content.ReadAsStringAsync());
-
-        return await client.PostAsync("/login", new FormUrlEncodedContent(
-        [
-            new KeyValuePair<string, string>("email", email),
-            new KeyValuePair<string, string>("password", password),
-            new KeyValuePair<string, string>("returnUrl", "/"),
-            new KeyValuePair<string, string>("__RequestVerificationToken", token)
-        ]));
-    }
+    /// <summary>Submits the sign-in page (with its anti-forgery token).</summary>
+    protected static Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password, string? returnUrl = null)
+        => SubmitFormAsync(client, "/login", "/login", ("email", email), ("password", password), ("returnUrl", returnUrl));
 
     private static string ExtractAntiforgeryToken(string html)
     {
         const string marker = "name=\"__RequestVerificationToken\" value=\"";
         var start = html.IndexOf(marker, StringComparison.Ordinal);
-        start.Should().BeGreaterThanOrEqualTo(0, "the login form should contain an anti-forgery token");
+        start.Should().BeGreaterThanOrEqualTo(0, "the form should carry an anti-forgery token");
         start += marker.Length;
         var end = html.IndexOf('"', start);
         return html[start..end];
@@ -297,7 +341,9 @@ public abstract class IdentityIntegrationTestBase
             new("admin-bff", "http://localhost:5300/signin-oidc", $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
     }
 
-    protected sealed record RegisterResponse(Guid userId);
+    /// <summary>A confirmation email waiting in the outbox: its account, its link and the return address it carries.</summary>
+    protected sealed record QueuedConfirmation(Guid UserId, string Link, string? ReturnUrl);
+
     protected sealed record TokenResponse(string access_token, string? refresh_token);
 
     /// <summary>A token endpoint error (RFC 6749 §5.2).</summary>

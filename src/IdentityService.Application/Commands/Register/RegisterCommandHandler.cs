@@ -1,6 +1,8 @@
 using MediatR;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
@@ -8,7 +10,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.Register;
 
 public sealed class RegisterCommandHandler(
     IAccountService accountService,
-    IPlayerProfileRepository profileRepository)
+    IPlayerProfileRepository profileRepository,
+    IOptions<AuthOptions> options)
     : IRequestHandler<RegisterCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(RegisterCommand cmd, CancellationToken ct)
@@ -28,7 +31,8 @@ public sealed class RegisterCommandHandler(
             // Decoupled delivery: raise a domain event instead of sending synchronously.
             // The event is dispatched via the transactional outbox and handled by a
             // consumer in this service, so registration never blocks on email delivery.
-            profile.RequestEmailConfirmation(userId, cmd.Email, tokenResult.Value);
+            // A new profile has no cooldown running; this email starts it.
+            profile.RequestEmailConfirmation(cmd.Email, tokenResult.Value, cmd.ReturnUrl, options.Value.ConfirmationEmailCooldown);
         }
 
         await profileRepository.AddAsync(profile, ct);

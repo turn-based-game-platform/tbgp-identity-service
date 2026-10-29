@@ -36,6 +36,10 @@ public static class DomainErrors
         public static Error NotDeactivated(Guid playerId) =>
             new("PlayerProfile.NotDeactivated", $"Player '{playerId}' is not deactivated.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
+
+        public static Error ConfirmationEmailCoolingDown(Guid playerId) =>
+            new("PlayerProfile.ConfirmationEmailCoolingDown", $"A confirmation email for player '{playerId}' was requested moments ago.",
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
     }
 
     public static class Account

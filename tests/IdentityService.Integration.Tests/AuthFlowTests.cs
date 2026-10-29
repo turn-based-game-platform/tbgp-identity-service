@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using OpenIddict.Abstractions;
+using Platform.Shared.Kernel.Primitives;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -161,15 +164,15 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     // ── the login gate ───────────────────────────────────────────────────────────────────────────
 
     [Test]
-    public async Task Login_WithoutConfirmation_ShouldBeRejected()
+    public async Task Login_WithoutConfirmation_ShouldBeRejected_AndOfferTheEmailAgain()
     {
         var client = CreateClient();
-        await client.PostAsJsonAsync("/register", new { email = "bob@example.com", password = "Password123", displayName = "Bob" });
+        await RegisterAsync(client, "bob@example.com");
 
         var loginResponse = await PostLoginAsync(client, "bob@example.com", "Password123");
 
-        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
+        var page = await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.EmailNotConfirmed());
+        page.Should().Contain("href=\"/register/sent\"", "the page offers to send the confirmation email again");
     }
 
     [Test]
@@ -180,8 +183,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
 
         var loginResponse = await PostLoginAsync(client, "carol@example.com", "WrongPassword");
 
-        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
+        await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.InvalidCredentials());
     }
 
     [Test]
@@ -193,8 +195,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
 
         var loginResponse = await PostLoginAsync(client, "dave@example.com", "Password123");
 
-        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
+        await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Banned());
     }
 
     [Test]
@@ -211,19 +212,19 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
 
         var loginResponse = await PostLoginAsync(client, "deact-login@example.com", "Password123");
 
-        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        loginResponse.Headers.Location!.ToString().Should().Contain("error=invalid");
+        await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Deactivated());
     }
 
-    [Test]
-    public async Task Register_DuplicateEmail_ShouldConflict()
+    /// <summary>A refused sign-in: the page again (no login cookie), saying why. Returns the page.</summary>
+    private static async Task<string> ShouldBeRejectedAsync(HttpResponseMessage response, Error reason)
     {
-        var client = CreateClient();
-        await client.PostAsJsonAsync("/register", new { email = "eve@example.com", password = "Password123", displayName = "Eve" });
-
-        var duplicate = await client.PostAsJsonAsync("/register", new { email = "eve@example.com", password = "Password123", displayName = "Eve2" });
-
-        duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        var cookies = response.Headers.TryGetValues("Set-Cookie", out var set) ? set : [];
+        cookies.Should().NotContain(c => c.StartsWith($".AspNetCore.{IdentityConstants.ApplicationScheme}=", StringComparison.Ordinal),
+            "a refused sign-in sets no login cookie");
+        page.Should().Contain(reason.Message);
+        return page;
     }
 
     private async Task BanAsync(Guid userId)

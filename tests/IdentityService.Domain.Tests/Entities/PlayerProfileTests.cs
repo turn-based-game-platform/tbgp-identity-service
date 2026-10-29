@@ -1,6 +1,7 @@
 using FluentAssertions;
 using NUnit.Framework;
 using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Domain.Events;
 
 namespace TurnBasedGame.IdentityService.Domain.Tests.Entities;
 
@@ -159,5 +160,33 @@ public sealed class PlayerProfileTests
 
         result.IsSuccess.Should().BeFalse();
         result.Errors[0].Code.Should().Be("PlayerProfile.NotDeactivated");
+    }
+
+    [Test]
+    public void RequestEmailConfirmation_ShouldRaiseTheEvent_AndRefuseAnotherWithinTheCooldown()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        var cooldown = TimeSpan.FromMinutes(1);
+
+        var first = profile.RequestEmailConfirmation("player@test.com", "token-1", "/connect/authorize", cooldown);
+        var second = profile.RequestEmailConfirmation("player@test.com", "token-2", "/connect/authorize", cooldown);
+
+        first.IsSuccess.Should().BeTrue();
+        second.Errors[0].Code.Should().Be("PlayerProfile.ConfirmationEmailCoolingDown");
+        profile.IsConfirmationEmailCoolingDown(cooldown).Should().BeTrue();
+        profile.DomainEvents.Should().ContainSingle().Which.Should().Be(
+            new EmailConfirmationRequestedDomainEvent(profile.UserId, "player@test.com", "token-1", "/connect/authorize"));
+    }
+
+    [Test]
+    public void RequestEmailConfirmation_PastTheCooldown_ShouldGoOutAgain()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+
+        profile.RequestEmailConfirmation("player@test.com", "token-1", null, TimeSpan.Zero);
+        var again = profile.RequestEmailConfirmation("player@test.com", "token-2", null, TimeSpan.Zero);
+
+        again.IsSuccess.Should().BeTrue();
+        profile.DomainEvents.Should().HaveCount(2);
     }
 }
