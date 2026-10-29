@@ -27,8 +27,9 @@ try
     builder.Services.AddIdentityMessaging(builder.Configuration);
     builder.Services.AddIdentityOpenIddict(builder.Configuration);
 
-    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector.
-    builder.Services.AddPlatformRedis(builder.Configuration);
+    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector. Redis is only a
+    // cache here: while it is down the reads go to the database and /ready reports it degraded.
+    builder.Services.AddPlatformRedisCache(builder.Configuration);
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);

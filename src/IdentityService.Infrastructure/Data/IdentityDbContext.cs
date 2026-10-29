@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MassTransit;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -25,5 +26,37 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
 
         // OpenIddict applications/authorizations/scopes/tokens tables.
         builder.UseOpenIddict<Guid>();
+
+        NameFrameworkTablesInSnakeCase(builder);
     }
+
+    /// <summary>
+    /// ASP.NET Identity and OpenIddict name their tables (and Identity three of its indexes) explicitly, and an
+    /// explicit name wins over the platform's snake_case convention — which already names their columns and keys.
+    /// The tables get the names the convention gives every other one, the indexes its <c>ix_{table}_{columns}</c>.
+    /// </summary>
+    private static void NameFrameworkTablesInSnakeCase(ModelBuilder builder)
+    {
+        foreach (var entity in builder.Model.GetEntityTypes())
+        {
+            if (entity.GetTableName() is not { } table)
+            {
+                continue;
+            }
+
+            if (table.Any(char.IsUpper))
+            {
+                table = SnakeCase(table);
+                entity.SetTableName(table);
+            }
+
+            foreach (var index in entity.GetIndexes().Where(i => i.GetDatabaseName()?.Any(char.IsUpper) == true))
+            {
+                index.SetDatabaseName($"ix_{table}_{string.Join('_', index.Properties.Select(p => p.GetColumnName()))}");
+            }
+        }
+    }
+
+    private static string SnakeCase(string name) =>
+        Regex.Replace(name, "(?<=[a-z0-9])(?=[A-Z])", "_").ToLowerInvariant();
 }
