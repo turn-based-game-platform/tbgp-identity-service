@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The admin badge:** player profiles (`/players/{id}`, `/players/by-ids`, `/players/me`) carry `isAdmin` — whether the player held the admin role at their last sign-in — so the player app can mark admins in chats and games (its own token never says so). The sign-in flow keeps it up to date; a removed role clears it at the next sign-in. Needs the regenerated `InitialCreate` (reset the local database once).
+
 ### Changed
+
+- **Scopes are granted per client and per account:** granted = requested ∩ allowed for the client ∩ allowed for the account. The player app (`user-bff`) is never granted `platform.admin`, even for an admin; a non-admin signing in through the admin app (`admin-bff`) is refused at the authorization endpoint (`access_denied`) instead of being signed in without rights. Role names are constants.
 
 - **Explicit nulls on every channel** (`Platform.Shared.*` **1.10.0**): HTTP responses, bus messages and the profile cache write a null property as `"field": null` instead of omitting it (0.2.1 below still omitted nulls), so every field of a contract is always present. Readers are unaffected.
 - **One error contract for the frontend** (`Platform.Shared.*` **1.11.0**): a validation error is a list of `{ field, code, message, params }` under the request's own field names (camelCase, as the client sent them) with stable codes (`Validation.NotEmpty`, `Validation.Email`, …) — **breaking for a client that parsed the old `errors` dictionary**. A request that cannot be bound (malformed JSON, a value of the wrong type) is a 400 naming the field, in every environment, and every error status answers with a problem body carrying `errorCode` + `traceId`, including an authentication challenge (401), a forbidden call (403) and an unknown route (404).
@@ -15,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Consumer retries, configured** (`Messaging:Retry`: 1 s, 5 s, 15 s): the confirmation-email consumer retries a transient provider failure instead of moving the message to `_error` at once, consumes through the transactional inbox (a redelivered message is handled once), and logs under the trace of the request that registered the player.
 
 ### Fixed
+
+- **An admin signing in through the player app got an admin token:** the scope was granted by role alone, whatever the client asked for.
+- **A banned or deactivated account's refresh was refused with `access_denied`** — not a token-endpoint error (RFC 6749 §5.2), so a BFF read it as "Identity Service unavailable" and kept the session alive with every call failing. It is now `invalid_grant`, on which the BFF ends the session.
+- **A removed admin role kept its rights until the refresh token expired** (14 days): a refresh now refuses (`invalid_grant`) a session whose scopes the account may no longer hold.
 
 - **`POST /logout` lost its redirect:** the handler was bound as a `RequestDelegate`, which discards the returned result, so logout cleared the login cookie but answered an empty 200. It now redirects to `/login`.
 - **Avatar upload:** a missing file came back in the old error shape, and a request that was not a form crashed with a 500. Every avatar problem (missing, wrong type, too large) is now a validation error under the `file` field, and a non-form request is a 415.
