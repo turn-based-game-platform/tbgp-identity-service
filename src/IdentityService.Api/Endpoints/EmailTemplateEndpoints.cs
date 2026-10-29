@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Kernel.Primitives;
+using Platform.Shared.Security;
 using Resend;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
@@ -22,7 +23,7 @@ public static class EmailTemplateEndpoints
     {
         var group = app.MapGroup("/admin/email-templates")
             .WithTags("Email Templates")
-            .RequireAuthorization("platform.admin");
+            .RequireAuthorization(PlatformPolicies.Admin);
 
         group.MapGet("/", ListTemplates);
         group.MapGet("/{id}", GetTemplate);

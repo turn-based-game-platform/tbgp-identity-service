@@ -113,7 +113,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     [Test]
     public async Task AdminBan_WithBearerToken_ShouldSucceed()
     {
-        // The only test here that calls a RequireAuthorization("platform.admin") endpoint with a real Bearer
+        // The only test here that calls a RequireAuthorization(PlatformPolicies.Admin) endpoint with a real Bearer
         // token over HTTP (IUserContext once read the wrong claim and every admin call answered 401).
         var client = CreateClient();
         var adminToken = await RegisterConfirmAndGetTokenAsync(client, "admin-ban@example.com", admin: true);

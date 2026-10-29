@@ -61,7 +61,7 @@ public abstract class IdentityIntegrationTestBase
                 // No broker here, and never the local one (a running Aspire stack has RabbitMQ on localhost: the
                 // test host would join the dev service's queues and deliver its own outbox there). Outbox messages
                 // therefore stay in the database, where the tests read the confirmation emails.
-                builder.UseSetting("RabbitMQ:Host", "rabbitmq.invalid");
+                builder.UseSetting("RabbitMQ:Host", TestBroker.UnreachableHost);
 
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
                 // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
