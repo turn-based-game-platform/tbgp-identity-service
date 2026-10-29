@@ -19,10 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`POST /logout` lost its redirect:** the handler was bound as a `RequestDelegate`, which discards the returned result, so logout cleared the login cookie but answered an empty 200. It now redirects to `/login`.
 - **Avatar upload:** a missing file came back in the old error shape, and a request that was not a form crashed with a 500. Every avatar problem (missing, wrong type, too large) is now a validation error under the `file` field, and a non-form request is a 415.
 - **Email-template admin endpoints** answered every provider failure as a 400 carrying the provider's own message (which can describe an API-key problem). An unknown template is now a 404 `EmailTemplate.NotFound`, a template the provider rejects a 422 `EmailTemplate.Rejected` with its reason, and any other failure a 502 `General.UpstreamFailure` naming only `email-provider`.
+- **`/ready` answered 500 and checked nothing** (the health check service was never registered). It now checks the service's own dependencies — the database, Redis and the bus (`Platform.Shared.*` **1.13.0**): a failing database or Redis makes the service unready (503), a broker outage is reported `degraded` while the service stays ready (events wait in the outbox). `/health` still checks nothing.
 
 ### Dependencies
 
-- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host).
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host).
 
 ## [0.2.1] - 2026-10-27
 
