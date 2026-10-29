@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Registration and email confirmation are pages of this service**, like the sign-in page, so a password never passes through an app: `GET/POST /register`, `GET /register/sent` ("check your email"), and the link in the email now opens `GET /confirm-email` here, which confirms and leads on to sign-in (opening it again, or a mail scanner opening it first, is harmless). The return address of the sign-in flow is carried through registration and the email. `Resend:ConfirmationBaseUrl` is now this service's public address (locally `http://localhost:5100`) — **update a local `appsettings.Development.json`** that still points it at the player BFF.
+- **Sending the confirmation email again** (`POST /resend-confirmation`, a form on the "check your email" and the failed-link pages): a fresh link, and the earlier ones stop working. The answer is the same whatever the address, and an unknown, confirmed, banned or deactivated account gets nothing. At most one email per account per `Auth:ConfirmationEmailCooldown` (1 minute; registration starts it). The link's lifetime is `Auth:EmailConfirmationTokenLifetime` (1 day). Needs the regenerated `InitialCreate` (reset the local database once).
 - **The admin badge:** player profiles (`/players/{id}`, `/players/by-ids`, `/players/me`) carry `isAdmin` — whether the player held the admin role at their last sign-in — so the player app can mark admins in chats and games (its own token never says so). The sign-in flow keeps it up to date; a removed role clears it at the next sign-in. Needs the regenerated `InitialCreate` (reset the local database once).
 
 ### Changed
 
+- **The JSON `POST /register` and `POST /confirm-email` are gone** (no client may send a password or confirm outside the pages) — **breaking** for a caller of either.
+- **A refused sign-in answers the sign-in page again** (400) and says why — an unconfirmed email (with a link to send it again), a ban, a deactivation, or else the generic "Invalid email or password." — instead of redirecting to `/login?error=invalid`. A sign-in without a return address to follow lands on the player app (`Auth:DefaultReturnUrl`, checked at startup).
 - **Scopes are granted per client and per account:** granted = requested ∩ allowed for the client ∩ allowed for the account. The player app (`user-bff`) is never granted `platform.admin`, even for an admin; a non-admin signing in through the admin app (`admin-bff`) is refused at the authorization endpoint (`access_denied`) instead of being signed in without rights. Role names are constants.
 
 - **Explicit nulls on every channel** (`Platform.Shared.*` **1.10.0**): HTTP responses, bus messages and the profile cache write a null property as `"field": null` instead of omitting it (0.2.1 below still omitted nulls), so every field of a contract is always present. Readers are unaffected.
@@ -22,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Open redirect after sign-in:** `/login?returnUrl=https://evil.example` sent the browser anywhere after our own sign-in page. A return address is now followed only when it is a local path (not `//host`, `/\host` or one with a control character); the authorization endpoint passes its own address as one.
+- **Reflected XSS on the sign-in page:** the return address was written into the form unencoded. The pages are now Razor components, which encode every value they write.
+- **The confirmation link led nowhere:** it pointed at the player BFF, which has no such route (and `/confirm-email` here was a JSON POST).
 - **An admin signing in through the player app got an admin token:** the scope was granted by role alone, whatever the client asked for.
 - **A banned or deactivated account's refresh was refused with `access_denied`** — not a token-endpoint error (RFC 6749 §5.2), so a BFF read it as "Identity Service unavailable" and kept the session alive with every call failing. It is now `invalid_grant`, on which the BFF ends the session.
 - **A removed admin role kept its rights until the refresh token expired** (14 days): a refresh now refuses (`invalid_grant`) a session whose scopes the account may no longer hold.
