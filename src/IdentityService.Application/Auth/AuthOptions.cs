@@ -22,4 +22,31 @@ public sealed class AuthOptions
     /// service issues.
     /// </summary>
     public TimeSpan EmailConfirmationTokenLifetime { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Wrong passwords in a row that lock an account, and for how long. A locked account gets the same answer as
+    /// a wrong password, so the lock reveals nothing; a successful sign-in resets the count.
+    /// </summary>
+    public LockoutLimit Lockout { get; init; } = new();
+
+    /// <summary>Sign-in attempts per client address — the main guard against guessing passwords.</summary>
+    public AttemptLimit SignInLimit { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) };
+
+    /// <summary>Registrations and requests for the confirmation email again, together, per client address.</summary>
+    public AttemptLimit RegistrationLimit { get; init; } = new() { PermitLimit = 5, Window = TimeSpan.FromMinutes(15) };
+}
+
+public sealed class LockoutLimit
+{
+    public int MaxFailedAttempts { get; init; } = 5;
+
+    public TimeSpan Duration { get; init; } = TimeSpan.FromMinutes(5);
+}
+
+/// <summary>At most <see cref="PermitLimit"/> attempts per <see cref="Window"/> (a fixed window).</summary>
+public sealed class AttemptLimit
+{
+    public int PermitLimit { get; init; }
+
+    public TimeSpan Window { get; init; }
 }

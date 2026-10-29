@@ -38,7 +38,8 @@ public interface IAccountService
 
     /// <summary>
     /// Validates login credentials and returns the user ID on success. Enforces the
-    /// full login gate: correct password, not banned, email confirmed.
+    /// full login gate: correct password, not locked out (too many wrong passwords — answered as a wrong password),
+    /// not banned, not deactivated, email confirmed.
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
 }

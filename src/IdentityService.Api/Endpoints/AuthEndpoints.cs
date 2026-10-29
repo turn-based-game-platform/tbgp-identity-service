@@ -24,7 +24,7 @@ public static class AuthEndpoints
             new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.Login, Login).AllowAnonymous();
+        app.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
         // Passed as a Delegate: a method taking only HttpContext would otherwise bind to the RequestDelegate
         // overload, which discards the returned IResult — the redirect would never be sent (ASP0016).
         app.MapPost("/logout", (Delegate)Logout).AllowAnonymous();

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
@@ -13,6 +14,13 @@ public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
     IPlayerProfileRepository profiles) : IAccountService
 {
+    private static readonly IdentityUser<Guid> DummyUser = new();
+    private static string? _dummyHash;
+
+    /// <summary>A hash of a random password, made by this service's own hasher (same algorithm and cost).</summary>
+    private string DummyHash() =>
+        _dummyHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
     public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
     {
         var user = new IdentityUser<Guid>
@@ -100,10 +108,30 @@ public sealed class AccountService(
 
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
     {
+        // Every answer up to the password check costs one password hash and reads the same, so neither the time
+        // nor the text tells an unknown address, a wrong password and a locked account apart.
         var user = await userManager.FindByNameAsync(email);
-        if (user is null || !await userManager.CheckPasswordAsync(user, password))
+        if (user is null)
+        {
+            userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyHash(), password);
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        var passwordMatches = await userManager.CheckPasswordAsync(user, password);
+        if (await userManager.IsLockedOutAsync(user))
         {
             return DomainErrors.Account.InvalidCredentials();
+        }
+
+        if (!passwordMatches)
+        {
+            await userManager.AccessFailedAsync(user);
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        if (await userManager.GetAccessFailedCountAsync(user) > 0)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
         }
 
         // Include deactivated profiles — they are hidden by the global query filter, but the

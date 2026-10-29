@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using MassTransit.EntityFrameworkCoreIntegration;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -62,9 +63,19 @@ public abstract class IdentityIntegrationTestBase
                 // therefore stay in the database, where the tests read the confirmation emails.
                 builder.UseSetting("RabbitMQ:Host", "rabbitmq.invalid");
 
+                // The clients of a fixture share one address unless a test gives them their own, so the attempt
+                // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
+                builder.UseSetting("Auth:SignInLimit:PermitLimit", "10000");
+                builder.UseSetting("Auth:RegistrationLimit:PermitLimit", "10000");
+                ConfigureSettings(builder);
+
                 // No broker runs here, so the bus's connection retries are expected noise.
                 builder.ConfigureLogging(logging => logging.AddPlatformTestLogging("MassTransit"));
-                builder.ConfigureTestServices(ConfigureTestServices);
+                builder.ConfigureTestServices(services =>
+                {
+                    services.AddSingleton<IStartupFilter, ClientAddressFromHeader>();
+                    ConfigureTestServices(services);
+                });
             });
 
         // Starting the app applies the migrations and seeds the BFF clients (OpenIddictClientSeeder), as in production.
@@ -98,9 +109,45 @@ public abstract class IdentityIntegrationTestBase
     {
     }
 
-    /// <summary>A cookie-carrying client with auto-redirect disabled (so redirects are asserted).</summary>
-    protected HttpClient CreateClient() =>
-        Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+    /// <summary>Overrides settings of the real app for one fixture. Runs after the harness's own settings.</summary>
+    protected virtual void ConfigureSettings(IWebHostBuilder builder)
+    {
+    }
+
+    /// <summary>
+    /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
+    /// <paramref name="clientAddress"/> when given (the test server has no client address of its own).
+    /// </summary>
+    protected HttpClient CreateClient(string? clientAddress = null)
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+        if (clientAddress is not null)
+        {
+            client.DefaultRequestHeaders.Add(ClientAddressFromHeader.Header, clientAddress);
+        }
+
+        return client;
+    }
+
+    /// <summary>Gives a request the client address a test chose (the test server leaves it empty).</summary>
+    private sealed class ClientAddressFromHeader : IStartupFilter
+    {
+        public const string Header = "X-Test-Client-Address";
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                if (context.Request.Headers.TryGetValue(Header, out var address))
+                {
+                    context.Connection.RemoteIpAddress = IPAddress.Parse(address.ToString());
+                }
+
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
+    }
 
     /// <summary>Unique email per call so tests sharing one container never collide.</summary>
     protected static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@test.com";

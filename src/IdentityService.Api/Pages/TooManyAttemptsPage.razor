@@ -1,0 +1,18 @@
+<AuthLayout Title="Too many attempts">
+    <p class="alert" role="alert">
+        There have been too many attempts from your network. Please wait @Wait before trying again.
+    </p>
+    <p><a href="@PageLinks.Login">Back to sign in</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>Seconds until the next attempt is allowed, when the limiter knows it.</summary>
+    [Parameter] public int? RetryAfterSeconds { get; set; }
+
+    private string Wait => RetryAfterSeconds switch
+    {
+        null => "a little",
+        < 60 => $"{RetryAfterSeconds} seconds",
+        _ => $"{(RetryAfterSeconds + 59) / 60} minutes"
+    };
+}

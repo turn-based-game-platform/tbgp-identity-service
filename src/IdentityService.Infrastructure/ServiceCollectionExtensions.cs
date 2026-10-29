@@ -46,6 +46,15 @@ public static class ServiceCollectionExtensions
         services.AddOptions<DataProtectionTokenProviderOptions>()
             .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
 
+        // ASP.NET Identity's own lockout, counted by the login gate (AccountService.ValidateLoginAsync).
+        services.AddOptions<IdentityOptions>()
+            .Configure<IOptions<AuthOptions>>((identity, auth) =>
+            {
+                identity.Lockout.AllowedForNewUsers = true;
+                identity.Lockout.MaxFailedAccessAttempts = auth.Value.Lockout.MaxFailedAttempts;
+                identity.Lockout.DefaultLockoutTimeSpan = auth.Value.Lockout.Duration;
+            });
+
         // Outbound email via the Resend SDK. The API token is read from the "Resend"
         // configuration section (user-secrets/env in real environments — never git).
         var resendOptions = configuration.GetSection(ResendOptions.SectionName).Get<ResendOptions>()

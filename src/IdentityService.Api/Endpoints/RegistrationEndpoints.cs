@@ -22,13 +22,13 @@ public static class RegistrationEndpoints
             new RazorComponentResult<RegisterPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl) }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.Register, Register).AllowAnonymous();
+        app.MapPost(PageLinks.Register, Register).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
 
         app.MapGet(PageLinks.RegisterSent, (string? returnUrl, bool? resent) =>
             new RazorComponentResult<RegisterSentPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Resent = resent == true }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.ResendConfirmation, ResendConfirmation).AllowAnonymous();
+        app.MapPost(PageLinks.ResendConfirmation, ResendConfirmation).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
         app.MapGet(PageLinks.ConfirmEmail, ConfirmEmail).AllowAnonymous();
 
         return app;

@@ -6,6 +6,7 @@ using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
+using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Infrastructure;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
@@ -41,6 +42,7 @@ try
     builder.Services.AddAntiforgery();
     // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints.
     builder.Services.AddRazorComponents();
+    builder.Services.AddAttemptLimits();
 
     var app = builder.Build();
 
@@ -49,6 +51,9 @@ try
     // The error middleware first, so a failure anywhere below (authentication, antiforgery, an endpoint)
     // and every bodyless error status answer with the platform problem body.
     app.UsePlatformWeb();
+
+    // Refuse an attempt over its limit before any work on it (authentication, anti-forgery, the endpoint).
+    app.UseRateLimiter();
 
     if (app.Environment.IsDevelopment())
     {
