@@ -12,6 +12,9 @@ public partial class InitialCreate : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AlterDatabase()
+            .Annotation("Npgsql:PostgresExtension:pg_trgm", ",,");
+
         migrationBuilder.CreateTable(
             name: "asp_net_roles",
             columns: table => new
@@ -470,6 +473,23 @@ public partial class InitialCreate : Migration
             name: "ix_outbox_state_created",
             table: "outbox_state",
             column: "created");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_display_name",
+            table: "player_profiles",
+            column: "display_name")
+            .Annotation("Npgsql:IndexMethod", "gin")
+            .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_display_name_id",
+            table: "player_profiles",
+            columns: new[] { "display_name", "id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_registered_at_utc_id",
+            table: "player_profiles",
+            columns: new[] { "registered_at_utc", "id" });
 
         migrationBuilder.CreateIndex(
             name: "ix_player_profiles_user_id",

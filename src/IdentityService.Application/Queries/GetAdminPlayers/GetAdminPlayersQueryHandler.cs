@@ -1,16 +1,16 @@
 using MediatR;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.IdentityService.Application.Dto;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 
 public sealed class GetAdminPlayersQueryHandler(IPlayerProfileRepository repository)
-    : IRequestHandler<GetAdminPlayersQuery, (List<PlayerProfileDto> Items, int TotalCount)>
+    : IRequestHandler<GetAdminPlayersQuery, OffsetPage<AdminPlayerDto>>
 {
-    public async Task<(List<PlayerProfileDto> Items, int TotalCount)> Handle(GetAdminPlayersQuery query, CancellationToken ct)
+    public async Task<OffsetPage<AdminPlayerDto>> Handle(GetAdminPlayersQuery query, CancellationToken ct)
     {
-        var (items, totalCount) = await repository.GetPaginatedAsync(query.Page, query.PageSize, ct);
-        var dtos = items.Select(PlayerProfileDto.FromEntity).ToList();
-        return (dtos, totalCount);
+        var page = await repository.GetAdminRegistryAsync(query.Page, query.Q, query.Status, ct);
+        return page.Map(AdminPlayerDto.FromEntry);
     }
 }

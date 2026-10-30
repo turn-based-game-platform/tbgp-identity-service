@@ -27,6 +27,13 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
         // OpenIddict applications/authorizations/scopes/tokens tables.
         builder.UseOpenIddict<Guid>();
 
+        // The searches of the player lists match substrings, served by trigram indexes; the admin registry searches
+        // the accounts' e-mails too (Identity's own index on it is a btree, for exact lookups).
+        builder.HasPostgresExtension("pg_trgm");
+        builder.Entity<IdentityUser<Guid>>()
+            .HasIndex(u => u.NormalizedEmail, "ix_asp_net_users_normalized_email_trgm")
+            .HasMethod("gin").HasOperators("gin_trgm_ops");
+
         NameFrameworkTablesInSnakeCase(builder);
     }
 

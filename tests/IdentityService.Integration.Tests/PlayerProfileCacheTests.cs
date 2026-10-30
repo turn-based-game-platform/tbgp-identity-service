@@ -1,6 +1,7 @@
 using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Caching;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Domain.Entities;
@@ -81,8 +82,8 @@ public sealed class PlayerProfileCacheTests
         public Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
             => Task.FromResult(userIds.Contains(profile.UserId) ? new List<PlayerProfile> { profile } : []);
 
-        public Task<(List<PlayerProfile> Items, int TotalCount)> GetPaginatedAsync(
-            int page, int pageSize, CancellationToken ct = default)
-            => Task.FromResult((new List<PlayerProfile> { profile }, 1));
+        public Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
+            OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default)
+            => Task.FromResult(new OffsetPage<AdminPlayerEntry>([new AdminPlayerEntry(profile, null)], 1));
     }
 }

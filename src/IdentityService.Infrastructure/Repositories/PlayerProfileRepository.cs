@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -48,17 +50,18 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
             .ToListAsync(ct);
     }
 
-    public async Task<(List<PlayerProfile> Items, int TotalCount)> GetPaginatedAsync(
-        int page, int pageSize, CancellationToken ct = default)
+    public async Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
+        OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default)
     {
-        var query = context.PlayerProfiles.AsNoTracking();
-        var totalCount = await query.CountAsync(ct);
-        var items = await query
-            .OrderBy(p => p.RegisteredAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
+        var profiles = await PlayerProfileLists.AdminRegistry(context, search, status)
+            .ToOffsetPageAsync(PlayerProfileLists.Admin, page, ct);
 
-        return (items, totalCount);
+        // The accounts' e-mails, for this page only (at most a page of ids).
+        var userIds = profiles.Items.Select(p => p.UserId).ToArray();
+        var emails = await context.Users.AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.Email, ct);
+
+        return profiles.Map(p => new AdminPlayerEntry(p, emails.GetValueOrDefault(p.UserId)));
     }
 }

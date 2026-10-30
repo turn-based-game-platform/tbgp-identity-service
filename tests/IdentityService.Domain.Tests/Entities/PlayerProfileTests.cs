@@ -21,6 +21,19 @@ public sealed class PlayerProfileTests
     }
 
     [Test]
+    public void Status_ShouldPutADeactivationAboveABan()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
+        profile.Status.Should().Be(PlayerStatus.Active);
+
+        profile.Ban(Guid.CreateVersion7(), "Griefing");
+        profile.Status.Should().Be(PlayerStatus.Banned);
+
+        profile.Deactivate();
+        profile.Status.Should().Be(PlayerStatus.Deactivated);
+    }
+
+    [Test]
     public void SetDisplayName_ShouldUpdate()
     {
         var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Old");

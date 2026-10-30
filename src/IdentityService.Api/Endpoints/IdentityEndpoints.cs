@@ -3,6 +3,7 @@ using FluentValidation.Results;
 using FluentValidation.Validators;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
@@ -17,6 +18,7 @@ using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -171,10 +173,12 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> GetAdminPlayers(
-        [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
+        IMediator mediator, CancellationToken ct,
+        [FromQuery] string? q = null, [FromQuery] PlayerStatus? status = null, [FromQuery] string? sort = null,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = ListLimits.DefaultPageSize)
     {
-        var (items, totalCount) = await mediator.Send(new GetAdminPlayersQuery(page, pageSize), ct);
-        return Results.Ok(PageResult<PlayerProfileDto>.Create(items, totalCount, page, pageSize));
+        var result = await mediator.Send(new GetAdminPlayersQuery(new OffsetPageRequest(page, pageSize, sort), q, status), ct);
+        return Results.Ok(PageResult<AdminPlayerDto>.Create(result.Items, result.TotalItems, page, pageSize));
     }
 }
 

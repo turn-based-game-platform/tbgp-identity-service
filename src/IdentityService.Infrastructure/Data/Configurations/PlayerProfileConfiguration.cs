@@ -39,6 +39,13 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
 
         builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
 
+        // The player lists (lists.en.md): the registry's orders, the picker's keyset, a search by name (trigrams,
+        // serving ILIKE '%…%').
+        builder.HasIndex(x => new { x.RegisteredAtUtc, x.Id });
+        builder.HasIndex(x => new { x.DisplayName, x.Id });
+        builder.HasIndex(x => x.DisplayName, "ix_player_profiles_display_name_trgm")
+            .HasMethod("gin").HasOperators("gin_trgm_ops");
+
         // Soft-delete: hide deactivated profiles from all reads. The login gate and admin
         // reactivation opt back in via IgnoreQueryFilters.
         builder.HasQueryFilter(x => !x.IsDeleted);

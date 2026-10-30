@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261029230511_InitialCreate")]
+    [Migration("20261030020716_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -23,6 +23,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.13")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.InboxState", b =>
@@ -382,6 +383,12 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("ix_asp_net_users_normalized_user_name");
+
+                    b.HasIndex(new[] { "NormalizedEmail" }, "ix_asp_net_users_normalized_email_trgm")
+                        .HasDatabaseName("ix_asp_net_users_normalized_email");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "NormalizedEmail" }, "ix_asp_net_users_normalized_email_trgm"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "NormalizedEmail" }, "ix_asp_net_users_normalized_email_trgm"), new[] { "gin_trgm_ops" });
 
                     b.ToTable("asp_net_users", (string)null);
                 });
@@ -843,6 +850,18 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.HasIndex("UserId")
                         .IsUnique()
                         .HasDatabaseName("ix_player_profiles_user_id");
+
+                    b.HasIndex("DisplayName", "Id")
+                        .HasDatabaseName("ix_player_profiles_display_name_id");
+
+                    b.HasIndex("RegisteredAtUtc", "Id")
+                        .HasDatabaseName("ix_player_profiles_registered_at_utc_id");
+
+                    b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_display_name_trgm")
+                        .HasDatabaseName("ix_player_profiles_display_name");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_display_name_trgm"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_display_name_trgm"), new[] { "gin_trgm_ops" });
 
                     b.ToTable("player_profiles", (string)null);
                 });

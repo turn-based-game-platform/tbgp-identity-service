@@ -1,3 +1,4 @@
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Domain.Repositories;
@@ -22,5 +23,10 @@ public interface IPlayerProfileRepository
     /// <summary>Resolves the profiles of a set of user ids (bounded by the caller).</summary>
     Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
 
-    Task<(List<PlayerProfile> Items, int TotalCount)> GetPaginatedAsync(int page, int pageSize, CancellationToken ct = default);
+    /// <summary>
+    /// A page of the admin registry — deactivated players included: those whose name or e-mail contains
+    /// <paramref name="search"/>, in <paramref name="status"/>, in the order the page names (<see cref="PlayerLists.AdminSorts"/>).
+    /// </summary>
+    Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
+        OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default);
 }

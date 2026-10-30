@@ -39,6 +39,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 
+    /// <summary>Where the account stands, as the admin registry shows and filters it: a deactivation outranks a ban.</summary>
+    public PlayerStatus Status => IsDeleted ? PlayerStatus.Deactivated : IsBanned ? PlayerStatus.Banned : PlayerStatus.Active;
+
     public DateTime CreatedAtUtc { get; set; }
     public string? CreatedBy { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
