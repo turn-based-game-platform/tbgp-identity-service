@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker).
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**, then **1.15.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker).
 
 ## [0.2.1] - 2026-10-27
 
