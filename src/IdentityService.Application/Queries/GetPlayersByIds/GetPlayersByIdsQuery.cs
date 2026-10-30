@@ -1,10 +1,15 @@
 using MediatR;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.IdentityService.Application.Dto;
 
 namespace TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
 
 /// <summary>
-/// Resolves player profiles for a set of user ids. Used by the User BFF to turn the
-/// online-player ids (from its presence set) into displayable profiles.
+/// Resolves the public profiles of a set of user ids — the authors in a chat, the players of a game — at most
+/// <see cref="MaxUserIds"/> at a time (a list bounded without paging).
 /// </summary>
-public sealed record GetPlayersByIdsQuery(IReadOnlyCollection<Guid> UserIds) : IRequest<List<PlayerProfileDto>>;
+public sealed record GetPlayersByIdsQuery(IReadOnlyCollection<Guid> UserIds) : IRequest<List<PlayerProfileDto>>
+{
+    /// <summary>The most ids one request may resolve — the size of a list page.</summary>
+    public const int MaxUserIds = ListLimits.MaxLimit;
+}

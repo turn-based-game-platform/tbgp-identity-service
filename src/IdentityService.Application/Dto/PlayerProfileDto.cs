@@ -2,6 +2,10 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Application.Dto;
 
+/// <summary>
+/// A player's profile as any signed-in player sees it. Why and when a player was banned is moderation data —
+/// only the admin registry shows it.
+/// </summary>
 public sealed record PlayerProfileDto
 {
     public Guid Id { get; init; }
@@ -10,8 +14,6 @@ public sealed record PlayerProfileDto
     public string? AvatarObjectKey { get; init; }
     public DateTime RegisteredAtUtc { get; init; }
     public bool IsBanned { get; init; }
-    public string? BanReason { get; init; }
-    public DateTime? BannedAtUtc { get; init; }
 
     /// <summary>The admin badge: the player held the admin role at their last sign-in.</summary>
     public bool IsAdmin { get; init; }
@@ -24,8 +26,6 @@ public sealed record PlayerProfileDto
         AvatarObjectKey = entity.AvatarObjectKey,
         RegisteredAtUtc = entity.RegisteredAtUtc,
         IsBanned = entity.IsBanned,
-        BanReason = entity.BanReason,
-        BannedAtUtc = entity.BannedAtUtc,
         IsAdmin = entity.IsAdmin
     };
 }

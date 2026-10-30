@@ -19,7 +19,7 @@ public interface IPlayerProfileRepository
 
     Task AddAsync(PlayerProfile profile, CancellationToken ct = default);
 
-    /// <summary>Resolves profiles for a set of user ids (for the BFF online-players list).</summary>
+    /// <summary>Resolves the profiles of a set of user ids (bounded by the caller).</summary>
     Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
 
     Task<(List<PlayerProfile> Items, int TotalCount)> GetPaginatedAsync(int page, int pageSize, CancellationToken ct = default);

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
@@ -151,7 +152,6 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
         var banned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
         banned!.IsBanned.Should().BeTrue();
-        banned.BanReason.Should().Be("Griefing");
 
         var unban = await adminClient.SendAsync(
             Bearer(HttpMethod.Post, $"/admin/players/{victimProfileId}/unban", adminToken));
@@ -159,6 +159,53 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
         var unbanned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
         unbanned!.IsBanned.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task PublicProfile_ShouldNotTellWhyOrWhenAPlayerWasBanned()
+    {
+        TestLog.Arrange("a banned player, and another player");
+        var adminClient = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(adminClient, UniqueEmail("admin-private"), admin: true);
+        var victimUserId = await RegisterAndConfirmAsync(CreateClient(), UniqueEmail("victim-private"));
+        var victimProfileId = await GetProfileIdByUserIdAsync(victimUserId);
+        await adminClient.SendAsync(
+            Bearer(HttpMethod.Post, $"/admin/players/{victimProfileId}/ban", adminToken, new { reason = "Griefing" }));
+        var viewerClient = CreateClient();
+        var viewerToken = await RegisterConfirmAndGetTokenAsync(viewerClient, UniqueEmail("viewer-private"));
+
+        TestLog.Act("the other player reads the banned player's profile, alone and by ids");
+        var byId = await viewerClient.SendAsync(Bearer(HttpMethod.Get, $"/players/{victimProfileId}", viewerToken));
+        var byIds = await viewerClient.SendAsync(Bearer(HttpMethod.Get, $"/players/by-ids?userIds={victimUserId}", viewerToken));
+
+        TestLog.Assert("the ban shows, its reason and time do not");
+        foreach (var profile in new[]
+                 {
+                     await byId.Content.ReadFromJsonAsync<JsonElement>(),
+                     (await byIds.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Single()
+                 })
+        {
+            profile.GetProperty("isBanned").GetBoolean().Should().BeTrue();
+            profile.TryGetProperty("banReason", out _).Should().BeFalse();
+            profile.TryGetProperty("bannedAtUtc", out _).Should().BeFalse();
+        }
+    }
+
+    [Test]
+    public async Task GetPlayersByIds_ShouldResolveAtMostAHundredIds()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("resolve-many"));
+        string Query(int count) => "/players/by-ids?" + string.Join('&', Enumerable.Range(0, count).Select(_ => $"userIds={Guid.NewGuid()}"));
+
+        var hundred = await client.SendAsync(Bearer(HttpMethod.Get, Query(100), token));
+        var hundredAndOne = await client.SendAsync(Bearer(HttpMethod.Get, Query(101), token));
+
+        hundred.StatusCode.Should().Be(HttpStatusCode.OK);
+        hundredAndOne.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var error = (await hundredAndOne.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").EnumerateArray().Single();
+        error.GetProperty("field").GetString().Should().Be("userIds");
+        error.GetProperty("code").GetString().Should().Be("Validation.LessThanOrEqual");
     }
 
     [Test]
@@ -307,7 +354,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
     private sealed record PlayerDto(
         Guid Id, Guid UserId, string DisplayName, string? AvatarObjectKey,
-        DateTime RegisteredAtUtc, bool IsBanned, string? BanReason, DateTime? BannedAtUtc, bool IsAdmin);
+        DateTime RegisteredAtUtc, bool IsBanned, bool IsAdmin);
 
     private sealed record PageDto(
         List<PlayerDto> Items, int Page, int PageSize, int TotalItems, int TotalPages, bool HasPrevious, bool HasNext);
