@@ -17,6 +17,7 @@ using TurnBasedGame.IdentityService.Application.Dto;
 using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
+using TurnBasedGame.IdentityService.Application.Queries.GetPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
 using TurnBasedGame.IdentityService.Domain.Entities;
 
@@ -28,6 +29,7 @@ public static class IdentityEndpoints
     {
         var group = app.MapGroup("/players").WithTags("Players");
 
+        group.MapGet("", GetPlayers).RequireAuthorization();
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
         group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
         group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
@@ -75,6 +77,16 @@ public static class IdentityEndpoints
     {
         var result = await mediator.Send(new GetPlayersByIdsQuery(userIds), ct);
         return Results.Ok(result);
+    }
+
+    // The player picker: a cursor feed of players to find and invite (banned and deactivated excluded).
+    private static async Task<IResult> GetPlayers(
+        IMediator mediator, CancellationToken ct,
+        [FromQuery] string? q = null, [FromQuery] string? sort = null,
+        [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null)
+    {
+        var page = await mediator.Send(new GetPlayersQuery(new CursorPageRequest(limit, before, after, sort), q), ct);
+        return Results.Ok(page);
     }
 
     private static async Task<IResult> UploadAvatar(

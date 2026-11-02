@@ -64,4 +64,7 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
 
         return profiles.Map(p => new AdminPlayerEntry(p, emails.GetValueOrDefault(p.UserId)));
     }
+
+    public Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default)
+        => PlayerProfileLists.PickerFeed(context, search).ToCursorPageAsync(PlayerProfileLists.Picker, page, ct);
 }

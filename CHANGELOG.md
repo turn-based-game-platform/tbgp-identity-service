@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The admin registry searches and filters players** (`GET /admin/players`): `q` — a part of the name or of the e-mail; `status` — `Active`, `Banned` or `Deactivated`, as the rows name it (a deactivation outranks a ban); `sort` — `registeredAt` or `displayName`, a minus for descending, newest first by default (it listed the oldest first). Deactivated players are listed too — they were hidden, so an admin could not find whom to reactivate. Each row carries the account's e-mail, its `status`, the ban (`banReason`, `bannedByAdminId`, `bannedAtUtc`) and `deactivatedAtUtc`. Needs the regenerated `InitialCreate` (reset the local database once): the `pg_trgm` extension and the indexes of the player lists.
 
+- **A player picker for finding other players** (`GET /players`): a feed of players to invite, ordered by name, paged by cursor (`limit`, `before`/`after`, for infinite scroll) and filtered by `q` (a part of the name, trigram). Banned and deactivated players are not listed, and a row is the public profile (no moderation details). Served by the player-list indexes already in place — no new migration.
+
 ### Changed
 
 - **The JSON `POST /register` and `POST /confirm-email` are gone** (no client may send a password or confirm outside the pages) — **breaking** for a caller of either.

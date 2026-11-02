@@ -85,5 +85,8 @@ public sealed class PlayerProfileCacheTests
         public Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
             OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default)
             => Task.FromResult(new OffsetPage<AdminPlayerEntry>([new AdminPlayerEntry(profile, null)], 1));
+
+        public Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default)
+            => Task.FromResult(new CursorPage<PlayerProfile>([profile], null, false));
     }
 }

@@ -18,6 +18,10 @@ public static class PlayerProfileLists
         .SortBy(PlayerLists.RegisteredAt, p => p.RegisteredAtUtc)
         .SortBy(PlayerLists.DisplayName, p => p.DisplayName);
 
+    /// <summary>The player picker's order, mapped to the profile's member.</summary>
+    public static readonly ListSpec<PlayerProfile> Picker = new ListSpec<PlayerProfile>(PlayerLists.PickerSorts, p => p.Id)
+        .SortBy(PlayerLists.DisplayName, p => p.DisplayName);
+
     private const string LikeEscape = "\\";
 
     /// <summary>
@@ -48,6 +52,19 @@ public static class PlayerProfileLists
             PlayerStatus.Deactivated => profiles.Where(p => p.IsDeleted),
             _ => profiles
         };
+    }
+
+    /// <summary>
+    /// The player picker — a feed of players to find and invite: active players only (the soft-delete query filter
+    /// hides the deactivated; banned players are excluded here), whose name contains <paramref name="search"/>
+    /// (served by the display-name trigram index).
+    /// </summary>
+    public static IQueryable<PlayerProfile> PickerFeed(IdentityDbContext context, string? search)
+    {
+        var players = context.PlayerProfiles.AsNoTracking().Where(p => !p.IsBanned);
+        return string.IsNullOrEmpty(search)
+            ? players
+            : players.Where(p => EF.Functions.ILike(p.DisplayName, Containing(search), LikeEscape));
     }
 
     /// <summary>A <c>LIKE</c> pattern for "contains <paramref name="text"/>", its wildcards taken literally.</summary>

@@ -11,6 +11,9 @@ public static class PlayerLists
 
     /// <summary>The admin registry: newest first unless the admin names another order.</summary>
     public static readonly ListSortSpec AdminSorts = new([RegisteredAt, DisplayName], "-" + RegisteredAt);
+
+    /// <summary>The player picker's feed: by name — a cursor over (<c>displayName</c>, <c>id</c>).</summary>
+    public static readonly ListSortSpec PickerSorts = new([DisplayName], DisplayName);
 }
 
 /// <summary>A row of the admin registry: the profile and its account's e-mail.</summary>

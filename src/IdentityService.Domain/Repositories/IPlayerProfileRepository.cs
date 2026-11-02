@@ -29,4 +29,10 @@ public interface IPlayerProfileRepository
     /// </summary>
     Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
         OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default);
+
+    /// <summary>
+    /// A page of the player picker — a feed of players to find and invite (banned and deactivated excluded): those
+    /// whose name contains <paramref name="search"/>, by name (<see cref="PlayerLists.PickerSorts"/>).
+    /// </summary>
+    Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default);
 }
