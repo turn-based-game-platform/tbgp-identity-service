@@ -21,10 +21,10 @@ public sealed class GetPlayerByIdQueryHandler(
             return cached;
         }
 
-        var profile = await repository.GetByIdAsync(query.PlayerId, ct);
+        var profile = await repository.GetPublicByIdAsync(query.PlayerId, ct);
         if (profile is null)
         {
-            return null; // do not cache misses
+            return null; // do not cache misses: an account confirming its e-mail is seen at once
         }
 
         var dto = PlayerProfileDto.FromEntity(profile);

@@ -55,13 +55,22 @@ public static class PlayerProfileLists
     }
 
     /// <summary>
-    /// The player picker — a feed of players to find and invite: active players only (the soft-delete query filter
-    /// hides the deactivated; banned players are excluded here), whose name contains <paramref name="search"/>
-    /// (served by the display-name trigram index).
+    /// The profiles players may see — where every read a player makes starts (the admin registry does not). For
+    /// players an account whose e-mail is not confirmed does not exist: it never signed in, and anyone can make one
+    /// under any name. The soft-delete query filter hides the deactivated; the account is looked up by its key, row by
+    /// row.
+    /// </summary>
+    public static IQueryable<PlayerProfile> Public(IdentityDbContext context)
+        => context.PlayerProfiles.AsNoTracking()
+            .Where(p => context.Users.Any(u => u.Id == p.UserId && u.EmailConfirmed));
+
+    /// <summary>
+    /// The player picker — a feed of players to find and invite: the players others may see (<see cref="Public"/>)
+    /// who are not banned, whose name contains <paramref name="search"/> (served by the display-name trigram index).
     /// </summary>
     public static IQueryable<PlayerProfile> PickerFeed(IdentityDbContext context, string? search)
     {
-        var players = context.PlayerProfiles.AsNoTracking().Where(p => !p.IsBanned);
+        var players = Public(context).Where(p => !p.IsBanned);
         return string.IsNullOrEmpty(search)
             ? players
             : players.Where(p => EF.Functions.ILike(p.DisplayName, Containing(search), LikeEscape));

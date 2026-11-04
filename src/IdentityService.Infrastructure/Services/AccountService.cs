@@ -2,8 +2,10 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
@@ -153,5 +155,31 @@ public sealed class AccountService(
         }
 
         return Result<Guid>.Success(user.Id);
+    }
+
+    public async Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        return user is null ? AccountRole.Player : AccountRoles.RoleOf(await userManager.GetRolesAsync(user));
+    }
+
+    public async Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default)
+    {
+        // A profile always has its account; a missing one is a broken invariant, not a client's mistake.
+        var user = await userManager.FindByIdAsync(userId.ToString())
+            ?? throw new InvalidOperationException($"The account {userId} of a player profile does not exist.");
+        if (await userManager.IsInRoleAsync(user, AccountRoles.Admin) == isAdmin)
+        {
+            return;
+        }
+
+        var result = isAdmin
+            ? await userManager.AddToRoleAsync(user, AccountRoles.Admin)
+            : await userManager.RemoveFromRoleAsync(user, AccountRoles.Admin);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Could not change the admin role of {userId}: {string.Join(' ', result.Errors.Select(e => e.Description))}");
+        }
     }
 }

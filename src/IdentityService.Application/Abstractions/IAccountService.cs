@@ -1,4 +1,5 @@
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Application.Abstractions;
 
@@ -42,6 +43,15 @@ public interface IAccountService
     /// not banned, not deactivated, email confirmed.
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
+
+    /// <summary>The account's place in the platform's roles, read from the account system at the time of the call.</summary>
+    Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Gives the account the admin role or takes it away; holding it already (or not) is no change. The caller has
+    /// decided the account may change — this only writes it.
+    /// </summary>
+    Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default);
 }
 
 /// <summary>An account waiting for its email confirmation, with the address it registered.</summary>

@@ -10,6 +10,7 @@ using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
 using TurnBasedGame.IdentityService.Application.Commands.ReactivatePlayer;
+using TurnBasedGame.IdentityService.Application.Commands.SetAdminRole;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
 using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
@@ -20,6 +21,7 @@ using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
 using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -50,7 +52,24 @@ public static class IdentityEndpoints
 
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization(PlatformPolicies.Admin);
 
+        // The owner's actions — managing the admins (D34, D43): the owner only, the role read from this service's own
+        // account store on every call. Reached through the Admin BFF, like the other admin actions.
+        app.MapPost("/admin/players/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner);
+        app.MapPost("/admin/players/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner);
+
         return app;
+    }
+
+    private static async Task<IResult> GrantAdmin(Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
+    {
+        var result = await mediator.Send(new SetAdminRoleCommand(id, IsAdmin: true), ct);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> RevokeAdmin(Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
+    {
+        var result = await mediator.Send(new SetAdminRoleCommand(id, IsAdmin: false), ct);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetMyProfile(

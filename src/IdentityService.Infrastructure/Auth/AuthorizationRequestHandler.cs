@@ -8,6 +8,7 @@ using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using TurnBasedGame.IdentityService.Application.Commands.SyncAdminBadge;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
@@ -82,8 +83,9 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
+        // The badge shows the admin's rights — the owner's too, who is never shown as anything but an admin.
         var roles = await userManager.GetRolesAsync(user);
-        await sender.Send(new SyncAdminBadgeCommand(user.Id, roles.Contains(AccountRoles.Admin)));
+        await sender.Send(new SyncAdminBadgeCommand(user.Id, AccountRoles.RoleOf(roles).HoldsAdminRights()));
 
         // Granted = requested ∩ allowed for the client (OpenIddict has checked it) ∩ allowed for the account.
         var requested = context.Request.GetScopes();

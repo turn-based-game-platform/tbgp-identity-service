@@ -40,7 +40,14 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => Uri.TryCreate(o.DefaultReturnUrl, UriKind.Absolute, out _),
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.DefaultReturnUrl)} must be an absolute URL.")
+            .Validate(
+                o => o.AccessTokenLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.AccessTokenLifetime)} must be positive.")
             .ValidateOnStart();
+
+        // The owner to seed while the platform has none (OwnerSeeder) — from the deployment's secrets, never committed.
+        services.AddOptions<OwnerOptions>()
+            .Bind(configuration.GetSection(OwnerOptions.SectionName));
 
         // The confirmation link's lifetime is the lifespan of the provider that issues its token.
         services.AddOptions<DataProtectionTokenProviderOptions>()

@@ -20,8 +20,20 @@ public interface IPlayerProfileRepository
 
     Task AddAsync(PlayerProfile profile, CancellationToken ct = default);
 
-    /// <summary>Resolves the profiles of a set of user ids (bounded by the caller).</summary>
-    Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
+    // The reads players make: for players an account whose e-mail is not confirmed does not exist — it never signed in,
+    // and anyone can make one under any name. Admin commands load by id with GetByIdAsync, whatever the account.
+
+    /// <summary>
+    /// A profile as players see it, untracked: <c>null</c> for an unknown id and for an account whose e-mail is not
+    /// confirmed alike.
+    /// </summary>
+    Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// The profiles of a set of user ids (bounded by the caller) as players see them — accounts whose e-mail is not
+    /// confirmed left out.
+    /// </summary>
+    Task<List<PlayerProfile>> GetPublicByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
 
     /// <summary>
     /// A page of the admin registry — deactivated players included: those whose name or e-mail contains

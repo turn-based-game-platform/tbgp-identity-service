@@ -1,12 +1,15 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Validation.AspNetCore;
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Security;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
@@ -84,11 +87,25 @@ public static class OpenIddictServiceCollectionExtensions
             options.DefaultForbidScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
         });
 
+        // A short access token: the services validate it on their own, so a ban or a taken role reaches a signed-in
+        // player only when the token is renewed (AuthOptions.AccessTokenLifetime, blueprint §12.2).
+        services.AddOptions<OpenIddictServerOptions>()
+            .Configure<IOptions<AuthOptions>>((server, auth) => server.AccessTokenLifetime = auth.Value.AccessTokenLifetime);
+
+        // OpenIddict keeps an entry for every token and authorization it issues and never deletes one itself.
+        services.AddSingleton<TokenPruning>();
+        services.AddHostedService(sp => sp.GetRequiredService<TokenPruning>());
+
         // User context + admin policy (no JwtBearer — OpenIddict validates locally).
         services.AddHttpContextAccessor();
         services.AddSingleton<IUserContext, UserContext>();
         services.AddSingleton<ICurrentUserProvider>(sp => (UserContext)sp.GetRequiredService<IUserContext>());
         services.AddPlatformAuthorization();
+
+        // The owner's actions: the admin scope and the owner role, read from the account store on every call.
+        services.AddAuthorizationBuilder()
+            .AddPolicy(IdentityPolicies.Owner, policy => policy.AddRequirements(new PlatformAdminRequirement(), new OwnerRequirement()));
+        services.AddScoped<IAuthorizationHandler, OwnerAuthorizationHandler>();
 
         return services;
     }

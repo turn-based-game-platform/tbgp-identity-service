@@ -42,6 +42,25 @@ public static class DomainErrors
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
     }
 
+    public static class Roles
+    {
+        public static Error Protected(Guid playerId) =>
+            new("Roles.Protected", $"Player '{playerId}' is an admin or the owner and cannot be banned or deactivated (the owner takes the admin role first).",
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Forbidden);
+
+        public static Error OwnerFixed(Guid playerId) =>
+            new("Roles.OwnerFixed", $"Player '{playerId}' is the owner, whose rights do not change.",
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
+
+        public static Error NotEligible(Guid playerId) =>
+            new("Roles.NotEligible", $"Player '{playerId}' is banned or deactivated and cannot be made an admin.",
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
+
+        public static Error OwnerCannotDeactivate() =>
+            new("Roles.OwnerCannotDeactivate", "The owner's account cannot be deactivated: the platform would be left without its owner.",
+                kind: DomainErrorKind.Conflict);
+    }
+
     public static class Account
     {
         public static Error EmailAlreadyExists(string email) =>

@@ -1,7 +1,9 @@
 using MediatR;
 using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Caching;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
@@ -9,6 +11,7 @@ namespace TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
 
 public sealed class DeactivateAccountCommandHandler(
     IPlayerProfileRepository repository,
+    IAccountService accounts,
     ICacheEvictionCollector cacheEviction)
     : IRequestHandler<DeactivateAccountCommand, Result>
 {
@@ -18,6 +21,13 @@ public sealed class DeactivateAccountCommandHandler(
         if (profile is null)
         {
             return DomainErrors.PlayerProfile.NotFoundByUserId(cmd.UserId);
+        }
+
+        // The owner keeps their account: the seed makes an owner only while there is none, and a deactivated one still
+        // holds the role, so the platform would be left without anyone to manage the admins.
+        if (await accounts.GetRoleAsync(cmd.UserId, ct) == AccountRole.Owner)
+        {
+            return DomainErrors.Roles.OwnerCannotDeactivate();
         }
 
         var result = profile.Deactivate();

@@ -16,5 +16,5 @@ public static class PlayerLists
     public static readonly ListSortSpec PickerSorts = new([DisplayName], DisplayName);
 }
 
-/// <summary>A row of the admin registry: the profile and its account's e-mail.</summary>
-public sealed record AdminPlayerEntry(PlayerProfile Profile, string? Email);
+/// <summary>A row of the admin registry: the profile, its account's e-mail and whether the e-mail is confirmed.</summary>
+public sealed record AdminPlayerEntry(PlayerProfile Profile, string? Email, bool EmailConfirmed);

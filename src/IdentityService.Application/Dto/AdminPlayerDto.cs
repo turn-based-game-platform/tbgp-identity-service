@@ -3,12 +3,16 @@ using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Application.Dto;
 
-/// <summary>A player as the admin registry shows them: the account's e-mail, its status and the moderation details.</summary>
+/// <summary>
+/// A player as the admin registry shows them: the account's e-mail and whether it is confirmed (an unconfirmed account
+/// never signed in — possibly junk), its status and the moderation details.
+/// </summary>
 public sealed record AdminPlayerDto
 {
     public Guid Id { get; init; }
     public Guid UserId { get; init; }
     public string? Email { get; init; }
+    public bool EmailConfirmed { get; init; }
     public string DisplayName { get; init; } = null!;
     public string? AvatarObjectKey { get; init; }
     public DateTime RegisteredAtUtc { get; init; }
@@ -25,6 +29,7 @@ public sealed record AdminPlayerDto
         Id = entry.Profile.Id,
         UserId = entry.Profile.UserId,
         Email = entry.Email,
+        EmailConfirmed = entry.EmailConfirmed,
         DisplayName = entry.Profile.DisplayName,
         AvatarObjectKey = entry.Profile.AvatarObjectKey,
         RegisteredAtUtc = entry.Profile.RegisteredAtUtc,

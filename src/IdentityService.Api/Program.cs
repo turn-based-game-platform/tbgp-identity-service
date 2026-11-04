@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
@@ -76,6 +77,10 @@ try
 
     // Seed BFF confidential clients after the schema exists.
     await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
+
+    // The roles, and the owner while the platform has none; production does not start without its owner.
+    await OwnerSeeder.SeedAsync(
+        app.Services, app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value, app.Environment.IsProduction(), app.Logger);
 
     app.Run();
 }

@@ -40,11 +40,15 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         await context.PlayerProfiles.AddAsync(profile, ct);
     }
 
-    public async Task<List<PlayerProfile>> GetByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
+    public async Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        return await PlayerProfileLists.Public(context).FirstOrDefaultAsync(p => p.Id == id, ct);
+    }
+
+    public async Task<List<PlayerProfile>> GetPublicByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {
         var ids = userIds as Guid[] ?? userIds.ToArray();
-        return await context.PlayerProfiles
-            .AsNoTracking()
+        return await PlayerProfileLists.Public(context)
             .Where(p => ids.Contains(p.UserId))
             .OrderBy(p => p.DisplayName)
             .ToListAsync(ct);
@@ -56,13 +60,16 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         var profiles = await PlayerProfileLists.AdminRegistry(context, search, status)
             .ToOffsetPageAsync(PlayerProfileLists.Admin, page, ct);
 
-        // The accounts' e-mails, for this page only (at most a page of ids).
+        // The accounts' e-mails and whether they are confirmed, for this page only (at most a page of ids).
         var userIds = profiles.Items.Select(p => p.UserId).ToArray();
-        var emails = await context.Users.AsNoTracking()
+        var accounts = await context.Users.AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Email, ct);
+            .Select(u => new { u.Id, u.Email, u.EmailConfirmed })
+            .ToDictionaryAsync(u => u.Id, ct);
 
-        return profiles.Map(p => new AdminPlayerEntry(p, emails.GetValueOrDefault(p.UserId)));
+        return profiles.Map(p => accounts.TryGetValue(p.UserId, out var account)
+            ? new AdminPlayerEntry(p, account.Email, account.EmailConfirmed)
+            : new AdminPlayerEntry(p, null, false));
     }
 
     public Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default)

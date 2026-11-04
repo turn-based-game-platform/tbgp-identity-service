@@ -24,6 +24,13 @@ public sealed class AuthOptions
     public TimeSpan EmailConfirmationTokenLifetime { get; init; } = TimeSpan.FromDays(1);
 
     /// <summary>
+    /// How long an access token lives. Every service validates it on its own and never asks this one, so a ban or a
+    /// removed role reaches a signed-in player only when the token is renewed — it stays short (blueprint §12.2). A BFF
+    /// renews it a minute before it expires.
+    /// </summary>
+    public TimeSpan AccessTokenLifetime { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// Wrong passwords in a row that lock an account, and for how long. A locked account gets the same answer as
     /// a wrong password, so the lock reveals nothing; a successful sign-in resets the count.
     /// </summary>
