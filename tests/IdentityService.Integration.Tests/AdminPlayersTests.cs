@@ -62,7 +62,7 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
 
         (await ErrorAsync(admin, adminToken, "page=0")).Field.Should().Be("page");
         (await ErrorAsync(admin, adminToken, "sort=email")).Should().Be(("sort", "Validation.SortNotAllowed"));
-        (await ErrorAsync(admin, adminToken, "q=a")).Field.Should().Be("q");
+        (await ErrorAsync(admin, adminToken, "q=ab")).Field.Should().Be("q");
     }
 
     [Test]

@@ -89,7 +89,7 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
 
         (await ErrorAsync(caller, token, "limit=0")).Field.Should().Be("limit");
         (await ErrorAsync(caller, token, "sort=registeredAt")).Should().Be(("sort", ListErrorCodes.SortNotAllowed));
-        (await ErrorAsync(caller, token, "q=a")).Field.Should().Be("q");
+        (await ErrorAsync(caller, token, "q=ab")).Field.Should().Be("q");
 
         // A cursor of another order is not this list's: it is refused under the parameter it was sent in.
         var foreign = new PageCursor("registeredAt,id", [JsonSerializer.SerializeToElement(DateTime.UtcNow)], Guid.NewGuid()).Encode();

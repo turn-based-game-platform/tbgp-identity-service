@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The public profile no longer tells why or when a player was banned:** `banReason` and `bannedAtUtc` are gone from `/players/{id}`, `/players/by-ids` and `/players/me` (`isBanned` stays) — that is moderation data, for the admin registry. **Breaking** for a client that read them.
 - **The client's address behind a proxy** is read from `X-Forwarded-For` only when the request comes from a proxy listed in `ForwardedHeaders:KnownProxies` / `ForwardedHeaders:KnownNetworks` (none by default — the header is ignored), so the attempt limits and the logs see the player, not the proxy.
 - **Access tokens live 5 minutes** (`Auth:AccessTokenLifetime`; it was OpenIddict's default of an hour): the services trust the token until it expires, so a ban or a revoked admin role now reaches them within minutes. The BFFs refresh it before it expires.
+- **A search needs at least three characters** (`Platform.Shared.*` **1.16.0**): `q` in `GET /players` and `GET /admin/players` of one or two characters is a 400 under `q` — **breaking** for a client that searched by two (such a search read the whole trigram index).
+- **The log levels come from `Logging:LogLevel` only** (`Platform.Shared.*` **1.16.0**): `Serilog:MinimumLevel` is gone from the settings; the end of a command is logged at Information, of a query at Debug, and a request slower than 500 ms as a Warning.
+- **The service does not start without its broker and object storage settings** (`Platform.Shared.*` **1.17.0**): `RabbitMQ:Host` is required (no silent fallback to `localhost`), and so is the `ObjectStorage` section (an absolute address and both keys) — a missing or invalid value stops the start with the key's name, instead of failing at the first avatar upload.
 - **For players, an account whose e-mail is not confirmed does not exist:** `/players/{id}` answers 404 for it, as for an unknown id, and `/players/by-ids` leaves it out; it appears as soon as the e-mail is confirmed. The admin routes work with every account, and each row of the admin registry carries `emailConfirmed`.
 
 ### Fixed
@@ -54,13 +57,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Email-template admin endpoints** answered every provider failure as a 400 carrying the provider's own message (which can describe an API-key problem). An unknown template is now a 404 `EmailTemplate.NotFound`, a template the provider rejects a 422 `EmailTemplate.Rejected` with its reason, and any other failure a 502 `General.UpstreamFailure` naming only `email-provider`.
 - **A database or Redis that was temporarily unreachable answered 500** (`General.Internal`); it now answers `503 General.ServiceUnavailable` with `Retry-After`. A request the client aborted is no longer logged as an error.
 - **`/admin/players?page=0` answered 500** (a negative offset reached the database), and a page size had no bound; a bad `page`, `pageSize`, `sort` or `q` is now a 400 under its field.
+- **Two registrations of one address at once answered 500** for the second (the unique index refused it); it is now `409 General.Conflict` (`Platform.Shared.*` **1.16.0**).
 - **`/players/by-ids` resolved any number of ids** in one query; it now takes at most 100 — more is a 400 `Validation.LessThanOrEqual` under `userIds`.
 - **A registration could leave an account without its profile:** the account was saved on its own, before the profile and the confirmation email, and stayed if the rest failed (the address then taken for good). The whole command is now one transaction.
 - **`/ready` answered 500 and checked nothing** (the health check service was never registered). It now checks the service's own dependencies — the database, Redis and the bus (`Platform.Shared.*` **1.13.0**): a failing database or Redis makes the service unready (503), a broker outage is reported `degraded` while the service stays ready (events wait in the outbox). `/health` still checks nothing.
 
 ### Dependencies
 
-- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**, then **1.15.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker).
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**, then **1.15.0**, then **1.17.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker) and set the object storage the service now requires at start.
 
 ## [0.2.1] - 2026-10-27
 

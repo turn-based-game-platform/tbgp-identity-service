@@ -63,6 +63,11 @@ public abstract class IdentityIntegrationTestBase
                 // therefore stay in the database, where the tests read the confirmation emails.
                 builder.UseSetting("RabbitMQ:Host", TestBroker.UnreachableHost);
 
+                // The object storage is required at start; no test reaches it (the avatar tests stop at validation).
+                builder.UseSetting("ObjectStorage:ServiceUrl", "http://storage.invalid");
+                builder.UseSetting("ObjectStorage:AccessKey", "test");
+                builder.UseSetting("ObjectStorage:SecretKey", "test");
+
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
                 // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
                 builder.UseSetting("Auth:SignInLimit:PermitLimit", "10000");
