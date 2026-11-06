@@ -34,6 +34,19 @@ public sealed class TokenPruningTests : IdentityIntegrationTestBase
         (await FindTokenAsync(live)).Should().NotBeNull();
     }
 
+    [Test]
+    public async Task ThePruningJob_ShouldRunEveryHour()
+    {
+        // OpenIddict schedules its job itself; the documents of this service say how often — this keeps them honest.
+        var scheduler = await Factory.Services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+
+        // The recurring trigger — not a one-off a test may have fired with TriggerJob.
+        var trigger = (await scheduler.GetTriggersOfJob(OpenIddictQuartzJob.Identity))
+            .Should().ContainSingle(t => t.NextFireTimeUtc != null).Which;
+
+        trigger.Should().BeAssignableTo<ISimpleTrigger>().Which.RepeatInterval.Should().Be(TimeSpan.FromHours(1));
+    }
+
     private async Task<string> CreateTokenAsync(DateTimeOffset created, DateTimeOffset expires)
     {
         using var scope = Factory.Services.CreateScope();
