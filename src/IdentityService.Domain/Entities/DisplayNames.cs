@@ -9,6 +9,9 @@ namespace TurnBasedGame.IdentityService.Domain.Entities;
 /// </summary>
 public static partial class DisplayNames
 {
+    /// <summary>The shortest name: a search starts at three characters, so a shorter name could not be found by it.</summary>
+    public const int MinLength = 3;
+
     public const int MaxLength = 50;
 
     /// <summary>The characters a display name may hold (<c>\z</c>: <c>$</c> would also accept a trailing newline).</summary>
@@ -17,9 +20,9 @@ public static partial class DisplayNames
     /// <summary>Whether the characters of <paramref name="displayName"/> are the allowed ones (any length).</summary>
     public static bool HasAllowedCharacters(string displayName) => AllowedCharacters().IsMatch(displayName);
 
-    /// <summary>Whether <paramref name="displayName"/> is a valid name: not empty, not too long, allowed characters only.</summary>
+    /// <summary>Whether <paramref name="displayName"/> is a valid name: of an allowed length, allowed characters only.</summary>
     public static bool IsValid(string? displayName) =>
-        !string.IsNullOrEmpty(displayName) && displayName.Length <= MaxLength && HasAllowedCharacters(displayName);
+        displayName is { Length: >= MinLength and <= MaxLength } && HasAllowedCharacters(displayName);
 
     /// <summary>
     /// The form that makes a name unique and orders the lists: names that differ only in case are one name. The

@@ -69,7 +69,7 @@ public static class OwnerSeeder
         {
             throw new InvalidOperationException(
                 $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is not a valid display name: " +
-                $"at most {DisplayNames.MaxLength} Latin letters, digits, '_', '-' and '.'.");
+                $"{DisplayNames.MinLength} to {DisplayNames.MaxLength} Latin letters, digits, '_', '-' and '.'.");
         }
 
         if (await users.FindByEmailAsync(owner.Email) is not null)

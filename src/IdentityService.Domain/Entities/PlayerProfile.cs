@@ -88,6 +88,11 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
             return DomainErrors.PlayerProfile.DisplayNameEmpty();
         }
 
+        if (displayName.Length < DisplayNames.MinLength)
+        {
+            return DomainErrors.PlayerProfile.DisplayNameTooShort(displayName.Length);
+        }
+
         if (displayName.Length > DisplayNames.MaxLength)
         {
             return DomainErrors.PlayerProfile.DisplayNameTooLong(displayName.Length);

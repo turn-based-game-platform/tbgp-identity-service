@@ -42,6 +42,19 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task UpdateDisplayName_ShorterThanASearch_ShouldBeRefusedUnderTheField()
+    {
+        // A search starts at three characters: a shorter name could not be found by it.
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-short"));
+
+        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName = "ab" }));
+
+        var errors = await ErrorsAsync(response);
+        errors.Should().ContainKey("displayName").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MinimumLength");
+    }
+
+    [Test]
     public async Task Ban_ShouldNameTheReasonField()
     {
         var client = CreateClient();

@@ -103,6 +103,17 @@ public sealed class PlayerProfileTests
     }
 
     [Test]
+    public void SetDisplayName_ShorterThanThree_ShouldFail()
+    {
+        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Old");
+
+        var result = profile.SetDisplayName("ab");
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameTooShort");
+    }
+
+    [Test]
     public void SetDisplayName_TooLong_ShouldFail()
     {
         var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Old");

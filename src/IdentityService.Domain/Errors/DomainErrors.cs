@@ -17,6 +17,10 @@ public static class DomainErrors
         public static Error DisplayNameEmpty() =>
             new("PlayerProfile.DisplayNameEmpty", "Display name cannot be empty.", kind: DomainErrorKind.Validation);
 
+        public static Error DisplayNameTooShort(int length) =>
+            new("PlayerProfile.DisplayNameTooShort", $"Display name is too short ({length} chars, min {Entities.DisplayNames.MinLength}).",
+                new Dictionary<string, object> { ["length"] = length, ["minLength"] = Entities.DisplayNames.MinLength }, DomainErrorKind.Validation);
+
         public static Error DisplayNameTooLong(int length) =>
             new("PlayerProfile.DisplayNameTooLong", $"Display name is too long ({length} chars, max {Entities.DisplayNames.MaxLength}).",
                 new Dictionary<string, object> { ["length"] = length, ["maxLength"] = Entities.DisplayNames.MaxLength }, DomainErrorKind.Validation);
