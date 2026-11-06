@@ -86,6 +86,27 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task BanReason_InAnyScript_ShouldComeBackAsWritten()
+    {
+        // Free text is stored and shown in any script (only names are Latin): the database is UTF-8, and nothing on the
+        // way cuts a character in two.
+        TestLog.Arrange("an admin and a player");
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("utf8-admin"), admin: true);
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var player = await RegisterPlayerAsync($"Utf{tag}");
+        const string reason = "Griefing 🙂👍🏽 — 漢字かな한글 — Привет, ñandú, عربى";
+
+        TestLog.Act("the admin bans the player with a reason in several scripts, and reads the registry");
+        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{player.ProfileId}/ban", adminToken, new { reason })))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var row = (await RegistryAsync(admin, adminToken, $"q={tag}")).Items.Single();
+
+        TestLog.Assert("the reason comes back character for character");
+        row.BanReason.Should().Be(reason);
+    }
+
+    [Test]
     public async Task Registry_ShouldRefuseABadPageSortOrSearch_UnderItsField()
     {
         var admin = CreateClient();

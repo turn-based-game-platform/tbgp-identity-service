@@ -43,12 +43,13 @@ public abstract class IdentityIntegrationTestBase
     [OneTimeSetUp]
     public async Task BaseOneTimeSetUp()
     {
-        Container = new PostgreSqlBuilder("postgres:16-alpine")
+        // The platform's own images and UTF-8 databases (Platform.Shared.Testing), the versions the local stack runs.
+        Container = TestPostgres.Builder()
             .WithDatabase("identity_service")
             .WithUsername("identity_service_user")
             .WithPassword("test")
             .Build();
-        _redis = new RedisBuilder("redis:7-alpine").Build();
+        _redis = new RedisBuilder(TestImages.Redis).Build();
 
         await Task.WhenAll(Container.StartAsync(), _redis.StartAsync());
 
