@@ -32,6 +32,9 @@
     <!-- OpenIddict -->
     <PackageVersion Include="OpenIddict.AspNetCore" Version="7.7.2" />
     <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.7.2" />
+    <!-- The pruning of OpenIddict's tokens and authorizations, as a job of the platform scheduler (Quartz 4.x comes with
+         Platform.Shared.Infrastructure) -->
+    <PackageVersion Include="OpenIddict.Quartz" Version="7.7.2" />
 
     <!-- Security: pin patched transitive crypto pulled by OpenIddict (vulnerable <= 10.0.12, fixed in 10.0.13; GHSA-846f-f764-76mx, GHSA-7hqp-7c5m-4vq6) -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />

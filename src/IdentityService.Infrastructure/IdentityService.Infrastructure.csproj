@@ -29,6 +29,7 @@
     <PackageReference Include="Resend" />
     <PackageReference Include="OpenIddict.AspNetCore" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <PackageReference Include="OpenIddict.Quartz" />
   </ItemGroup>
 
 </Project>

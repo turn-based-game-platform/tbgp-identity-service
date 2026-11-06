@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Infrastructure.Scheduling;
 using Platform.Shared.Storage;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
@@ -28,6 +29,10 @@ public static class ServiceCollectionExtensions
             ?? throw new InvalidOperationException("Connection string 'Default' is required.");
 
         services.AddPlatformDbContext<IdentityDbContext>(connectionString);
+
+        // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
+        // tokens and authorizations (AddIdentityOpenIddict).
+        services.AddPlatformScheduler(configuration, connectionString);
 
         services.AddPlatformInfrastructure();
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();

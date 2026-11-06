@@ -33,6 +33,11 @@ public static class OpenIddictServiceCollectionExtensions
                 options.UseEntityFrameworkCore()
                     .UseDbContext<IdentityDbContext>()
                     .ReplaceDefaultEntities<Guid>();
+
+                // OpenIddict writes an entry for every token and authorization it issues and never deletes one itself:
+                // its Quartz job removes those expired, revoked or redeemed and older than 14 days, every hour, on the
+                // platform scheduler (one instance of the service runs it).
+                options.UseQuartz();
             })
             .AddServer(options =>
             {
@@ -91,10 +96,6 @@ public static class OpenIddictServiceCollectionExtensions
         // player only when the token is renewed (AuthOptions.AccessTokenLifetime, blueprint §12.2).
         services.AddOptions<OpenIddictServerOptions>()
             .Configure<IOptions<AuthOptions>>((server, auth) => server.AccessTokenLifetime = auth.Value.AccessTokenLifetime);
-
-        // OpenIddict keeps an entry for every token and authorization it issues and never deletes one itself.
-        services.AddSingleton<TokenPruning>();
-        services.AddHostedService(sp => sp.GetRequiredService<TokenPruning>());
 
         // User context + admin policy (no JwtBearer — OpenIddict validates locally).
         services.AddHttpContextAccessor();
