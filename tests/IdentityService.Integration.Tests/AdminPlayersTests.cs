@@ -55,6 +55,37 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Registry_ShouldShowAnUnconfirmedAccountAsPending_UntilItsEmailIsConfirmed()
+    {
+        TestLog.Arrange("an admin; an account registered under a tagged name, not confirmed yet");
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("pending-admin"), admin: true);
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var email = UniqueEmail("pending");
+        var newcomer = CreateClient();
+        await RegisterAsync(newcomer, email, displayName: $"New{tag}");
+
+        TestLog.Act("the admin lists it — by the tag, and by each status");
+        var row = (await RegistryAsync(admin, adminToken, $"q={tag}")).Items.Single();
+        var pending = await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Pending}");
+        var active = await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Active}");
+
+        TestLog.Assert("pending, and only under its status");
+        row.Status.Should().Be(nameof(PlayerStatus.Pending));
+        row.EmailConfirmed.Should().BeFalse();
+        pending.Items.Should().ContainSingle().Which.Id.Should().Be(row.Id);
+        active.Items.Should().BeEmpty();
+
+        TestLog.Act("the account confirms its e-mail");
+        await newcomer.GetAsync((await QueuedConfirmationEmailsAsync(email)).Single().Link);
+
+        TestLog.Assert("active now");
+        var confirmed = (await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Active}")).Items.Should().ContainSingle().Which;
+        confirmed.Status.Should().Be(nameof(PlayerStatus.Active));
+        confirmed.EmailConfirmed.Should().BeTrue();
+    }
+
+    [Test]
     public async Task Registry_ShouldRefuseABadPageSortOrSearch_UnderItsField()
     {
         var admin = CreateClient();
@@ -73,7 +104,7 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
 
         foreach (var sort in new[] { "-registeredAt", "registeredAt", "displayName", "-displayName" })
         {
-            foreach (var status in new PlayerStatus?[] { null, PlayerStatus.Active, PlayerStatus.Banned, PlayerStatus.Deactivated })
+            foreach (var status in new PlayerStatus?[] { null, PlayerStatus.Active, PlayerStatus.Pending, PlayerStatus.Banned, PlayerStatus.Deactivated })
             {
                 await ListChecks.AssertIndexedAsync(db, Page(db, null, status, sort), "player_profiles");
             }
@@ -113,5 +144,6 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
     private sealed record RegistryPage(List<RegistryRow> Items, long TotalItems);
 
     private sealed record RegistryRow(
-        Guid Id, string? Email, string DisplayName, string Status, string? BanReason, Guid? BannedByAdminId, DateTime? DeactivatedAtUtc);
+        Guid Id, string? Email, bool EmailConfirmed, string DisplayName, string Status, string? BanReason, Guid? BannedByAdminId,
+        DateTime? DeactivatedAtUtc);
 }

@@ -18,8 +18,21 @@ public static class DomainErrors
             new("PlayerProfile.DisplayNameEmpty", "Display name cannot be empty.", kind: DomainErrorKind.Validation);
 
         public static Error DisplayNameTooLong(int length) =>
-            new("PlayerProfile.DisplayNameTooLong", $"Display name is too long ({length} chars, max 50).",
-                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = 50 }, DomainErrorKind.Validation);
+            new("PlayerProfile.DisplayNameTooLong", $"Display name is too long ({length} chars, max {Entities.DisplayNames.MaxLength}).",
+                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = Entities.DisplayNames.MaxLength }, DomainErrorKind.Validation);
+
+        public const string DisplayNameInvalidCode = "PlayerProfile.DisplayNameInvalid";
+
+        public const string DisplayNameInvalidMessage =
+            "A display name may hold only Latin letters, digits, '_', '-' and '.'.";
+
+        public static Error DisplayNameInvalid() =>
+            new(DisplayNameInvalidCode, DisplayNameInvalidMessage, kind: DomainErrorKind.Validation);
+
+        // The name is public, yet the text names none: the client sent it, and params carry it back.
+        public static Error DisplayNameTaken(string displayName) =>
+            new("PlayerProfile.DisplayNameTaken", "This display name is taken.",
+                new Dictionary<string, object> { ["displayName"] = displayName }, DomainErrorKind.Conflict);
 
         public static Error AlreadyBanned(Guid playerId) =>
             new("PlayerProfile.AlreadyBanned", $"Player '{playerId}' is already banned.",

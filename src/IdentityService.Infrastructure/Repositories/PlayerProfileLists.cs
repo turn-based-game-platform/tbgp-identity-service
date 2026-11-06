@@ -13,14 +13,14 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Repositories;
 /// </summary>
 public static class PlayerProfileLists
 {
-    /// <summary>The admin registry's orders, mapped to the profile's members.</summary>
+    /// <summary>The admin registry's orders, mapped to the profile's members (a name orders whatever its case).</summary>
     public static readonly ListSpec<PlayerProfile> Admin = new ListSpec<PlayerProfile>(PlayerLists.AdminSorts, p => p.Id)
         .SortBy(PlayerLists.RegisteredAt, p => p.RegisteredAtUtc)
-        .SortBy(PlayerLists.DisplayName, p => p.DisplayName);
+        .SortBy(PlayerLists.DisplayName, p => p.NormalizedDisplayName);
 
-    /// <summary>The player picker's order, mapped to the profile's member.</summary>
+    /// <summary>The player picker's order, mapped to the profile's member (a name orders whatever its case).</summary>
     public static readonly ListSpec<PlayerProfile> Picker = new ListSpec<PlayerProfile>(PlayerLists.PickerSorts, p => p.Id)
-        .SortBy(PlayerLists.DisplayName, p => p.DisplayName);
+        .SortBy(PlayerLists.DisplayName, p => p.NormalizedDisplayName);
 
     private const string LikeEscape = "\\";
 
@@ -47,7 +47,8 @@ public static class PlayerProfileLists
         // The same rule as PlayerProfile.Status, in a form the database can filter by.
         return status switch
         {
-            PlayerStatus.Active => profiles.Where(p => !p.IsDeleted && !p.IsBanned),
+            PlayerStatus.Active => profiles.Where(p => !p.IsDeleted && !p.IsBanned && p.IsActivated),
+            PlayerStatus.Pending => profiles.Where(p => !p.IsDeleted && !p.IsBanned && !p.IsActivated),
             PlayerStatus.Banned => profiles.Where(p => !p.IsDeleted && p.IsBanned),
             PlayerStatus.Deactivated => profiles.Where(p => p.IsDeleted),
             _ => profiles
@@ -56,17 +57,18 @@ public static class PlayerProfileLists
 
     /// <summary>
     /// The profiles players may see — where every read a player makes starts (the admin registry does not). For
-    /// players an account whose e-mail is not confirmed does not exist: it never signed in, and anyone can make one
-    /// under any name. The soft-delete query filter hides the deactivated; the account is looked up by its key, row by
-    /// row.
+    /// players an account that is not activated — its e-mail not confirmed — does not exist: it never signed in, and
+    /// anyone can make one under any name. The soft-delete query filter hides the deactivated. Both are conditions on
+    /// the profile's own row, so the picker's partial indexes hold only the rows it shows.
     /// </summary>
     public static IQueryable<PlayerProfile> Public(IdentityDbContext context)
-        => context.PlayerProfiles.AsNoTracking()
-            .Where(p => context.Users.Any(u => u.Id == p.UserId && u.EmailConfirmed));
+        => context.PlayerProfiles.AsNoTracking().Where(p => p.IsActivated);
 
     /// <summary>
     /// The player picker — a feed of players to find and invite: the players others may see (<see cref="Public"/>)
-    /// who are not banned, whose name contains <paramref name="search"/> (served by the display-name trigram index).
+    /// who are not banned, whose name contains <paramref name="search"/> — served by the picker's partial indexes
+    /// (<see cref="Data.Configurations.PlayerProfileConfiguration.PickerIndex"/>,
+    /// <see cref="Data.Configurations.PlayerProfileConfiguration.PickerSearchIndex"/>).
     /// </summary>
     public static IQueryable<PlayerProfile> PickerFeed(IdentityDbContext context, string? search)
     {

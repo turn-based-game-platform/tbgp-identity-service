@@ -145,6 +145,7 @@ public partial class InitialCreate : Migration
                 id = table.Column<Guid>(type: "uuid", nullable: false),
                 user_id = table.Column<Guid>(type: "uuid", nullable: false),
                 display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
+                normalized_display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, collation: "C"),
                 avatar_object_key = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
                 registered_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                 is_banned = table.Column<bool>(type: "boolean", nullable: false),
@@ -154,6 +155,7 @@ public partial class InitialCreate : Migration
                 unbanned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 is_admin = table.Column<bool>(type: "boolean", nullable: false),
                 confirmation_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                is_activated = table.Column<bool>(type: "boolean", nullable: false),
                 is_deleted = table.Column<bool>(type: "boolean", nullable: false),
                 deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 created_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -404,6 +406,13 @@ public partial class InitialCreate : Migration
             column: "normalized_email");
 
         migrationBuilder.CreateIndex(
+            name: "ix_asp_net_users_normalized_email_trgm",
+            table: "asp_net_users",
+            column: "normalized_email")
+            .Annotation("Npgsql:IndexMethod", "gin")
+            .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
+
+        migrationBuilder.CreateIndex(
             name: "ix_asp_net_users_normalized_user_name",
             table: "asp_net_users",
             column: "normalized_user_name",
@@ -426,6 +435,11 @@ public partial class InitialCreate : Migration
             columns: new[] { "application_id", "status", "subject", "type" });
 
         migrationBuilder.CreateIndex(
+            name: "ix_open_iddict_authorizations_creation_date",
+            table: "open_iddict_authorizations",
+            column: "creation_date");
+
+        migrationBuilder.CreateIndex(
             name: "ix_open_iddict_scopes_name",
             table: "open_iddict_scopes",
             column: "name",
@@ -440,6 +454,11 @@ public partial class InitialCreate : Migration
             name: "ix_open_iddict_tokens_authorization_id",
             table: "open_iddict_tokens",
             column: "authorization_id");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_open_iddict_tokens_creation_date",
+            table: "open_iddict_tokens",
+            column: "creation_date");
 
         migrationBuilder.CreateIndex(
             name: "ix_open_iddict_tokens_reference_id",
@@ -475,16 +494,31 @@ public partial class InitialCreate : Migration
             column: "created");
 
         migrationBuilder.CreateIndex(
-            name: "ix_player_profiles_display_name",
+            name: "ix_player_profiles_display_name_trgm",
             table: "player_profiles",
             column: "display_name")
             .Annotation("Npgsql:IndexMethod", "gin")
             .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
 
         migrationBuilder.CreateIndex(
-            name: "ix_player_profiles_display_name_id",
+            name: "ix_player_profiles_normalized_display_name",
             table: "player_profiles",
-            columns: new[] { "display_name", "id" });
+            column: "normalized_display_name",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_picker",
+            table: "player_profiles",
+            columns: new[] { "normalized_display_name", "id" },
+            filter: "is_activated AND NOT is_banned AND NOT is_deleted");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_picker_trgm",
+            table: "player_profiles",
+            column: "display_name",
+            filter: "is_activated AND NOT is_banned AND NOT is_deleted")
+            .Annotation("Npgsql:IndexMethod", "gin")
+            .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
 
         migrationBuilder.CreateIndex(
             name: "ix_player_profiles_registered_at_utc_id",

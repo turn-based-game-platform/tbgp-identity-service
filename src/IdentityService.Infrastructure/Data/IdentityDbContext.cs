@@ -3,6 +3,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -27,11 +28,20 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
         // OpenIddict applications/authorizations/scopes/tokens tables.
         builder.UseOpenIddict<Guid>();
 
+        // OpenIddict's hourly pruning looks for entries created before its threshold. An index on the creation date
+        // lets it read only those — about an hour's worth — instead of the whole table; the date only grows, so the
+        // index is appended to, and a status change never touches it.
+        builder.Entity<OpenIddictEntityFrameworkCoreToken<Guid>>()
+            .HasIndex(t => t.CreationDate).HasDatabaseName(TokenPruningIndexes.Tokens);
+        builder.Entity<OpenIddictEntityFrameworkCoreAuthorization<Guid>>()
+            .HasIndex(a => a.CreationDate).HasDatabaseName(TokenPruningIndexes.Authorizations);
+
         // The searches of the player lists match substrings, served by trigram indexes; the admin registry searches
         // the accounts' e-mails too (Identity's own index on it is a btree, for exact lookups).
         builder.HasPostgresExtension("pg_trgm");
         builder.Entity<IdentityUser<Guid>>()
             .HasIndex(u => u.NormalizedEmail, "ix_asp_net_users_normalized_email_trgm")
+            .HasDatabaseName("ix_asp_net_users_normalized_email_trgm")
             .HasMethod("gin").HasOperators("gin_trgm_ops");
 
         NameFrameworkTablesInSnakeCase(builder);
@@ -66,4 +76,11 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
 
     private static string SnakeCase(string name) =>
         Regex.Replace(name, "(?<=[a-z0-9])(?=[A-Z])", "_").ToLowerInvariant();
+}
+
+/// <summary>The indexes OpenIddict's pruning reads by (<see cref="IdentityDbContext"/>).</summary>
+public static class TokenPruningIndexes
+{
+    public const string Tokens = "ix_open_iddict_tokens_creation_date";
+    public const string Authorizations = "ix_open_iddict_authorizations_creation_date";
 }

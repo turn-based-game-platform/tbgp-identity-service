@@ -157,11 +157,14 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>Unique email per call so tests sharing one container never collide.</summary>
     protected static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@test.com";
 
+    /// <summary>A unique display name — a name is one account's, whatever its case.</summary>
+    protected static string UniqueDisplayName(string prefix = "player") => $"{prefix}-{Guid.NewGuid():N}";
+
     /// <summary>
-    /// Registers a player through the registration page and confirms through the link of the email it queued;
-    /// returns the Identity userId.
+    /// Registers a player through the registration page (a unique name unless <paramref name="displayName"/> gives one)
+    /// and confirms through the link of the email it queued; returns the Identity userId.
     /// </summary>
-    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string displayName = "Player")
+    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string? displayName = null)
     {
         var register = await RegisterAsync(client, email, password, displayName);
         register.StatusCode.Should().Be(HttpStatusCode.Redirect, await register.Content.ReadAsStringAsync());
@@ -173,11 +176,14 @@ public abstract class IdentityIntegrationTestBase
         return confirmation.UserId;
     }
 
-    /// <summary>Submits the registration page (with its anti-forgery token).</summary>
+    /// <summary>
+    /// Submits the registration page (with its anti-forgery token) — under a unique name unless
+    /// <paramref name="displayName"/> gives one.
+    /// </summary>
     protected Task<HttpResponseMessage> RegisterAsync(
-        HttpClient client, string email, string password = "Password123", string displayName = "Player", string? returnUrl = null)
+        HttpClient client, string email, string password = "Password123", string? displayName = null, string? returnUrl = null)
         => SubmitFormAsync(client, "/register", "/register",
-            ("email", email), ("password", password), ("displayName", displayName), ("returnUrl", returnUrl));
+            ("email", email), ("password", password), ("displayName", displayName ?? UniqueDisplayName()), ("returnUrl", returnUrl));
 
     /// <summary>
     /// Opens a page as a browser would (which sets the anti-forgery cookie), then posts its form to

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure.Persistence;
@@ -9,6 +10,7 @@ using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Data.Configurations;
 using TurnBasedGame.IdentityService.Infrastructure.Repositories;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -64,21 +66,53 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
 
         TestLog.Assert("every player that existed is read once, all in name order");
         walked.Select(p => p.Id).Should().Contain(seeded);
-        walked.Select(p => p.DisplayName).Should().BeInAscendingOrder(StringComparer.Ordinal);
+        walked.Select(p => p.DisplayName.ToUpperInvariant()).Should().BeInAscendingOrder(StringComparer.Ordinal);
     }
 
     [Test]
-    public async Task PickerQueries_ShouldBeServedByIndexes()
+    public async Task Picker_ShouldOrderNamesWhateverTheirCase()
     {
-        using var scope = Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-
-        foreach (var sort in new[] { "displayName", "-displayName" })
+        TestLog.Arrange("three players whose names differ in case after a shared tag");
+        var caller = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(caller, UniqueEmail("picker-case"));
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        foreach (var letter in new[] { "B", "a", "C" })
         {
-            await ListChecks.AssertIndexedAsync(db, Page(db, null, sort), "player_profiles");
+            await RegisterPlayerAsync($"{tag}-{letter}");
         }
 
-        await ListChecks.AssertIndexedAsync(db, Page(db, "abc", "displayName"), "player_profiles");
+        TestLog.Act("search the picker by the tag");
+        var page = await PageAsync(caller, token, $"q={tag}&sort=displayName");
+
+        TestLog.Assert("a before B before C — not the capitals first, as a byte order of the names as typed would put them");
+        page.Items.Select(p => p.DisplayName).Should().Equal($"{tag}-a", $"{tag}-B", $"{tag}-C");
+    }
+
+    [Test]
+    public async Task PickerQueries_ShouldBeServedByThePickersPartialIndexes()
+    {
+        // The partial indexes hold only the players the picker shows; the full ones (the registry's) would read past
+        // every hidden account too, and "no sequential scan" alone would not tell them apart. With a handful of rows any
+        // index is cheapest, so the table holds what a live one would — a couple of thousand players — vacuumed and
+        // analyzed as autovacuum keeps it (a trigram index takes new rows into a pending list until a vacuum).
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        for (var i = 0; i < 2000; i++)
+        {
+            var player = PlayerProfile.Create(Guid.CreateVersion7(), $"seed-{i:D5}");
+            player.Activate();
+            db.PlayerProfiles.Add(player);
+        }
+
+        await db.SaveChangesAsync();
+        var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(typeof(PlayerProfile))!.GetTableName();
+        await db.Database.ExecuteSqlRawAsync(analyze);
+
+        await ListChecks.AssertIndexedAsync(db, Page(db, "abc", "displayName"), "player_profiles", PlayerProfileConfiguration.PickerSearchIndex);
+        foreach (var sort in new[] { "displayName", "-displayName" })
+        {
+            await ListChecks.AssertIndexedAsync(db, Page(db, null, sort), "player_profiles", PlayerProfileConfiguration.PickerIndex);
+        }
     }
 
     [Test]

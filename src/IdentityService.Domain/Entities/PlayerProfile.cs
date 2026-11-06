@@ -10,6 +10,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
 {
     public Guid UserId { get; private set; }
     public string DisplayName { get; private set; } = null!;
+
+    /// <summary>The display name as it is unique and ordered — whatever its case (<see cref="DisplayNames.Normalize"/>).</summary>
+    public string NormalizedDisplayName { get; private set; } = null!;
+
     public string? AvatarObjectKey { get; private set; }
     public DateTime RegisteredAtUtc { get; private set; }
 
@@ -32,6 +36,13 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     /// </summary>
     public DateTime? ConfirmationEmailRequestedAtUtc { get; private set; }
 
+    /// <summary>
+    /// Whether the account is activated — until then other players do not see it at all (anyone can register an
+    /// account under any name). The account system owns the fact (a confirmed e-mail); this copy, set once by
+    /// <see cref="Activate"/> in the same transaction, lets a player list filter and index on the profile's own row.
+    /// </summary>
+    public bool IsActivated { get; private set; }
+
     // ISoftDeletable — account deactivation (set via Deactivate/Reactivate). A global query
     // filter hides deactivated profiles from reads; the login gate checks the flag explicitly
     // (bypassing the filter) so a deactivated player cannot sign in. Distinct from a ban: ban is
@@ -39,8 +50,15 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 
-    /// <summary>Where the account stands, as the admin registry shows and filters it: a deactivation outranks a ban.</summary>
-    public PlayerStatus Status => IsDeleted ? PlayerStatus.Deactivated : IsBanned ? PlayerStatus.Banned : PlayerStatus.Active;
+    /// <summary>
+    /// Where the account stands, as the admin registry shows and filters it: a deactivation outranks a ban, a ban
+    /// outranks a pending activation.
+    /// </summary>
+    public PlayerStatus Status =>
+        IsDeleted ? PlayerStatus.Deactivated
+        : IsBanned ? PlayerStatus.Banned
+        : !IsActivated ? PlayerStatus.Pending
+        : PlayerStatus.Active;
 
     public DateTime CreatedAtUtc { get; set; }
     public string? CreatedBy { get; set; }
@@ -53,9 +71,11 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     {
         UserId = userId;
         DisplayName = displayName;
+        NormalizedDisplayName = DisplayNames.Normalize(displayName);
         RegisteredAtUtc = DateTime.UtcNow;
     }
 
+    /// <summary>A new account's profile — not activated until its e-mail is confirmed.</summary>
     public static PlayerProfile Create(Guid userId, string displayName)
     {
         return new PlayerProfile(GuidV7.NewGuid(), userId, displayName);
@@ -68,13 +88,25 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
             return DomainErrors.PlayerProfile.DisplayNameEmpty();
         }
 
-        if (displayName.Length > 50)
+        if (displayName.Length > DisplayNames.MaxLength)
         {
             return DomainErrors.PlayerProfile.DisplayNameTooLong(displayName.Length);
         }
 
+        if (!DisplayNames.HasAllowedCharacters(displayName))
+        {
+            return DomainErrors.PlayerProfile.DisplayNameInvalid();
+        }
+
         DisplayName = displayName;
+        NormalizedDisplayName = DisplayNames.Normalize(displayName);
         return Result.Success();
+    }
+
+    /// <summary>Activates the account — its e-mail is confirmed; activating it again changes nothing.</summary>
+    public void Activate()
+    {
+        IsActivated = true;
     }
 
     public void SetAvatar(string objectKey)

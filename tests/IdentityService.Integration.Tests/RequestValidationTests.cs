@@ -26,6 +26,21 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
         errors.Should().ContainKey("displayName").WhoseValue.GetProperty("message").GetString().Should().Be("Display name is required.");
     }
 
+    [TestCase("Аlice", TestName = "UpdateDisplayName_WithACyrillicLetter_ShouldBeRefusedUnderTheField")]
+    [TestCase("Ali ce", TestName = "UpdateDisplayName_WithASpace_ShouldBeRefusedUnderTheField")]
+    [TestCase("Alice🙂", TestName = "UpdateDisplayName_WithAnEmoji_ShouldBeRefusedUnderTheField")]
+    public async Task UpdateDisplayName_OutsideTheRule_ShouldBeRefusedUnderTheField(string displayName)
+    {
+        // Latin letters, digits, '_', '-' and '.' only: a mixed alphabet passes for another player's name.
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-rule"));
+
+        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName }));
+
+        var errors = await ErrorsAsync(response);
+        errors.Should().ContainKey("displayName").WhoseValue.GetProperty("code").GetString().Should().Be("PlayerProfile.DisplayNameInvalid");
+    }
+
     [Test]
     public async Task Ban_ShouldNameTheReasonField()
     {

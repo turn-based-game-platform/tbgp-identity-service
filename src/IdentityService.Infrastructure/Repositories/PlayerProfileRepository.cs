@@ -35,9 +35,24 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
             .FirstOrDefaultAsync(p => p.Id == id, ct);
     }
 
+    public async Task<PlayerProfile?> GetByUserIdIncludingDeactivatedForUpdateAsync(Guid userId, CancellationToken ct = default)
+    {
+        return await context.PlayerProfiles
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
+    }
+
     public async Task AddAsync(PlayerProfile profile, CancellationToken ct = default)
     {
         await context.PlayerProfiles.AddAsync(profile, ct);
+    }
+
+    public async Task<bool> IsDisplayNameTakenAsync(string displayName, Guid? exceptProfileId = null, CancellationToken ct = default)
+    {
+        var normalized = DisplayNames.Normalize(displayName);
+        return await context.PlayerProfiles
+            .IgnoreQueryFilters()
+            .AnyAsync(p => p.NormalizedDisplayName == normalized && p.Id != exceptProfileId, ct);
     }
 
     public async Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default)
@@ -50,7 +65,7 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         var ids = userIds as Guid[] ?? userIds.ToArray();
         return await PlayerProfileLists.Public(context)
             .Where(p => ids.Contains(p.UserId))
-            .OrderBy(p => p.DisplayName)
+            .OrderBy(p => p.NormalizedDisplayName)
             .ToListAsync(ct);
     }
 

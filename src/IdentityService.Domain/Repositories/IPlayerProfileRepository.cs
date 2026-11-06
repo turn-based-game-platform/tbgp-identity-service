@@ -18,7 +18,16 @@ public interface IPlayerProfileRepository
     Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default);
     Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default);
 
+    /// <summary>Tracked, deactivated included — for a command that changes an account whatever its state.</summary>
+    Task<PlayerProfile?> GetByUserIdIncludingDeactivatedForUpdateAsync(Guid userId, CancellationToken ct = default);
+
     Task AddAsync(PlayerProfile profile, CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether another account — deactivated ones included — holds <paramref name="displayName"/> in any case
+    /// (<see cref="DisplayNames.Normalize"/>); the profile <paramref name="exceptProfileId"/> names is not counted.
+    /// </summary>
+    Task<bool> IsDisplayNameTakenAsync(string displayName, Guid? exceptProfileId = null, CancellationToken ct = default);
 
     // The reads players make: for players an account whose e-mail is not confirmed does not exist — it never signed in,
     // and anyone can make one under any name. Admin commands load by id with GetByIdAsync, whatever the account.

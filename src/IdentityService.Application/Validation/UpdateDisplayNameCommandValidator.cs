@@ -7,8 +7,6 @@ public sealed class UpdateDisplayNameCommandValidator : AbstractValidator<Update
 {
     public UpdateDisplayNameCommandValidator()
     {
-        RuleFor(x => x.DisplayName)
-            .NotEmpty().WithMessage("Display name is required.")
-            .MaximumLength(50).WithMessage("Display name must not exceed 50 characters.");
+        RuleFor(x => x.DisplayName).ValidDisplayName();
     }
 }

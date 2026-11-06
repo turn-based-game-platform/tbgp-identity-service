@@ -4,6 +4,7 @@ using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Application.Commands.Register;
@@ -16,6 +17,13 @@ public sealed class RegisterCommandHandler(
 {
     public async Task<Result<Guid>> Handle(RegisterCommand cmd, CancellationToken ct)
     {
+        // A taken name is said before an account is made; two registrations racing for one name end at the unique
+        // index (409) all the same.
+        if (await profileRepository.IsDisplayNameTakenAsync(cmd.DisplayName, ct: ct))
+        {
+            return Result<Guid>.Failure(DomainErrors.PlayerProfile.DisplayNameTaken(cmd.DisplayName));
+        }
+
         var accountResult = await accountService.RegisterAsync(cmd.Email, cmd.Password, ct);
         if (accountResult.IsFailure)
         {

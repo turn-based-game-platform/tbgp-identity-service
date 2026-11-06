@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
@@ -64,15 +65,29 @@ public static class OwnerSeeder
                 $"{nameof(OwnerOptions.Password)} and {nameof(OwnerOptions.DisplayName)} are all required.");
         }
 
+        if (!DisplayNames.IsValid(owner.DisplayName))
+        {
+            throw new InvalidOperationException(
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is not a valid display name: " +
+                $"at most {DisplayNames.MaxLength} Latin letters, digits, '_', '-' and '.'.");
+        }
+
         if (await users.FindByEmailAsync(owner.Email) is not null)
         {
             throw new InvalidOperationException(
                 "The owner's address belongs to an existing account, and an account is never promoted to owner.");
         }
 
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var normalizedName = DisplayNames.Normalize(owner.DisplayName);
+        if (await db.PlayerProfiles.IgnoreQueryFilters().AnyAsync(p => p.NormalizedDisplayName == normalizedName, ct))
+        {
+            throw new InvalidOperationException(
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is the display name of an existing account.");
+        }
+
         // The account, its role and its profile together: the account store saves on its own, so one transaction
         // spans the three, and a failure leaves no account behind to block the address.
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         var user = new IdentityUser<Guid> { Id = GuidV7.NewGuid(), UserName = owner.Email, Email = owner.Email, EmailConfirmed = true };
@@ -80,6 +95,7 @@ public static class OwnerSeeder
         Ensure(await users.AddToRoleAsync(user, AccountRoles.Owner), "give the owner the owner role");
 
         var profile = PlayerProfile.Create(user.Id, owner.DisplayName);
+        profile.Activate();
         profile.SetAdmin(true);
         db.PlayerProfiles.Add(profile);
         await db.SaveChangesAsync(ct);

@@ -74,6 +74,25 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Register_WithANameTakenInAnotherCase_ShouldSaySoOnThePage_AndMakeNoAccount()
+    {
+        TestLog.Arrange("a name someone registered (not confirmed yet — a name is held all the same)");
+        var name = UniqueDisplayName("taken");
+        await RegisterAsync(CreateClient(), UniqueEmail("name-holder"), displayName: name);
+        var email = UniqueEmail("name-late");
+
+        TestLog.Act("register another address under the name in capitals");
+        var response = await RegisterAsync(CreateClient(), email, displayName: name.ToUpperInvariant());
+
+        TestLog.Assert("the page says the name is taken; no account, so the address registers under another name");
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain("display name is taken");
+        (await QueuedConfirmationEmailsAsync(email)).Should().BeEmpty();
+        (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [Test]
     public async Task Register_WithInvalidFields_ShouldShowEachProblem_AndKeepWhatWasTyped()
     {
         var response = await RegisterAsync(CreateClient(), "not-an-email", password: "short", displayName: "");
