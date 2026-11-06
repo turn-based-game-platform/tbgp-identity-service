@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using TurnBasedGame.IdentityService.Domain.Repositories;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
@@ -40,7 +41,7 @@ public sealed class TokenRequestHandler(
         var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(userId);
         if (profile is { IsBanned: true })
         {
-            logger.LogWarning("Rejecting refresh token for banned user {UserId}", userId);
+            IdentityLog.RefreshRejectedBanned(logger, userId);
             context.Reject(
                 error: OpenIddictConstants.Errors.InvalidGrant,
                 description: "This account has been banned.");
@@ -49,7 +50,7 @@ public sealed class TokenRequestHandler(
 
         if (profile is { IsDeleted: true })
         {
-            logger.LogWarning("Rejecting refresh token for deactivated user {UserId}", userId);
+            IdentityLog.RefreshRejectedDeactivated(logger, userId);
             context.Reject(
                 error: OpenIddictConstants.Errors.InvalidGrant,
                 description: "This account has been deactivated.");
@@ -61,8 +62,7 @@ public sealed class TokenRequestHandler(
         var notAllowed = ScopeGrant.NotAllowed(context.Principal!.GetScopes(), roles);
         if (notAllowed.Count > 0)
         {
-            logger.LogWarning("Rejecting refresh token for user {UserId}: no longer allowed {Scopes}",
-                userId, string.Join(' ', notAllowed));
+            IdentityLog.RefreshRejectedScopes(logger, userId, string.Join(' ', notAllowed));
             context.Reject(
                 error: OpenIddictConstants.Errors.InvalidGrant,
                 description: "This account no longer holds the access this session was granted.");

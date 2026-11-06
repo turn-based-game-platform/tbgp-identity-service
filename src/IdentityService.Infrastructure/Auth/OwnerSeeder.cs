@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
@@ -28,7 +29,7 @@ public static class OwnerSeeder
             if (!await roles.RoleExistsAsync(role))
             {
                 Ensure(await roles.CreateAsync(new IdentityRole<Guid>(role)), $"create the role {role}");
-                logger.LogInformation("Seeded role {Role}", role);
+                IdentityLog.RoleSeeded(logger, role);
             }
         }
 
@@ -38,7 +39,7 @@ public static class OwnerSeeder
         {
             if (owner.IsConfigured && !owners.Any(o => string.Equals(o.Email, owner.Email, StringComparison.OrdinalIgnoreCase)))
             {
-                logger.LogWarning("The platform has its owner already; the configured owner {Email} is not seeded", owner.Email);
+                IdentityLog.OwnerAlreadyThere(logger);
             }
 
             return;
@@ -52,7 +53,7 @@ public static class OwnerSeeder
                     $"The platform has no owner and the '{OwnerOptions.SectionName}' configuration section names none: it is required here.");
             }
 
-            logger.LogInformation("No owner is configured; the owner is not seeded");
+            IdentityLog.NoOwnerConfigured(logger);
             return;
         }
 
@@ -66,7 +67,7 @@ public static class OwnerSeeder
         if (await users.FindByEmailAsync(owner.Email) is not null)
         {
             throw new InvalidOperationException(
-                $"The owner's address {owner.Email} belongs to an existing account, and an account is never promoted to owner.");
+                "The owner's address belongs to an existing account, and an account is never promoted to owner.");
         }
 
         // The account, its role and its profile together: the account store saves on its own, so one transaction
@@ -84,7 +85,7 @@ public static class OwnerSeeder
         await db.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
-        logger.LogInformation("Seeded the owner {Email}", owner.Email);
+        IdentityLog.OwnerSeeded(logger, user.Id);
     }
 
     private static void Ensure(IdentityResult result, string what)

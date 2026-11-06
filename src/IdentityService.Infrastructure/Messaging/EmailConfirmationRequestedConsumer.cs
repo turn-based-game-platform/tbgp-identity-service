@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 using TurnBasedGame.IdentityService.Infrastructure.Services;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -27,8 +28,6 @@ public sealed class EmailConfirmationRequestedConsumer(
 
         await emailSender.SendConfirmationAsync(msg.Email, confirmationUrl, context.CancellationToken);
 
-        logger.LogInformation(
-            "Email confirmation requested for {Email} (user {UserId})",
-            msg.Email, msg.UserId);
+        IdentityLog.ConfirmationEmailSent(logger, msg.UserId);
     }
 }

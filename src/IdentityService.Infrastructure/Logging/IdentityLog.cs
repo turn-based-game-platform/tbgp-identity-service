@@ -1,0 +1,50 @@
+using Microsoft.Extensions.Logging;
+
+namespace TurnBasedGame.IdentityService.Infrastructure.Logging;
+
+/// <summary>
+/// The service's own log lines, source-generated (<c>[LoggerMessage]</c>). A line names accounts by their id, never by
+/// their e-mail, and never carries content — a confirmation link holds a token. Support finds an email by the account id
+/// (this log) and the provider's id of the email (the provider's dashboard shows the address).
+/// </summary>
+internal static partial class IdentityLog
+{
+    [LoggerMessage(Level = LogLevel.Information, Message = "Confirmation email sent for user {UserId}")]
+    public static partial void ConfirmationEmailSent(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The email provider accepted the confirmation email {ProviderEmailId}")]
+    public static partial void ProviderAccepted(ILogger logger, Guid providerEmailId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The email provider refused the confirmation email: {Reason}")]
+    public static partial void ProviderRefused(ILogger logger, string? reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Development email written to {Directory}")]
+    public static partial void DevEmailWritten(ILogger logger, string directory);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of banned user {UserId}")]
+    public static partial void RefreshRejectedBanned(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of deactivated user {UserId}")]
+    public static partial void RefreshRejectedDeactivated(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of user {UserId}: no longer allowed {Scopes}")]
+    public static partial void RefreshRejectedScopes(ILogger logger, Guid userId, string scopes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded role {Role}")]
+    public static partial void RoleSeeded(ILogger logger, string role);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The platform has its owner already; the configured owner is not seeded")]
+    public static partial void OwnerAlreadyThere(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "No owner is configured; the owner is not seeded")]
+    public static partial void NoOwnerConfigured(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded the owner, user {UserId}")]
+    public static partial void OwnerSeeded(ILogger logger, Guid userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded OpenIddict scope {Scope}")]
+    public static partial void ScopeSeeded(ILogger logger, string scope);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded OpenIddict client {ClientId}")]
+    public static partial void ClientSeeded(ILogger logger, string clientId);
+}

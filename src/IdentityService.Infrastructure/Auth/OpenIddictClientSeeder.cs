@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenIddict.Abstractions;
 using Platform.Shared.Security;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
@@ -49,7 +50,7 @@ public static class OpenIddictClientSeeder
                 DisplayName = scopeName
             }, ct);
 
-            logger.LogInformation("Seeded OpenIddict scope {Scope}", scopeName);
+            IdentityLog.ScopeSeeded(logger, scopeName);
         }
     }
 
@@ -100,6 +101,6 @@ public static class OpenIddictClientSeeder
 
         await manager.CreateAsync(descriptor, ct);
 
-        logger.LogInformation("Seeded OpenIddict client {ClientId}", clientId);
+        IdentityLog.ClientSeeded(logger, clientId);
     }
 }

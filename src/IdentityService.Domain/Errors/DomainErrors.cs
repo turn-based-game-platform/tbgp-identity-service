@@ -64,7 +64,7 @@ public static class DomainErrors
     public static class Account
     {
         public static Error EmailAlreadyExists(string email) =>
-            new("Account.EmailAlreadyExists", $"An account with email '{email}' already exists.",
+            new("Account.EmailAlreadyExists", "An account with this email already exists.",
                 new Dictionary<string, object> { ["email"] = email }, DomainErrorKind.Conflict);
 
         public static Error InvalidCredentials() =>
