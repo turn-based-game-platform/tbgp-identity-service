@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
@@ -21,6 +22,27 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 [TestFixture]
 public sealed class AuthFlowTests : IdentityIntegrationTestBase
 {
+    /// <summary>Not the default (5 minutes), so a token living this long proves the setting is read.</summary>
+    private static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(7);
+
+    protected override void ConfigureSettings(IWebHostBuilder builder) =>
+        builder.UseSetting("Auth:AccessTokenLifetime", AccessTokenLifetime.ToString("c"));
+
+    [Test]
+    public async Task AnAccessToken_ShouldLiveTheConfiguredLifetime()
+    {
+        // The services trust an access token until it expires, so its lifetime is how long a ban takes to reach them.
+        var client = CreateClient();
+        var email = UniqueEmail("token-lifetime");
+        await RegisterAndConfirmAsync(client, email);
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, email);
+
+        var claims = DecodeJwtPayload(token.access_token);
+        var lifetime = claims.GetProperty("exp").GetInt64() - claims.GetProperty("iat").GetInt64();
+        lifetime.Should().Be((long)AccessTokenLifetime.TotalSeconds);
+    }
+
     [Test]
     public async Task Register_Confirm_Login_ShouldIssueToken()
     {

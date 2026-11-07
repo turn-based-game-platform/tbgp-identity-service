@@ -371,13 +371,19 @@ public abstract class IdentityIntegrationTestBase
 
     protected static string[] DecodeJwtScopes(string accessToken)
     {
+        var scope = DecodeJwtPayload(accessToken).GetProperty("scope").GetString() ?? string.Empty;
+        return scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>The claims of a JWT, read without checking its signature (the test asked this service for it).</summary>
+    protected static JsonElement DecodeJwtPayload(string accessToken)
+    {
         var payload = accessToken.Split('.')[1];
         payload = payload.Replace('-', '+').Replace('_', '/');
         payload += (payload.Length % 4) switch { 2 => "==", 3 => "=", _ => string.Empty };
         var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        var scope = doc.RootElement.GetProperty("scope").GetString() ?? string.Empty;
-        return scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
     }
 
     private static (string Verifier, string Challenge) GeneratePkce()
