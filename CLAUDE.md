@@ -9,13 +9,13 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 ## Technology Stack
 - **Runtime:** .NET 10, C# 14
 - **Auth:** OpenIddict 7.7.2 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
-- **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
+- **ORM:** EF Core 10.0, Npgsql (PostgreSQL 18; 17 at least — the built-in `C.UTF-8` collation), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
 - **CQRS:** MediatR 12.4.1 (commands/queries only, NOT notifications)
 - **Validation:** FluentValidation 12.2
 - **Logging:** Serilog (structured, English-only messages)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `TestPostgres` / `TestImages`), `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger`, for the business lines)
 
 ## Forbidden Patterns
 - **AutoMapper** — use explicit static `FromEntity()` factory methods
@@ -51,7 +51,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Exception handling:** centralized `IExceptionHandler` (`Platform.Shared.Web`) maps `ValidationException`→400 and `DomainException`→HTTP status by its `DomainErrorKind` (`NotFound`→404, `Forbidden`→403, `Unauthorized`→401, `Validation`→422, `Conflict`→409), a transient infrastructure failure (database, Redis, timeout)→503 + `Retry-After`, other→500 — all as RFC 7807 ProblemDetails carrying `errorCode`/`traceId`/`params`. `Result` failures go through the same envelope via `result.ToProblem(http)`. Input validation (FluentValidation, e.g. empty display name) stays `400`; a business-rule violation is `422`
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness from the platform registrations: PostgreSQL — hard; Redis, the bus and the outbox — `degraded`, the service stays ready)
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`; levels only from `Logging:LogLevel` (Serilog writes, it does not filter)
-- **Explicit logs:** source-generated methods in `Infrastructure/Logging/IdentityLog.cs` (`[LoggerMessage]`); an account is named by its id, never its e-mail, and no line carries content (a confirmation link holds a token) — also in exception and domain-error texts
+- **Explicit logs:** source-generated methods (`[LoggerMessage]`) — the infrastructure's in `Infrastructure/Logging/IdentityLog.cs`, the handlers' business lines in `Application/Logging/AccountLog.cs` (ban, unban, deactivation, reactivation, the admin role granted or taken: the target's `PlayerId` and `TargetUserId`; who acted is the request's `UserId`, added to every line by the platform's enricher — so a target parameter is never named `UserId`); an account is named by its id, never its e-mail, and no line carries content (a confirmation link holds a token, a ban reason is an admin's free text) — also in exception and domain-error texts
 - **Settings checked at start (platform libs):** `RabbitMQ:Host` and the `ObjectStorage` section are required — a missing or invalid value stops the start with the key's name; no `localhost` fallback in code. The test host sets both (the unreachable broker, a dummy storage)
 - **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher) fire inside that single call.
 - **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.

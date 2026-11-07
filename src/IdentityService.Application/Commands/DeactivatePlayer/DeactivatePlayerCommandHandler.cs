@@ -1,8 +1,10 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Caching;
+using TurnBasedGame.IdentityService.Application.Logging;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
@@ -12,7 +14,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
 public sealed class DeactivatePlayerCommandHandler(
     IPlayerProfileRepository repository,
     IAccountService accounts,
-    ICacheEvictionCollector cacheEviction)
+    ICacheEvictionCollector cacheEviction,
+    ILogger<DeactivatePlayerCommandHandler> logger)
     : IRequestHandler<DeactivatePlayerCommand, Result>
 {
     public async Task<Result> Handle(DeactivatePlayerCommand cmd, CancellationToken ct)
@@ -34,6 +37,7 @@ public sealed class DeactivatePlayerCommandHandler(
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
             cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
+            AccountLog.PlayerDeactivated(logger, profile.Id, profile.UserId);
         }
 
         return result;

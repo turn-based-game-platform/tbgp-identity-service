@@ -1,8 +1,10 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Caching;
+using TurnBasedGame.IdentityService.Application.Logging;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
@@ -12,7 +14,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 public sealed class BanPlayerCommandHandler(
     IPlayerProfileRepository repository,
     IAccountService accounts,
-    ICacheEvictionCollector cacheEviction)
+    ICacheEvictionCollector cacheEviction,
+    ILogger<BanPlayerCommandHandler> logger)
     : IRequestHandler<BanPlayerCommand, Result>
 {
     public async Task<Result> Handle(BanPlayerCommand cmd, CancellationToken ct)
@@ -34,6 +37,7 @@ public sealed class BanPlayerCommandHandler(
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
             cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
+            AccountLog.PlayerBanned(logger, profile.Id, profile.UserId);
         }
 
         return result;

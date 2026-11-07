@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Paging;
@@ -44,7 +45,7 @@ public sealed class PlayerProfileCacheTests
         var cache = new InMemoryPlatformCache();
         var collector = new CacheEvictionCollector(cache);
         var read = new GetPlayerByIdQueryHandler(repo, cache);
-        var ban = new BanPlayerCommandHandler(repo, new PlayerAccounts(), collector);
+        var ban = new BanPlayerCommandHandler(repo, new PlayerAccounts(), collector, NullLogger<BanPlayerCommandHandler>.Instance);
 
         await read.Handle(new GetPlayerByIdQuery(profile.Id), default);            // caches the profile
         await ban.Handle(new BanPlayerCommand(profile.Id, Guid.CreateVersion7(), "cheating"), default);

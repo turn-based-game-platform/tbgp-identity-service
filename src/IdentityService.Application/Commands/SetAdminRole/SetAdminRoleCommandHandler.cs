@@ -1,8 +1,10 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Caching;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Caching;
+using TurnBasedGame.IdentityService.Application.Logging;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
@@ -17,7 +19,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.SetAdminRole;
 public sealed class SetAdminRoleCommandHandler(
     IPlayerProfileRepository repository,
     IAccountService accounts,
-    ICacheEvictionCollector cacheEviction)
+    ICacheEvictionCollector cacheEviction,
+    ILogger<SetAdminRoleCommandHandler> logger)
     : IRequestHandler<SetAdminRoleCommand, Result>
 {
     public async Task<Result> Handle(SetAdminRoleCommand cmd, CancellationToken ct)
@@ -40,9 +43,18 @@ public sealed class SetAdminRoleCommandHandler(
             return DomainErrors.Roles.NotEligible(profile.Id);
         }
 
+        // A grant to an admin or a revocation from a player changes nothing, and logs nothing.
         if ((role == AccountRole.Admin) != cmd.IsAdmin)
         {
             await accounts.SetAdminAsync(profile.UserId, cmd.IsAdmin, ct);
+            if (cmd.IsAdmin)
+            {
+                AccountLog.AdminRoleGranted(logger, profile.Id, profile.UserId);
+            }
+            else
+            {
+                AccountLog.AdminRoleRevoked(logger, profile.Id, profile.UserId);
+            }
         }
 
         if (profile.SetAdmin(cmd.IsAdmin))
