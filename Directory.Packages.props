@@ -15,7 +15,7 @@
     <PackageVersion Include="Platform.Shared.Messaging" Version="1.18.1" />
     <PackageVersion Include="Platform.Shared.Storage" Version="1.18.1" />
     <PackageVersion Include="Platform.Shared.Caching" Version="1.18.1" />
-    <PackageVersion Include="Platform.Shared.Validation" Version="1.18.0" />
+    <PackageVersion Include="Platform.Shared.Validation" Version="1.18.1" />
     <PackageVersion Include="Platform.Shared.Testing" Version="1.18.1" />
 
     <!-- ASP.NET Core -->
