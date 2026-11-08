@@ -205,10 +205,10 @@ public static class IdentityEndpoints
 
     private static async Task<IResult> GetAdminPlayers(
         IMediator mediator, CancellationToken ct,
-        [FromQuery] string? q = null, [FromQuery] PlayerStatus? status = null, [FromQuery] string? sort = null,
+        [FromQuery] string? q = null, [FromQuery] EnumName<PlayerStatus>? status = null, [FromQuery] string? sort = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = ListLimits.DefaultPageSize)
     {
-        var result = await mediator.Send(new GetAdminPlayersQuery(new OffsetPageRequest(page, pageSize, sort), q, status), ct);
+        var result = await mediator.Send(new GetAdminPlayersQuery(new OffsetPageRequest(page, pageSize, sort), q, status?.Value), ct);
         return Results.Ok(PageResult<AdminPlayerDto>.Create(result.Items, result.TotalItems, page, pageSize));
     }
 }
