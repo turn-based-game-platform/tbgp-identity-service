@@ -25,7 +25,8 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
         {
             UserId = e.UserId,
             Email = e.Email,
-            Token = e.Token
+            Token = e.Token,
+            ReturnUrl = e.ReturnUrl
         },
         _ => null
     };

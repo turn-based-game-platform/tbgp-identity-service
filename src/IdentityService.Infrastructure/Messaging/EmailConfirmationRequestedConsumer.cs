@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 using TurnBasedGame.IdentityService.Infrastructure.Services;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -22,15 +23,11 @@ public sealed class EmailConfirmationRequestedConsumer(
     {
         var msg = context.Message;
 
-        // The confirmation URL is built here (not in the domain) so the frontend base
-        // URL stays a configuration concern. The token is URL-encoded for the query string.
-        var confirmationUrl =
-            $"{options.Value.ConfirmationBaseUrl.TrimEnd('/')}/confirm-email?userId={msg.UserId}&token={Uri.EscapeDataString(msg.Token)}";
+        // The link is built here (not in the domain) so this service's public address stays a configuration concern.
+        var confirmationUrl = ConfirmationLink.For(options.Value.ConfirmationBaseUrl, msg);
 
         await emailSender.SendConfirmationAsync(msg.Email, confirmationUrl, context.CancellationToken);
 
-        logger.LogInformation(
-            "Email confirmation requested for {Email} (user {UserId})",
-            msg.Email, msg.UserId);
+        IdentityLog.ConfirmationEmailSent(logger, msg.UserId);
     }
 }

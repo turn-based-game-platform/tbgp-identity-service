@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
@@ -13,6 +16,13 @@ public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
     IPlayerProfileRepository profiles) : IAccountService
 {
+    private static readonly IdentityUser<Guid> DummyUser = new();
+    private static string? _dummyHash;
+
+    /// <summary>A hash of a random password, made by this service's own hasher (same algorithm and cost).</summary>
+    private string DummyHash() =>
+        _dummyHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
     public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
     {
         var user = new IdentityUser<Guid>
@@ -51,12 +61,45 @@ public sealed class AccountService(
         return Result<string>.Success(token);
     }
 
+    public async Task<Result<string>> RenewEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        // A token is bound to the security stamp it was issued under: a new stamp invalidates every link sent before.
+        var rotated = await userManager.UpdateSecurityStampAsync(user);
+        if (!rotated.Succeeded)
+        {
+            return Result<string>.Failure(rotated.Errors.Select(e =>
+                DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
+        }
+
+        var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+        return Result<string>.Success(token);
+    }
+
+    public async Task<UnconfirmedAccount?> FindUnconfirmedAccountAsync(string email, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        return user is { EmailConfirmed: false, Email: { } registered }
+            ? new UnconfirmedAccount(user.Id, registered)
+            : null;
+    }
+
     public async Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default)
     {
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
             return DomainErrors.Account.InvalidCredentials();
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return Result.Success();
         }
 
         var result = await userManager.ConfirmEmailAsync(user, token);
@@ -67,10 +110,30 @@ public sealed class AccountService(
 
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
     {
+        // Every answer up to the password check costs one password hash and reads the same, so neither the time
+        // nor the text tells an unknown address, a wrong password and a locked account apart.
         var user = await userManager.FindByNameAsync(email);
-        if (user is null || !await userManager.CheckPasswordAsync(user, password))
+        if (user is null)
+        {
+            userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyHash(), password);
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        var passwordMatches = await userManager.CheckPasswordAsync(user, password);
+        if (await userManager.IsLockedOutAsync(user))
         {
             return DomainErrors.Account.InvalidCredentials();
+        }
+
+        if (!passwordMatches)
+        {
+            await userManager.AccessFailedAsync(user);
+            return DomainErrors.Account.InvalidCredentials();
+        }
+
+        if (await userManager.GetAccessFailedCountAsync(user) > 0)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
         }
 
         // Include deactivated profiles — they are hidden by the global query filter, but the
@@ -92,5 +155,31 @@ public sealed class AccountService(
         }
 
         return Result<Guid>.Success(user.Id);
+    }
+
+    public async Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        return user is null ? AccountRole.Player : AccountRoles.RoleOf(await userManager.GetRolesAsync(user));
+    }
+
+    public async Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default)
+    {
+        // A profile always has its account; a missing one is a broken invariant, not a client's mistake.
+        var user = await userManager.FindByIdAsync(userId.ToString())
+            ?? throw new InvalidOperationException($"The account {userId} of a player profile does not exist.");
+        if (await userManager.IsInRoleAsync(user, AccountRoles.Admin) == isAdmin)
+        {
+            return;
+        }
+
+        var result = isAdmin
+            ? await userManager.AddToRoleAsync(user, AccountRoles.Admin)
+            : await userManager.RemoveFromRoleAsync(user, AccountRoles.Admin);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Could not change the admin role of {userId}: {string.Join(' ', result.Errors.Select(e => e.Description))}");
+        }
     }
 }

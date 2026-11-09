@@ -1,17 +1,29 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenIddict.Abstractions;
+using Platform.Shared.Security;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
 /// Seeds the BFF confidential clients (User BFF and Admin BFF) into OpenIddict. Each
 /// BFF is a confidential client using Authorization Code + PKCE with a fixed redirect
-/// URI. Idempotent — skips clients that already exist. Invoked from Program.cs after
-/// migrations are applied (not a hosted service, to avoid racing schema creation).
+/// URI; only the Admin BFF is permitted the admin scope (an admin signing in through the
+/// User BFF never gets admin rights — least privilege per client). Idempotent — skips
+/// clients that already exist. Invoked from Program.cs after migrations are applied (not
+/// a hosted service, to avoid racing schema creation).
 /// </summary>
 public static class OpenIddictClientSeeder
 {
+    // The scopes every BFF client may request.
+    private static readonly string[] ClientScopes =
+    [
+        OpenIddictConstants.Scopes.OpenId,
+        OpenIddictConstants.Scopes.Profile,
+        OpenIddictConstants.Scopes.OfflineAccess
+    ];
+
     public static async Task SeedAsync(IServiceProvider services, ILogger logger, CancellationToken ct = default)
     {
         using var scope = services.CreateScope();
@@ -25,7 +37,7 @@ public static class OpenIddictClientSeeder
 
     private static async Task SeedScopesAsync(IOpenIddictScopeManager scopeManager, ILogger logger, CancellationToken ct)
     {
-        foreach (var scopeName in new[] { "openid", "profile", "offline_access", "platform.admin" })
+        foreach (var scopeName in ClientScopes.Append(PlatformAdminRequirement.RequiredScope))
         {
             if (await scopeManager.FindByNameAsync(scopeName, ct) is not null)
             {
@@ -38,7 +50,7 @@ public static class OpenIddictClientSeeder
                 DisplayName = scopeName
             }, ct);
 
-            logger.LogInformation("Seeded OpenIddict scope {Scope}", scopeName);
+            IdentityLog.ScopeSeeded(logger, scopeName);
         }
     }
 
@@ -62,16 +74,11 @@ public static class OpenIddictClientSeeder
             OpenIddictConstants.Permissions.Endpoints.Revocation,
             OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
             OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
-            OpenIddictConstants.Permissions.ResponseTypes.Code,
-            "scp:openid",
-            "scp:profile",
-            "scp:offline_access"
+            OpenIddictConstants.Permissions.ResponseTypes.Code
         };
 
-        if (adminScopes)
-        {
-            permissions.Add("scp:platform.admin");
-        }
+        var scopes = adminScopes ? ClientScopes.Append(PlatformAdminRequirement.RequiredScope) : ClientScopes;
+        permissions.AddRange(scopes.Select(scope => OpenIddictConstants.Permissions.Prefixes.Scope + scope));
 
         var descriptor = new OpenIddictApplicationDescriptor
         {
@@ -94,6 +101,6 @@ public static class OpenIddictClientSeeder
 
         await manager.CreateAsync(descriptor, ct);
 
-        logger.LogInformation("Seeded OpenIddict client {ClientId}", clientId);
+        IdentityLog.ClientSeeded(logger, clientId);
     }
 }

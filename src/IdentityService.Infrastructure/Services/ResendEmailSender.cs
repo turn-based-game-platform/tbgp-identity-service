@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
@@ -42,13 +43,10 @@ public sealed class ResendEmailSender(
 
         if (!response.Success)
         {
-            logger.LogError(
-                "Resend send failed for {Email}: {Error}",
-                email, response.Exception?.Message);
-            throw new InvalidOperationException(
-                $"Resend failed to send confirmation to {email}.", response.Exception);
+            IdentityLog.ProviderRefused(logger, response.Exception?.Message);
+            throw new InvalidOperationException("Resend failed to send the confirmation email.", response.Exception);
         }
 
-        logger.LogInformation("Confirmation email sent to {Email}", email);
+        IdentityLog.ProviderAccepted(logger, response.Content);
     }
 }

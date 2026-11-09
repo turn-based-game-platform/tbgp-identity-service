@@ -13,4 +13,7 @@ public sealed record EmailConfirmationRequestedEvent : IntegrationEvent
     public Guid UserId { get; init; }
     public string Email { get; init; } = string.Empty;
     public string Token { get; init; } = string.Empty;
+
+    /// <summary>Where confirming leads back to — a local path on this service (the app's sign-in), if any.</summary>
+    public string? ReturnUrl { get; init; }
 }

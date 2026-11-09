@@ -1,14 +1,14 @@
 using FluentValidation;
-using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
+using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
-using TurnBasedGame.IdentityService.Application.Validation;
 using TurnBasedGame.IdentityService.Infrastructure;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -28,24 +28,34 @@ try
     builder.Services.AddIdentityMessaging(builder.Configuration);
     builder.Services.AddIdentityOpenIddict(builder.Configuration);
 
-    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector.
-    builder.Services.AddPlatformRedis(builder.Configuration);
+    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector. Redis is only a
+    // cache here: while it is down the reads go to the database and /ready reports it degraded.
+    builder.Services.AddPlatformRedisCache(builder.Configuration);
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
-    // Platform behaviors first (Logging → CacheInvalidation → SaveChanges), then service ValidationBehavior.
+    // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
     builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
-    builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
     // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
     // override, if ever needed, goes here and nowhere else.
     builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
     builder.Services.AddAntiforgery();
+    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints.
+    builder.Services.AddRazorComponents();
+    builder.Services.AddAttemptLimits();
 
     var app = builder.Build();
 
     app.UsePlatformRequestLogging();
+
+    // The error middleware first, so a failure anywhere below (authentication, antiforgery, an endpoint)
+    // and every bodyless error status answer with the platform problem body.
+    app.UsePlatformWeb();
+
+    // Refuse an attempt over its limit before any work on it (authentication, anti-forgery, the endpoint).
+    app.UseRateLimiter();
 
     if (app.Environment.IsDevelopment())
     {
@@ -57,16 +67,20 @@ try
     app.UseAntiforgery();
 
     app.MapAuthEndpoints();
+    app.MapRegistrationEndpoints();
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();
     app.MapPlatformVersion("identity-service");
-    app.UsePlatformWeb();
 
     // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
     app.ApplyMigrations<IdentityDbContext>();
 
     // Seed BFF confidential clients after the schema exists.
     await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
+
+    // The roles, and the owner while the platform has none; production does not start without its owner.
+    await OwnerSeeder.SeedAsync(
+        app.Services, app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value, app.Environment.IsProduction(), app.Logger);
 
     app.Run();
 }

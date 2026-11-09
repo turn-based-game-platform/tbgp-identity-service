@@ -1,0 +1,115 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
+
+namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
+
+/// <summary>
+/// Seeds the account roles and the platform's one owner (D34, D43, D44). The roles always exist, so the owner can grant
+/// the admin role. The owner is created from <see cref="OwnerOptions"/> only while no account holds the owner role — a
+/// confirmed account with the role and a profile, without an email — and never changed afterwards: its password is a
+/// first one, which the owner changes, and the section can then leave the configuration. Without an owner and without
+/// the section, a start that requires an owner (production) stops. An address that belongs to an account already stops
+/// the start too: an account someone registered is never promoted. Invoked from Program.cs after the migrations (not a
+/// hosted service, to avoid racing schema creation).
+/// </summary>
+public static class OwnerSeeder
+{
+    public static async Task SeedAsync(
+        IServiceProvider services, OwnerOptions owner, bool ownerRequired, ILogger logger, CancellationToken ct = default)
+    {
+        using var scope = services.CreateScope();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        foreach (var role in new[] { AccountRoles.Admin, AccountRoles.Owner })
+        {
+            if (!await roles.RoleExistsAsync(role))
+            {
+                Ensure(await roles.CreateAsync(new IdentityRole<Guid>(role)), $"create the role {role}");
+                IdentityLog.RoleSeeded(logger, role);
+            }
+        }
+
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        var owners = await users.GetUsersInRoleAsync(AccountRoles.Owner);
+        if (owners.Count > 0)
+        {
+            if (owner.IsConfigured && !owners.Any(o => string.Equals(o.Email, owner.Email, StringComparison.OrdinalIgnoreCase)))
+            {
+                IdentityLog.OwnerAlreadyThere(logger);
+            }
+
+            return;
+        }
+
+        if (!owner.IsConfigured)
+        {
+            if (ownerRequired)
+            {
+                throw new InvalidOperationException(
+                    $"The platform has no owner and the '{OwnerOptions.SectionName}' configuration section names none: it is required here.");
+            }
+
+            IdentityLog.NoOwnerConfigured(logger);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(owner.Email) || string.IsNullOrWhiteSpace(owner.Password) || string.IsNullOrWhiteSpace(owner.DisplayName))
+        {
+            throw new InvalidOperationException(
+                $"The '{OwnerOptions.SectionName}' section names the owner only in part: {nameof(OwnerOptions.Email)}, " +
+                $"{nameof(OwnerOptions.Password)} and {nameof(OwnerOptions.DisplayName)} are all required.");
+        }
+
+        if (!DisplayNames.IsValid(owner.DisplayName))
+        {
+            throw new InvalidOperationException(
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is not a valid display name: " +
+                $"{DisplayNames.MinLength} to {DisplayNames.MaxLength} Latin letters, digits, '_', '-' and '.'.");
+        }
+
+        if (await users.FindByEmailAsync(owner.Email) is not null)
+        {
+            throw new InvalidOperationException(
+                "The owner's address belongs to an existing account, and an account is never promoted to owner.");
+        }
+
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var normalizedName = DisplayNames.Normalize(owner.DisplayName);
+        if (await db.PlayerProfiles.IgnoreQueryFilters().AnyAsync(p => p.NormalizedDisplayName == normalizedName, ct))
+        {
+            throw new InvalidOperationException(
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is the display name of an existing account.");
+        }
+
+        // The account, its role and its profile together: the account store saves on its own, so one transaction
+        // spans the three, and a failure leaves no account behind to block the address.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        var user = new IdentityUser<Guid> { Id = GuidV7.NewGuid(), UserName = owner.Email, Email = owner.Email, EmailConfirmed = true };
+        Ensure(await users.CreateAsync(user, owner.Password), "create the owner's account");
+        Ensure(await users.AddToRoleAsync(user, AccountRoles.Owner), "give the owner the owner role");
+
+        var profile = PlayerProfile.Create(user.Id, owner.DisplayName);
+        profile.Activate();
+        profile.SetAdmin(true);
+        db.PlayerProfiles.Add(profile);
+        await db.SaveChangesAsync(ct);
+
+        await transaction.CommitAsync(ct);
+        IdentityLog.OwnerSeeded(logger, user.Id);
+    }
+
+    private static void Ensure(IdentityResult result, string what)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Could not {what}: {string.Join(' ', result.Errors.Select(e => e.Description))}");
+        }
+    }
+}

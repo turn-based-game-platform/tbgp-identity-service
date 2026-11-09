@@ -1,0 +1,13 @@
+<AuthLayout Title="This link does not work">
+    <p class="alert" role="alert">
+        The confirmation link is invalid or has expired — a newer email may have replaced it.
+    </p>
+    <p>Send yourself a new one:</p>
+    <ResendForm ReturnUrl="@ReturnUrl" />
+    <p><a href="@PageLinks.ToLogin(ReturnUrl)">Back to sign in</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>Where confirming the email leads back to: a local path, already checked (<see cref="ReturnUrls"/>).</summary>
+    [Parameter] public string? ReturnUrl { get; set; }
+}

@@ -1,0 +1,172 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Kernel.Paging;
+using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Repositories;
+
+namespace TurnBasedGame.IdentityService.Integration.Tests;
+
+/// <summary>The admin registry of players (<c>GET /admin/players</c>): search, status, order, and its indexes.</summary>
+[TestFixture]
+public sealed class AdminPlayersTests : IdentityIntegrationTestBase
+{
+    [Test]
+    public async Task Registry_ShouldFindPlayersByNameOrEmail_WithTheirStatus_DeactivatedOnesToo()
+    {
+        TestLog.Arrange("an admin; an active, a banned and a deactivated player whose names share a tag");
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("registry-admin"), admin: true);
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var active = await RegisterPlayerAsync($"Act{tag}");
+        var banned = await RegisterPlayerAsync($"Ban{tag}");
+        var gone = await RegisterPlayerAsync($"Off{tag}");
+        await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{banned.ProfileId}/ban", adminToken, new { reason = "Griefing" }));
+        await admin.SendAsync(Bearer(HttpMethod.Post, $"/players/{gone.ProfileId}/deactivate", adminToken));
+
+        TestLog.Act("the admin searches by the tag (in each order and status) and by the deactivated player's e-mail");
+        var byName = await RegistryAsync(admin, adminToken, $"q={tag}&sort=displayName");
+        var byNameDescending = await RegistryAsync(admin, adminToken, $"q={tag}&sort=-displayName");
+        var deactivated = await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Deactivated}");
+        var stillActive = await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Active}");
+        var byEmail = await RegistryAsync(admin, adminToken, $"q={Uri.EscapeDataString(gone.Email)}");
+
+        TestLog.Assert("all three found in the named order, each with its status, e-mail and moderation details");
+        byName.TotalItems.Should().Be(3);
+        byName.Items.Select(p => p.DisplayName).Should().Equal($"Act{tag}", $"Ban{tag}", $"Off{tag}");
+        byNameDescending.Items.Select(p => p.DisplayName).Should().Equal($"Off{tag}", $"Ban{tag}", $"Act{tag}");
+        var bannedRow = byName.Items.Single(p => p.Id == banned.ProfileId);
+        bannedRow.Status.Should().BeEquivalentTo(nameof(PlayerStatus.Banned));
+        bannedRow.BanReason.Should().Be("Griefing");
+        bannedRow.BannedByAdminId.Should().NotBeNull();
+        var goneRow = byName.Items.Single(p => p.Id == gone.ProfileId);
+        goneRow.Status.Should().BeEquivalentTo(nameof(PlayerStatus.Deactivated));
+        goneRow.DeactivatedAtUtc.Should().NotBeNull();
+        goneRow.Email.Should().BeEquivalentTo(gone.Email);
+        deactivated.Items.Should().ContainSingle().Which.Id.Should().Be(gone.ProfileId);
+        stillActive.Items.Should().ContainSingle().Which.Id.Should().Be(active.ProfileId);
+        byEmail.Items.Should().ContainSingle().Which.Id.Should().Be(gone.ProfileId);
+    }
+
+    [Test]
+    public async Task Registry_ShouldShowAnUnconfirmedAccountAsPending_UntilItsEmailIsConfirmed()
+    {
+        TestLog.Arrange("an admin; an account registered under a tagged name, not confirmed yet");
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("pending-admin"), admin: true);
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var email = UniqueEmail("pending");
+        var newcomer = CreateClient();
+        await RegisterAsync(newcomer, email, displayName: $"New{tag}");
+
+        TestLog.Act("the admin lists it — by the tag, and by each status");
+        var row = (await RegistryAsync(admin, adminToken, $"q={tag}")).Items.Single();
+        var pending = await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Pending}");
+        var active = await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Active}");
+
+        TestLog.Assert("pending, and only under its status");
+        row.Status.Should().Be(nameof(PlayerStatus.Pending));
+        row.EmailConfirmed.Should().BeFalse();
+        pending.Items.Should().ContainSingle().Which.Id.Should().Be(row.Id);
+        active.Items.Should().BeEmpty();
+
+        TestLog.Act("the account confirms its e-mail");
+        await newcomer.GetAsync((await QueuedConfirmationEmailsAsync(email)).Single().Link);
+
+        TestLog.Assert("active now");
+        var confirmed = (await RegistryAsync(admin, adminToken, $"q={tag}&status={PlayerStatus.Active}")).Items.Should().ContainSingle().Which;
+        confirmed.Status.Should().Be(nameof(PlayerStatus.Active));
+        confirmed.EmailConfirmed.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task BanReason_InAnyScript_ShouldComeBackAsWritten()
+    {
+        // Free text is stored and shown in any script (only names are Latin): the database is UTF-8, and nothing on the
+        // way cuts a character in two.
+        TestLog.Arrange("an admin and a player");
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("utf8-admin"), admin: true);
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var player = await RegisterPlayerAsync($"Utf{tag}");
+        const string reason = "Griefing 🙂👍🏽 — 漢字かな한글 — Привет, ñandú, عربى";
+
+        TestLog.Act("the admin bans the player with a reason in several scripts, and reads the registry");
+        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{player.ProfileId}/ban", adminToken, new { reason })))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var row = (await RegistryAsync(admin, adminToken, $"q={tag}")).Items.Single();
+
+        TestLog.Assert("the reason comes back character for character");
+        row.BanReason.Should().Be(reason);
+    }
+
+    [Test]
+    public async Task Registry_ShouldRefuseABadPageSortOrSearch_UnderItsField()
+    {
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("registry-bad"), admin: true);
+
+        (await ErrorAsync(admin, adminToken, "page=0")).Field.Should().Be("page");
+        (await ErrorAsync(admin, adminToken, "sort=email")).Should().Be(("sort", "Validation.SortNotAllowed"));
+        (await ErrorAsync(admin, adminToken, "q=ab")).Field.Should().Be("q");
+        (await ErrorAsync(admin, adminToken, "status=active")).Should().Be(("status", "Request.InvalidValue"));
+        (await ErrorAsync(admin, adminToken, "status=1")).Should().Be(("status", "Request.InvalidValue"));
+    }
+
+    [Test]
+    public async Task RegistryQueries_ShouldBeServedByIndexes()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+
+        foreach (var sort in new[] { "-registeredAt", "registeredAt", "displayName", "-displayName" })
+        {
+            foreach (var status in new PlayerStatus?[] { null, PlayerStatus.Active, PlayerStatus.Pending, PlayerStatus.Banned, PlayerStatus.Deactivated })
+            {
+                await ListChecks.AssertIndexedAsync(db, Page(db, null, status, sort), "player_profiles");
+            }
+        }
+
+        var search = Page(db, "abc", null, null);
+        await ListChecks.AssertIndexedAsync(db, search, "player_profiles");
+        await ListChecks.AssertIndexedAsync(db, search, "asp_net_users");
+    }
+
+    private static IQueryable<PlayerProfile> Page(IdentityDbContext db, string? search, PlayerStatus? status, string? sort)
+        => PlayerProfileLists.AdminRegistry(db, search, status)
+            .ToOffsetQuery(PlayerProfileLists.Admin, new OffsetPageRequest(1, ListLimits.DefaultPageSize, sort));
+
+    private async Task<(Guid ProfileId, string Email)> RegisterPlayerAsync(string displayName)
+    {
+        var email = UniqueEmail("registry");
+        var userId = await RegisterAndConfirmAsync(CreateClient(), email, displayName: displayName);
+        return (await GetProfileIdByUserIdAsync(userId), email);
+    }
+
+    private static async Task<RegistryPage> RegistryAsync(HttpClient client, string token, string query)
+    {
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/admin/players?{query}", token));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<RegistryPage>())!;
+    }
+
+    private static async Task<(string Field, string Code)> ErrorAsync(HttpClient client, string token, string query)
+    {
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/admin/players?{query}", token));
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var error = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").EnumerateArray().Single();
+        return (error.GetProperty("field").GetString()!, error.GetProperty("code").GetString()!);
+    }
+
+    private sealed record RegistryPage(List<RegistryRow> Items, long TotalItems);
+
+    private sealed record RegistryRow(
+        Guid Id, string? Email, bool EmailConfirmed, string DisplayName, string Status, string? BanReason, Guid? BannedByAdminId,
+        DateTime? DeactivatedAtUtc);
+}

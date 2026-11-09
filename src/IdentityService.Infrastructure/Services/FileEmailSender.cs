@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
@@ -27,9 +28,8 @@ public sealed class FileEmailSender(
         var path = Path.Combine(directory, fileName);
         File.WriteAllText(path, confirmationUrl);
 
-        logger.LogInformation(
-            "Dev email written to {Path} for {Email}: {ConfirmationUrl}",
-            path, email, confirmationUrl);
+        // The folder only: the file is named by the address, and the link holds a token.
+        IdentityLog.DevEmailWritten(logger, directory);
 
         return Task.CompletedTask;
     }

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -27,6 +29,35 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         profile.Should().NotBeNull();
         profile!.DisplayName.Should().Be("Alice");
         profile.IsBanned.Should().BeFalse();
+        profile.IsAdmin.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task AdminBadge_ShouldFollowTheRole_AsOfTheLastSignIn()
+    {
+        TestLog.Arrange("an admin who has signed in (through the player app), and a player looking at the profile");
+        var adminClient = CreateClient();
+        var adminEmail = UniqueEmail("badge-admin");
+        var adminUserId = await RegisterAndConfirmAsync(adminClient, adminEmail);
+        await AssignAdminRoleAsync(adminUserId);
+        var adminToken = await CompleteAuthorizationCodeFlowAsync(adminClient, adminEmail);
+        var adminProfileId = await GetProfileIdByUserIdAsync(adminUserId);
+        var viewerToken = await RegisterConfirmAndGetTokenAsync(CreateClient(), UniqueEmail("badge-viewer"));
+
+        TestLog.Act("the player and the admin read the admin's profile");
+        var seenByPlayer = await GetByIdAsync(CreateClient(), viewerToken, adminProfileId);
+        var seenBySelf = await GetMeAsync(adminToken.access_token);
+
+        TestLog.Assert("the badge shows for both");
+        seenByPlayer!.IsAdmin.Should().BeTrue();
+        seenBySelf!.IsAdmin.Should().BeTrue();
+
+        TestLog.Act("the admin role is taken away and the account signs in again");
+        await RemoveAdminRoleAsync(adminUserId);
+        await CompleteAuthorizationCodeFlowAsync(CreateClient(), adminEmail);
+
+        TestLog.Assert("the badge is gone — the cached profile was evicted");
+        (await GetByIdAsync(CreateClient(), viewerToken, adminProfileId))!.IsAdmin.Should().BeFalse();
     }
 
     [Test]
@@ -76,6 +107,60 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task DisplayName_ShouldBeOnePlayersWhateverItsCase()
+    {
+        TestLog.Arrange("two players; the first takes a name");
+        var name = $"Alice-{Guid.NewGuid():N}"[..20];
+        var client = CreateClient();
+        var firstToken = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("name-first"));
+        var secondToken = await RegisterConfirmAndGetTokenAsync(CreateClient(), UniqueEmail("name-second"));
+        (await RenameAsync(client, firstToken, name)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        TestLog.Act("the second player asks for the same name in another case");
+        var taken = await RenameAsync(client, secondToken, name.ToLowerInvariant());
+
+        TestLog.Assert("refused as taken");
+        taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await taken.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
+            .Should().Be("PlayerProfile.DisplayNameTaken");
+
+        TestLog.Act("the first player changes the case of their own name");
+        var own = await RenameAsync(client, firstToken, name.ToUpperInvariant());
+
+        TestLog.Assert("the name is still theirs, as they now write it");
+        own.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GetMeAsync(firstToken))!.DisplayName.Should().Be(name.ToUpperInvariant());
+    }
+
+    [Test]
+    public async Task AnUnconfirmedAccount_ShouldNotExistForPlayers_UntilItsEmailIsConfirmed()
+    {
+        TestLog.Arrange("a player, and an account registered but not confirmed yet");
+        var viewer = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(viewer, UniqueEmail("visible-viewer"));
+        var email = UniqueEmail("visible-pending");
+        var name = UniqueDisplayName("pending");
+        var newcomer = CreateClient();
+        (await RegisterAsync(newcomer, email, displayName: name)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var confirmation = (await QueuedConfirmationEmailsAsync(email)).Single();
+        var profileId = await GetProfileIdByUserIdAsync(confirmation.UserId);
+
+        TestLog.Act("the player looks for it by id, by account and in the picker");
+        TestLog.Assert("it is nowhere — as an unknown id");
+        (await viewer.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}", token))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ByIdsAsync(viewer, token, confirmation.UserId)).Should().BeEmpty();
+        (await PickerAsync(viewer, token, name)).Should().BeEmpty();
+
+        TestLog.Act("the account confirms its e-mail");
+        (await newcomer.GetAsync(confirmation.Link)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Assert("it is everywhere at once (the earlier misses were not cached)");
+        (await GetByIdAsync(viewer, token, profileId))!.DisplayName.Should().Be(name);
+        (await ByIdsAsync(viewer, token, confirmation.UserId)).Should().ContainSingle().Which.Id.Should().Be(profileId);
+        (await PickerAsync(viewer, token, name)).Should().ContainSingle().Which.Id.Should().Be(profileId);
+    }
+
+    [Test]
     public async Task GetPlayersByIds_ResolvesProfiles()
     {
         var client = CreateClient();
@@ -121,7 +206,6 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
         var banned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
         banned!.IsBanned.Should().BeTrue();
-        banned.BanReason.Should().Be("Griefing");
 
         var unban = await adminClient.SendAsync(
             Bearer(HttpMethod.Post, $"/admin/players/{victimProfileId}/unban", adminToken));
@@ -129,6 +213,53 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
         var unbanned = await GetByIdAsync(adminClient, adminToken, victimProfileId);
         unbanned!.IsBanned.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task PublicProfile_ShouldNotTellWhyOrWhenAPlayerWasBanned()
+    {
+        TestLog.Arrange("a banned player, and another player");
+        var adminClient = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(adminClient, UniqueEmail("admin-private"), admin: true);
+        var victimUserId = await RegisterAndConfirmAsync(CreateClient(), UniqueEmail("victim-private"));
+        var victimProfileId = await GetProfileIdByUserIdAsync(victimUserId);
+        await adminClient.SendAsync(
+            Bearer(HttpMethod.Post, $"/admin/players/{victimProfileId}/ban", adminToken, new { reason = "Griefing" }));
+        var viewerClient = CreateClient();
+        var viewerToken = await RegisterConfirmAndGetTokenAsync(viewerClient, UniqueEmail("viewer-private"));
+
+        TestLog.Act("the other player reads the banned player's profile, alone and by ids");
+        var byId = await viewerClient.SendAsync(Bearer(HttpMethod.Get, $"/players/{victimProfileId}", viewerToken));
+        var byIds = await viewerClient.SendAsync(Bearer(HttpMethod.Get, $"/players/by-ids?userIds={victimUserId}", viewerToken));
+
+        TestLog.Assert("the ban shows, its reason and time do not");
+        foreach (var profile in new[]
+                 {
+                     await byId.Content.ReadFromJsonAsync<JsonElement>(),
+                     (await byIds.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Single()
+                 })
+        {
+            profile.GetProperty("isBanned").GetBoolean().Should().BeTrue();
+            profile.TryGetProperty("banReason", out _).Should().BeFalse();
+            profile.TryGetProperty("bannedAtUtc", out _).Should().BeFalse();
+        }
+    }
+
+    [Test]
+    public async Task GetPlayersByIds_ShouldResolveAtMostAHundredIds()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("resolve-many"));
+        string Query(int count) => "/players/by-ids?" + string.Join('&', Enumerable.Range(0, count).Select(_ => $"userIds={Guid.NewGuid()}"));
+
+        var hundred = await client.SendAsync(Bearer(HttpMethod.Get, Query(100), token));
+        var hundredAndOne = await client.SendAsync(Bearer(HttpMethod.Get, Query(101), token));
+
+        hundred.StatusCode.Should().Be(HttpStatusCode.OK);
+        hundredAndOne.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var error = (await hundredAndOne.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").EnumerateArray().Single();
+        error.GetProperty("field").GetString().Should().Be("userIds");
+        error.GetProperty("code").GetString().Should().Be("Validation.LessThanOrEqual");
     }
 
     [Test]
@@ -260,6 +391,25 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
     private Task<PlayerDto?> GetMeAsync(string accessToken) => SendForProfileAsync(HttpMethod.Get, "/players/me", accessToken);
 
+    private static Task<HttpResponseMessage> RenameAsync(HttpClient client, string accessToken, string displayName)
+        => client.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", accessToken, new { displayName }));
+
+    private static async Task<List<PlayerDto>> ByIdsAsync(HttpClient client, string accessToken, Guid userId)
+    {
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/players/by-ids?userIds={userId}", accessToken));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<List<PlayerDto>>())!;
+    }
+
+    private static async Task<List<PlayerDto>> PickerAsync(HttpClient client, string accessToken, string search)
+    {
+        var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/players?q={Uri.EscapeDataString(search)}", accessToken));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<PickerPage>())!.Items;
+    }
+
+    private sealed record PickerPage(List<PlayerDto> Items);
+
     private async Task<PlayerDto?> GetByIdAsync(HttpClient client, string accessToken, Guid profileId)
     {
         var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}", accessToken));
@@ -277,7 +427,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
     private sealed record PlayerDto(
         Guid Id, Guid UserId, string DisplayName, string? AvatarObjectKey,
-        DateTime RegisteredAtUtc, bool IsBanned, string? BanReason, DateTime? BannedAtUtc);
+        DateTime RegisteredAtUtc, bool IsBanned, bool IsAdmin);
 
     private sealed record PageDto(
         List<PlayerDto> Items, int Page, int PageSize, int TotalItems, int TotalPages, bool HasPrevious, bool HasNext);

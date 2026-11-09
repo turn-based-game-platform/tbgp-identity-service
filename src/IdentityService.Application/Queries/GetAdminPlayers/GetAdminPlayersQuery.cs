@@ -1,6 +1,10 @@
 using MediatR;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.IdentityService.Application.Dto;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 
-public sealed record GetAdminPlayersQuery(int Page, int PageSize) : IRequest<(List<PlayerProfileDto> Items, int TotalCount)>;
+/// <summary>A page of the admin registry: players whose name or e-mail contains <see cref="Q"/>, in <see cref="Status"/>.</summary>
+public sealed record GetAdminPlayersQuery(OffsetPageRequest Page, string? Q = null, PlayerStatus? Status = null)
+    : IRequest<OffsetPage<AdminPlayerDto>>;

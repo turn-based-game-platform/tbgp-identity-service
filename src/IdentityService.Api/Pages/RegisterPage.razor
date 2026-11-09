@@ -1,0 +1,38 @@
+<AuthLayout Title="Create an account">
+    @if (Errors.Count > 0)
+    {
+        <ul class="alert" role="alert">
+            @foreach (var error in Errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    }
+    <form method="post" action="@PageLinks.Register">
+        <AntiforgeryToken />
+        @if (ReturnUrl is not null)
+        {
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+        }
+        <label for="email">Email</label>
+        <input id="email" type="email" name="email" value="@Email" required autocomplete="email" />
+        <label for="displayName">Display name</label>
+        <input id="displayName" name="displayName" value="@DisplayName" required maxlength="50" autocomplete="nickname" />
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password" />
+        <button type="submit">Register</button>
+    </form>
+    <p>Already registered? <a href="@PageLinks.ToLogin(ReturnUrl)">Sign in</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>Where confirming the email leads back to: a local path, already checked (<see cref="ReturnUrls"/>).</summary>
+    [Parameter] public string? ReturnUrl { get; set; }
+
+    [Parameter] public string? Email { get; set; }
+
+    [Parameter] public string? DisplayName { get; set; }
+
+    /// <summary>What was wrong with the last submission. The password is never sent back.</summary>
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+}

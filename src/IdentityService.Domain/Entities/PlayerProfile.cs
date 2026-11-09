@@ -10,6 +10,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
 {
     public Guid UserId { get; private set; }
     public string DisplayName { get; private set; } = null!;
+
+    /// <summary>The display name as it is unique and ordered — whatever its case (<see cref="DisplayNames.Normalize"/>).</summary>
+    public string NormalizedDisplayName { get; private set; } = null!;
+
     public string? AvatarObjectKey { get; private set; }
     public DateTime RegisteredAtUtc { get; private set; }
 
@@ -19,12 +23,42 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? BannedAtUtc { get; private set; }
     public DateTime? UnbannedAtUtc { get; private set; }
 
+    /// <summary>
+    /// Whether the player held the admin role at their last sign-in — the admin badge other players see. The
+    /// role lives in the account system; the sign-in flow keeps this copy up to date (<see cref="SetAdmin"/>).
+    /// </summary>
+    public bool IsAdmin { get; private set; }
+
+    /// <summary>
+    /// When the last confirmation email was requested for this account. At most one goes out within the cooldown
+    /// (<see cref="RequestEmailConfirmation"/>): anyone who knows an address could otherwise flood it — and kill
+    /// its links, since every new email invalidates the ones before.
+    /// </summary>
+    public DateTime? ConfirmationEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
+    /// Whether the account is activated — until then other players do not see it at all (anyone can register an
+    /// account under any name). The account system owns the fact (a confirmed e-mail); this copy, set once by
+    /// <see cref="Activate"/> in the same transaction, lets a player list filter and index on the profile's own row.
+    /// </summary>
+    public bool IsActivated { get; private set; }
+
     // ISoftDeletable — account deactivation (set via Deactivate/Reactivate). A global query
     // filter hides deactivated profiles from reads; the login gate checks the flag explicitly
     // (bypassing the filter) so a deactivated player cannot sign in. Distinct from a ban: ban is
     // moderation (visible, admin-driven), deactivation is account lifecycle (hidden).
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
+
+    /// <summary>
+    /// Where the account stands, as the admin registry shows and filters it: a deactivation outranks a ban, a ban
+    /// outranks a pending activation.
+    /// </summary>
+    public PlayerStatus Status =>
+        IsDeleted ? PlayerStatus.Deactivated
+        : IsBanned ? PlayerStatus.Banned
+        : !IsActivated ? PlayerStatus.Pending
+        : PlayerStatus.Active;
 
     public DateTime CreatedAtUtc { get; set; }
     public string? CreatedBy { get; set; }
@@ -37,9 +71,11 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     {
         UserId = userId;
         DisplayName = displayName;
+        NormalizedDisplayName = DisplayNames.Normalize(displayName);
         RegisteredAtUtc = DateTime.UtcNow;
     }
 
+    /// <summary>A new account's profile — not activated until its e-mail is confirmed.</summary>
     public static PlayerProfile Create(Guid userId, string displayName)
     {
         return new PlayerProfile(GuidV7.NewGuid(), userId, displayName);
@@ -52,13 +88,30 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
             return DomainErrors.PlayerProfile.DisplayNameEmpty();
         }
 
-        if (displayName.Length > 50)
+        if (displayName.Length < DisplayNames.MinLength)
+        {
+            return DomainErrors.PlayerProfile.DisplayNameTooShort(displayName.Length);
+        }
+
+        if (displayName.Length > DisplayNames.MaxLength)
         {
             return DomainErrors.PlayerProfile.DisplayNameTooLong(displayName.Length);
         }
 
+        if (!DisplayNames.HasAllowedCharacters(displayName))
+        {
+            return DomainErrors.PlayerProfile.DisplayNameInvalid();
+        }
+
         DisplayName = displayName;
+        NormalizedDisplayName = DisplayNames.Normalize(displayName);
         return Result.Success();
+    }
+
+    /// <summary>Activates the account — its e-mail is confirmed; activating it again changes nothing.</summary>
+    public void Activate()
+    {
+        IsActivated = true;
     }
 
     public void SetAvatar(string objectKey)
@@ -66,14 +119,37 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         AvatarObjectKey = objectKey;
     }
 
+    /// <summary>Whether a confirmation email was requested less than <paramref name="cooldown"/> ago.</summary>
+    public bool IsConfirmationEmailCoolingDown(TimeSpan cooldown) =>
+        ConfirmationEmailRequestedAtUtc is { } last && DateTime.UtcNow - last < cooldown;
+
     /// <summary>
-    /// Requests an email confirmation message for this player. Raises a domain event
-    /// that is dispatched via the transactional outbox and handled asynchronously, so
-    /// registration never blocks on email delivery.
+    /// Requests an email confirmation message for this player — refused within the cooldown. Raises a domain
+    /// event that is dispatched via the transactional outbox and handled asynchronously, so registration never
+    /// blocks on email delivery; the request time is the state change it is saved with.
     /// </summary>
-    public void RequestEmailConfirmation(Guid userId, string email, string token)
+    public Result RequestEmailConfirmation(string email, string token, string? returnUrl, TimeSpan cooldown)
     {
-        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(userId, email, token));
+        if (IsConfirmationEmailCoolingDown(cooldown))
+        {
+            return DomainErrors.PlayerProfile.ConfirmationEmailCoolingDown(Id);
+        }
+
+        ConfirmationEmailRequestedAtUtc = DateTime.UtcNow;
+        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(UserId, email, token, returnUrl));
+        return Result.Success();
+    }
+
+    /// <summary>Brings the admin badge in line with the account's role; returns whether it changed.</summary>
+    public bool SetAdmin(bool isAdmin)
+    {
+        if (IsAdmin == isAdmin)
+        {
+            return false;
+        }
+
+        IsAdmin = isAdmin;
+        return true;
     }
 
     public Result Ban(Guid bannedByAdminId, string reason)

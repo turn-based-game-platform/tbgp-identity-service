@@ -3,11 +3,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Infrastructure.Scheduling;
 using Platform.Shared.Storage;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -27,11 +30,42 @@ public static class ServiceCollectionExtensions
 
         services.AddPlatformDbContext<IdentityDbContext>(connectionString);
 
+        // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
+        // tokens and authorizations (AddIdentityOpenIddict).
+        services.AddPlatformScheduler(configuration, connectionString);
+
         services.AddPlatformInfrastructure();
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IAccountService, AccountService>();
+
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .Validate(
+                o => Uri.TryCreate(o.DefaultReturnUrl, UriKind.Absolute, out _),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.DefaultReturnUrl)} must be an absolute URL.")
+            .Validate(
+                o => o.AccessTokenLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.AccessTokenLifetime)} must be positive.")
+            .ValidateOnStart();
+
+        // The owner to seed while the platform has none (OwnerSeeder) — from the deployment's secrets, never committed.
+        services.AddOptions<OwnerOptions>()
+            .Bind(configuration.GetSection(OwnerOptions.SectionName));
+
+        // The confirmation link's lifetime is the lifespan of the provider that issues its token.
+        services.AddOptions<DataProtectionTokenProviderOptions>()
+            .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
+
+        // ASP.NET Identity's own lockout, counted by the login gate (AccountService.ValidateLoginAsync).
+        services.AddOptions<IdentityOptions>()
+            .Configure<IOptions<AuthOptions>>((identity, auth) =>
+            {
+                identity.Lockout.AllowedForNewUsers = true;
+                identity.Lockout.MaxFailedAccessAttempts = auth.Value.Lockout.MaxFailedAttempts;
+                identity.Lockout.DefaultLockoutTimeSpan = auth.Value.Lockout.Duration;
+            });
 
         // Outbound email via the Resend SDK. The API token is read from the "Resend"
         // configuration section (user-secrets/env in real environments — never git).

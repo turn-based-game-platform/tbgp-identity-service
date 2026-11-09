@@ -14,7 +14,7 @@ public sealed class GetPlayersByIdsQueryHandler(IPlayerProfileRepository reposit
             return [];
         }
 
-        var profiles = await repository.GetByUserIdsAsync(query.UserIds, ct);
+        var profiles = await repository.GetPublicByUserIdsAsync(query.UserIds, ct);
         return profiles.Select(PlayerProfileDto.FromEntity).ToList();
     }
 }

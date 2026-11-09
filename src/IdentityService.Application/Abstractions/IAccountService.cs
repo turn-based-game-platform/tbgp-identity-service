@@ -1,4 +1,5 @@
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Application.Abstractions;
 
@@ -17,18 +18,41 @@ public interface IAccountService
     Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default);
 
     /// <summary>
-    /// Generates a one-time email confirmation token for the given user.
+    /// Generates an email confirmation token for the given user. It stays valid for its lifetime, until the
+    /// email is confirmed or a new token is issued with <see cref="RenewEmailConfirmationTokenAsync"/>.
     /// </summary>
     Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>
-    /// Confirms the user's email using the given token.
+    /// Issues a fresh email confirmation token and invalidates every one issued before it.
+    /// </summary>
+    Task<Result<string>> RenewEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>The account behind an address that still waits for confirmation, if there is one.</summary>
+    Task<UnconfirmedAccount?> FindUnconfirmedAccountAsync(string email, CancellationToken ct = default);
+
+    /// <summary>
+    /// Confirms the user's email using the given token. An address already confirmed stays confirmed whatever
+    /// the token, so opening the link again (or a mail scanner opening it first) is harmless.
     /// </summary>
     Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default);
 
     /// <summary>
     /// Validates login credentials and returns the user ID on success. Enforces the
-    /// full login gate: correct password, not banned, email confirmed.
+    /// full login gate: correct password, not locked out (too many wrong passwords — answered as a wrong password),
+    /// not banned, not deactivated, email confirmed.
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
+
+    /// <summary>The account's place in the platform's roles, read from the account system at the time of the call.</summary>
+    Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Gives the account the admin role or takes it away; holding it already (or not) is no change. The caller has
+    /// decided the account may change — this only writes it.
+    /// </summary>
+    Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default);
 }
+
+/// <summary>An account waiting for its email confirmation, with the address it registered.</summary>
+public sealed record UnconfirmedAccount(Guid UserId, string Email);
