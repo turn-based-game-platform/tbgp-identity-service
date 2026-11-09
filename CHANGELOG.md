@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**, then **1.15.0**, then **1.17.0**, then **1.17.1**, then **1.18.0**, then **1.18.1** (the migration lock is released on the connection it was taken on — a later start no longer waits for a lock left behind), then **1.19.0**, then **1.20.0**, then **1.21.0** (a rejection is logged without a stack); the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker, the platform's PostgreSQL 18.3 and Redis 8.6 — the versions the local stack runs; they ran on PostgreSQL 16 and Redis 7) and set the object storage the service now requires at start; they read the business log lines with `Microsoft.Extensions.Diagnostics.Testing` **10.11.0**.
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**, then **1.15.0**, then **1.17.0**, then **1.17.1**, then **1.18.0**, then **1.18.1** (the migration lock is released on the connection it was taken on — a later start no longer waits for a lock left behind), then **1.19.0**, then **1.20.0**, then **1.21.0** (a rejection is logged without a stack), then **1.22.0** (a test helper of the BFFs, nothing changes here); the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker, the platform's PostgreSQL 18.3 and Redis 8.6 — the versions the local stack runs; they ran on PostgreSQL 16 and Redis 7) and set the object storage the service now requires at start; they read the business log lines with `Microsoft.Extensions.Diagnostics.Testing` **10.11.0**.
 
 ## [0.2.1] - 2026-10-27
 
