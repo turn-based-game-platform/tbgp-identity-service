@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-09
+
 ### Added
 
 - **Registration and email confirmation are pages of this service**, like the sign-in page, so a password never passes through an app: `GET/POST /register`, `GET /register/sent` ("check your email"), and the link in the email now opens `GET /confirm-email` here, which confirms and leads on to sign-in (opening it again, or a mail scanner opening it first, is harmless). The return address of the sign-in flow is carried through registration and the email. `Resend:ConfirmationBaseUrl` is now this service's public address (locally `http://localhost:5100`) — **update a local `appsettings.Development.json`** that still points it at the player BFF.
