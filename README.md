@@ -11,7 +11,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `TestPostgres` / `TestImages`)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `ServiceTestContainers`)
 
 ## Architecture
 

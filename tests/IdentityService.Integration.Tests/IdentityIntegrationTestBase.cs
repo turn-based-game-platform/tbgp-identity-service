@@ -17,8 +17,6 @@ using NUnit.Framework;
 using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
-using Testcontainers.PostgreSql;
-using Testcontainers.Redis;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -36,33 +34,19 @@ public abstract class IdentityIntegrationTestBase
 {
     private const string ClientSecret = "dev-secret-change-me";
 
-    protected PostgreSqlContainer Container { get; private set; } = null!;
-    private RedisContainer _redis = null!;
+    private ServiceTestContainers _containers = null!;
     protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     [OneTimeSetUp]
     public async Task BaseOneTimeSetUp()
     {
-        // The platform's own images and UTF-8 databases (Platform.Shared.Testing), the versions the local stack runs.
-        Container = TestPostgres.Builder()
-            .WithDatabase("identity_service")
-            .WithUsername("identity_service_user")
-            .WithPassword("test")
-            .Build();
-        _redis = new RedisBuilder(TestImages.Redis).Build();
-
-        await Task.WhenAll(Container.StartAsync(), _redis.StartAsync());
+        _containers = await ServiceTestContainers.StartAsync("identity_service");
 
         Factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-                builder.UseSetting("ConnectionStrings:Default", Container.GetConnectionString());
-                builder.UseSetting("ConnectionStrings:redis", _redis.GetConnectionString());
-                // No broker here, and never the local one (a running Aspire stack has RabbitMQ on localhost: the
-                // test host would join the dev service's queues and deliver its own outbox there). Outbox messages
-                // therefore stay in the database, where the tests read the confirmation emails.
-                builder.UseSetting("RabbitMQ:Host", TestBroker.UnreachableHost);
+                // No broker here, so the outbox messages stay in the database, where the tests read the confirmation emails.
+                builder.UsePlatformTestHost(_containers.ConnectionString, _containers.RedisConnectionString);
 
                 // The object storage is required at start; no test reaches it (the avatar tests stop at validation).
                 builder.UseSetting("ObjectStorage:ServiceUrl", "http://storage.invalid");
@@ -75,8 +59,6 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("Auth:RegistrationLimit:PermitLimit", "10000");
                 ConfigureSettings(builder);
 
-                // No broker runs here, so the bus's connection retries are expected noise.
-                builder.ConfigureLogging(logging => logging.AddPlatformTestLogging("MassTransit"));
                 builder.ConfigureTestServices(services =>
                 {
                     services.AddSingleton<IStartupFilter, ClientAddressFromHeader>();
@@ -96,14 +78,9 @@ public abstract class IdentityIntegrationTestBase
             await Factory.DisposeAsync();
         }
 
-        if (Container is not null)
+        if (_containers is not null)
         {
-            await Container.DisposeAsync();
-        }
-
-        if (_redis is not null)
-        {
-            await _redis.DisposeAsync();
+            await _containers.DisposeAsync();
         }
     }
 
