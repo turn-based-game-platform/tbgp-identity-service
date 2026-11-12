@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Pinned the transitive `Microsoft.AspNetCore.WebUtilities`, pulled by `Resend`, to **10.0.15** (GHSA-x33c-w48q-qrgc, CVE-2026-114149: multipart form processing could bypass the header-count limit — a denial of service). The latest `Resend` still allows 10.0.12, so updating it would not help.
 - Moved the .NET packages to the security servicing release **10.0.15** (from 10.0.13), the pinned `System.Security.Cryptography.Pkcs` and `.Xml` and the local `dotnet-ef` tool with them.
+- Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here).
 
 ## [0.3.0] - 2026-11-09
 
