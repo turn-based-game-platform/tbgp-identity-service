@@ -45,6 +45,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `Clients:UserBff:RedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in and their secret, the values each BFF reads too |
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
 | `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
+| `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
 | `Owner:Email`, `Owner:Password`, `Owner:DisplayName` | The owner to seed while the platform has none — required in Production until then |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
