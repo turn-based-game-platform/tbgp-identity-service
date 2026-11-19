@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
@@ -49,9 +51,6 @@ public static class OpenIddictServiceCollectionExtensions
                 options.AllowAuthorizationCodeFlow()
                     .RequireProofKeyForCodeExchange()
                     .AllowRefreshTokenFlow();
-
-                options.AddDevelopmentEncryptionCertificate()
-                    .AddDevelopmentSigningCertificate();
 
                 options.UseAspNetCore();
 
@@ -103,6 +102,15 @@ public static class OpenIddictServiceCollectionExtensions
         // TLS off, the proxy is trusted in ForwardedHeaders, so a request it forwarded counts as the browser's https.
         services.AddOptions<OpenIddictServerOptions>()
             .Configure<IOptions<AuthOptions>>((server, auth) => server.Issuer = new Uri(auth.Value.PublicAddress, UriKind.Absolute));
+        // The keys of the tokens come from the settings, the same in every instance and across restarts: a new container
+        // keeps reading the refresh tokens and codes it issued, and the services keep the key set they fetched.
+        services.AddOptions<OpenIddictServerOptions>()
+            .Configure<IOptions<AuthOptions>>((server, auth) =>
+            {
+                server.SigningCredentials.Add(new SigningCredentials(RsaKey(auth.Value.Keys.Signing), SecurityAlgorithms.RsaSha256));
+                server.EncryptionCredentials.Add(new EncryptingCredentials(
+                    RsaKey(auth.Value.Keys.Encryption), SecurityAlgorithms.RsaOAEP, SecurityAlgorithms.Aes256CbcHmacSha512));
+            });
         services.AddOptions<OpenIddictServerAspNetCoreOptions>()
             .Configure<IOptions<AuthOptions>>((aspNetCore, auth) =>
                 aspNetCore.DisableTransportSecurityRequirement = !auth.Value.IsPublicAddressHttps);
@@ -119,5 +127,15 @@ public static class OpenIddictServiceCollectionExtensions
         services.AddScoped<IAuthorizationHandler, OwnerAuthorizationHandler>();
 
         return services;
+    }
+
+    /// <summary>An RSA key from its PEM, named by its RFC 7638 thumbprint — a stable key id across restarts.</summary>
+    private static RsaSecurityKey RsaKey(string pem)
+    {
+        var rsa = RSA.Create();
+        rsa.ImportFromPem(pem);
+        var key = new RsaSecurityKey(rsa);
+        key.KeyId = Base64UrlEncoder.Encode(key.ComputeJwkThumbprint());
+        return key;
     }
 }

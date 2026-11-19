@@ -14,6 +14,9 @@ public sealed class AuthOptions
     /// </summary>
     public string PublicAddress { get; init; } = string.Empty;
 
+    /// <summary>The keys of this service's tokens — the deployment's secrets; checked at startup.</summary>
+    public TokenKeys Keys { get; init; } = new();
+
     /// <summary>Whether <see cref="PublicAddress"/> is https: the endpoints then take only https requests.</summary>
     public bool IsPublicAddressHttps =>
         Uri.TryCreate(PublicAddress, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps;
@@ -52,6 +55,16 @@ public sealed class AuthOptions
 
     /// <summary>Registrations and requests for the confirmation email again, together, per client address.</summary>
     public AttemptLimit RegistrationLimit { get; init; } = new() { PermitLimit = 5, Window = TimeSpan.FromMinutes(15) };
+}
+
+/// <summary>The RSA private keys of the tokens, in PEM: the same in every instance and across restarts.</summary>
+public sealed class TokenKeys
+{
+    /// <summary>Signs every token; the services check the signature by its public part, published in the key set.</summary>
+    public string Signing { get; init; } = string.Empty;
+
+    /// <summary>Encrypts the tokens only this service reads back: the authorization codes and the refresh tokens.</summary>
+    public string Encryption { get; init; } = string.Empty;
 }
 
 public sealed class LockoutLimit

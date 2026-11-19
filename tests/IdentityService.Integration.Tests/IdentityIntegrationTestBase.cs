@@ -34,6 +34,18 @@ public abstract class IdentityIntegrationTestBase
 {
     private const string ClientSecret = "dev-secret-change-me";
 
+    /// <summary>The run's key that signs the tokens (an RSA private key in PEM).</summary>
+    protected static readonly string SigningKey = NewRsaKey();
+
+    /// <summary>The run's key that encrypts the codes and the refresh tokens.</summary>
+    protected static readonly string EncryptionKey = NewRsaKey();
+
+    private static string NewRsaKey()
+    {
+        using var rsa = RSA.Create(2048);
+        return rsa.ExportRSAPrivateKeyPem();
+    }
+
     private ServiceTestContainers _containers = null!;
     protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
@@ -57,6 +69,10 @@ public abstract class IdentityIntegrationTestBase
                 // the test server's, local and plain http: the deployment's environment.
                 builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
                 builder.UseSetting("Auth:PublicAddress", "http://localhost");
+
+                // The keys of the tokens, made for this run in memory.
+                builder.UseSetting("Auth:Keys:Signing", SigningKey);
+                builder.UseSetting("Auth:Keys:Encryption", EncryptionKey);
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);

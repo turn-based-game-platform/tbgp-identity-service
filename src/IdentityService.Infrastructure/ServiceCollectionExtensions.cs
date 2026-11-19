@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -44,6 +45,12 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => Uri.TryCreate(o.PublicAddress, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address),
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.PublicAddress)} must be {PublicAddress.Requirement}.")
+            .Validate(
+                o => IsRsaPrivateKey(o.Keys.Signing),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.Keys)}:{nameof(TokenKeys.Signing)} must be an RSA private key in PEM.")
+            .Validate(
+                o => IsRsaPrivateKey(o.Keys.Encryption),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.Keys)}:{nameof(TokenKeys.Encryption)} must be an RSA private key in PEM.")
             .Validate(
                 o => Uri.TryCreate(o.DefaultReturnUrl, UriKind.Absolute, out _),
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.DefaultReturnUrl)} must be an absolute URL.")
@@ -116,6 +123,28 @@ public static class ServiceCollectionExtensions
             .AddDefaultTokenProviders();
 
         return services;
+    }
+
+    private static bool IsRsaPrivateKey(string pem)
+    {
+        if (string.IsNullOrWhiteSpace(pem))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(pem);
+
+            // A public key imports too; only a private one can sign and decrypt.
+            _ = rsa.ExportParameters(includePrivateParameters: true);
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or CryptographicException)
+        {
+            return false;
+        }
     }
 
     private static bool IsPublicAddress(string value) =>
