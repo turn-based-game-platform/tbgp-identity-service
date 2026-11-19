@@ -34,6 +34,9 @@ public static class ServiceCollectionExtensions
         // tokens and authorizations (AddIdentityOpenIddict).
         services.AddPlatformScheduler(configuration);
 
+        // The Data Protection key ring in this database, under the certificate of the settings.
+        services.AddKeyRingInDatabase(configuration);
+
         services.AddPlatformInfrastructure();
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
@@ -40,10 +41,22 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>The run's key that encrypts the codes and the refresh tokens.</summary>
     protected static readonly string EncryptionKey = NewRsaKey();
 
+    /// <summary>The run's certificate of the Data Protection key ring and its private key.</summary>
+    protected static readonly (string Certificate, string Key) KeyRingCertificate = NewCertificate("CN=identity-service key ring");
+
     private static string NewRsaKey()
     {
         using var rsa = RSA.Create(2048);
         return rsa.ExportRSAPrivateKeyPem();
+    }
+
+    /// <summary>A self-signed certificate and its RSA private key, both in PEM.</summary>
+    protected static (string Certificate, string Key) NewCertificate(string subject)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
+        return (certificate.ExportCertificatePem(), rsa.ExportRSAPrivateKeyPem());
     }
 
     private ServiceTestContainers _containers = null!;
@@ -73,6 +86,10 @@ public abstract class IdentityIntegrationTestBase
                 // The keys of the tokens, made for this run in memory.
                 builder.UseSetting("Auth:Keys:Signing", SigningKey);
                 builder.UseSetting("Auth:Keys:Encryption", EncryptionKey);
+
+                // The certificate the Data Protection keys are encrypted under in the database, made for this run in memory.
+                builder.UseSetting("DataProtection:Certificate", KeyRingCertificate.Certificate);
+                builder.UseSetting("DataProtection:CertificateKey", KeyRingCertificate.Key);
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
@@ -248,11 +265,19 @@ public abstract class IdentityIntegrationTestBase
     {
         await LoginAsync(client, email, password);
 
-        var (verifier, challenge) = GeneratePkce();
-        var response = await client.GetAsync(
-            $"/connect/authorize?client_id={bff.ClientId}&redirect_uri={Uri.EscapeDataString(bff.RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(bff.Scope)}&code_challenge={challenge}&code_challenge_method=S256");
+        var (path, verifier) = AuthorizationRequest(bff);
+        var response = await client.GetAsync(path);
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         return (response, verifier);
+    }
+
+    /// <summary>A BFF client's authorization request with a fresh PKCE challenge, and the verifier that redeems its code.</summary>
+    protected static (string Path, string Verifier) AuthorizationRequest(BffClient bff)
+    {
+        var (verifier, challenge) = GeneratePkce();
+        return (
+            $"/connect/authorize?client_id={bff.ClientId}&redirect_uri={Uri.EscapeDataString(bff.RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(bff.Scope)}&code_challenge={challenge}&code_challenge_method=S256",
+            verifier);
     }
 
     /// <summary>Full Authorization Code + PKCE flow through the real endpoints (the player app unless

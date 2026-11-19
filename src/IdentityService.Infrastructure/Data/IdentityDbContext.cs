@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MassTransit;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -11,11 +12,14 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data;
 /// <summary>
 /// Identity + OpenIddict + product data context. Hosts ASP.NET Core Identity users/roles
 /// (the account system behind <see cref="PlayerProfile.UserId"/>) alongside the product
-/// <see cref="PlayerProfile"/> aggregate and the MassTransit transactional outbox.
+/// <see cref="PlayerProfile"/> aggregate, the MassTransit transactional outbox and the Data Protection key ring.
 /// </summary>
-public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>
+public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {
     public DbSet<PlayerProfile> PlayerProfiles => Set<PlayerProfile>();
+
+    /// <summary>The Data Protection keys, each encrypted under the key ring's certificate (<see cref="Auth.KeyRing"/>).</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public IdentityDbContext(DbContextOptions<IdentityDbContext> options) : base(options) { }
 

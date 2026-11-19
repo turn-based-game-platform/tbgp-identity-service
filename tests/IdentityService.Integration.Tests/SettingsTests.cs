@@ -6,8 +6,8 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// The committed settings hold only the service's behaviour: the database, Redis, the broker, the object storage, the
-/// player app's address, the email provider, the owner and Seq are the deployment's environment, which comes from its
-/// environment file.
+/// public addresses, the keys and the key ring's certificate, the BFFs' clients, the email provider, the owner and Seq are
+/// the deployment's environment, which comes from its environment file.
 /// </summary>
 [TestFixture]
 public sealed class SettingsTests
