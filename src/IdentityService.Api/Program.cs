@@ -19,6 +19,10 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
 
+    // First: the deployment's environment (addresses, connection strings, secrets) is the last configuration layer,
+    // and every registration below reads its settings when it is added.
+    builder.UsePlatformEnvironmentFile();
+
     builder.UsePlatformSerilog();
 
     builder.Services.AddEndpointsApiExplorer();

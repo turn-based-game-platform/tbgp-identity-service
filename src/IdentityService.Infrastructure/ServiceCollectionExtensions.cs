@@ -25,14 +25,12 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddIdentityInfrastructure(
         this IServiceCollection services, IConfiguration configuration, IWebHostEnvironment environment)
     {
-        var connectionString = configuration.GetConnectionString("Default")
-            ?? throw new InvalidOperationException("Connection string 'Default' is required.");
-
-        services.AddPlatformDbContext<IdentityDbContext>(connectionString);
+        // The database of ConnectionStrings:Default, read and checked by the registration itself.
+        services.AddPlatformDbContext<IdentityDbContext>(configuration);
 
         // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
         // tokens and authorizations (AddIdentityOpenIddict).
-        services.AddPlatformScheduler(configuration, connectionString);
+        services.AddPlatformScheduler(configuration);
 
         services.AddPlatformInfrastructure();
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
