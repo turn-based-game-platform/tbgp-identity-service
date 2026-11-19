@@ -46,8 +46,13 @@ try
     builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
     builder.Services.AddAntiforgery();
-    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints.
+    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints, under the
+    // brand of the deployment's environment.
     builder.Services.AddRazorComponents();
+    builder.Services.AddOptions<BrandingOptions>()
+        .Bind(builder.Configuration.GetSection(BrandingOptions.SectionName))
+        .Validate(o => !string.IsNullOrWhiteSpace(o.Name), $"{BrandingOptions.SectionName}:{nameof(BrandingOptions.Name)} is required.")
+        .ValidateOnStart();
     builder.Services.AddAttemptLimits();
 
     var app = builder.Build();

@@ -95,6 +95,9 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("DataProtection:Certificate", KeyRingCertificate.Certificate);
                 builder.UseSetting("DataProtection:CertificateKey", KeyRingCertificate.Key);
 
+                // The brand on the account pages.
+                builder.UseSetting("Branding:Name", "Test Platform");
+
                 // The email provider: its stub, with the key the stub accepts.
                 builder.UseSetting("Resend:ApiUrl", EmailProvider.Url);
                 builder.UseSetting("Resend:ApiKey", ResendStub.ApiKey);
