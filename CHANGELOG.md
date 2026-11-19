@@ -88,6 +88,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   storage reads), and no test reached the storage. The service now creates its bucket at start, and the tests run on a
   real one. The object key no longer takes the client's file name.
 
+### Security
+
+- **Each package is restored from one source only** (`packageSourceMapping` in `nuget.config`): `Platform.Shared.*`
+  from the platform's feed, `TurnBasedGame.*` from the product's, everything else from nuget.org — the image's build
+  too. NuGet took a package from whichever source answered first, so the same id and version published on nuget.org
+  could have reached a build (the warning NU1507 said so).
+
 ### Dependencies
 
 - Pinned the transitive `Microsoft.AspNetCore.WebUtilities`, pulled by `Resend`, to **10.0.15** (GHSA-x33c-w48q-qrgc, CVE-2026-114149: multipart form processing could bypass the header-count limit — a denial of service). The latest `Resend` still allows 10.0.12, so updating it would not help.
