@@ -87,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An avatar could never be uploaded:** nothing created its bucket (the local stack's setting for it is not one its
   storage reads), and no test reached the storage. The service now creates its bucket at start, and the tests run on a
   real one. The object key no longer takes the client's file name.
+- **The tests read the email stub's journal through values it may leave out** (CS8602 ×8): a missing request or answer
+  would have surfaced as a null deep in an assertion. The stub hands out its journal as exchanges — a request and its
+  answer, both required — and an incomplete entry stops the test at once.
 
 ### Security
 
@@ -97,6 +100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
+- Pinned the transitive `Humanizer` of the tests to **3.0.10**: WireMock's templating takes it at 2.14.1 or later, and
+  its lowest, 2.14.1, brings language packs that require `Humanizer.Core` 2.14.1 exactly, while `JsonSchema.Net` requires
+  `Humanizer.Core` 3.0.10 — the core and its language packs did not match (NU1608 ×48).
 - Pinned the transitive `Microsoft.AspNetCore.WebUtilities`, pulled by `Resend`, to **10.0.15** (GHSA-x33c-w48q-qrgc, CVE-2026-114149: multipart form processing could bypass the header-count limit — a denial of service). The latest `Resend` still allows 10.0.12, so updating it would not help.
 - Moved the .NET packages to the security servicing release **10.0.15** (from 10.0.13), the pinned `System.Security.Cryptography.Pkcs` and `.Xml` and the local `dotnet-ef` tool with them.
 - Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0**
