@@ -30,7 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at start. Needs the regenerated `InitialCreate` (reset the local database once).
 - **The email provider's stub as an image** (`stubs/resend/Dockerfile`): WireMock.Net 2.30.0, the version the tests
   run in process, with the very mappings they answer by, run by an unprivileged user — for a deployment without this
-  repository (the platform's compose on localhost and its CI). The main pipeline is to publish it with the service.
+  repository (the platform's compose on localhost and its CI). The main pipeline is to publish it with the service. A
+  mapping answers by itself — a status, headers and a JSON body, never a proxy or a webhook — so the stub calls
+  nowhere, which the tests check.
 
 ### Changed
 
