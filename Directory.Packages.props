@@ -83,6 +83,10 @@
     <PackageVersion Include="WireMock.Net" Version="2.30.0" />
     <PackageVersion Include="JsonSchema.Net" Version="9.7.0" />
     <PackageVersion Include="JsonSchema.Net.OpenApi" Version="5.1.0" />
+    <!-- Humanizer whole at one version: WireMock's templating takes the Humanizer package at 2.14.1 or later (its lowest,
+         2.14.1, brings language packs that require Humanizer.Core 2.14.1 exactly), while JsonSchema.Net requires
+         Humanizer.Core 3.0.10 — so the core and its language packs would not match (NU1608) -->
+    <PackageVersion Include="Humanizer" Version="3.0.10" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.11.0" />
