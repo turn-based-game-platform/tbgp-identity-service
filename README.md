@@ -7,7 +7,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 - **Runtime:** .NET 10, C# 14
 - **Auth:** OpenIddict 7.7.2, ASP.NET Core Identity, JWT Bearer
 - **Database:** PostgreSQL 18; 17 at least — the built-in `C.UTF-8` collation (EF Core 10.0, Npgsql), xmin concurrency
-- **Storage:** MinIO (S3-compatible API via `Platform.Shared.Storage`)
+- **Storage:** any S3-compatible object storage through `Platform.Shared.Storage` (Garage in the tests, the local stack and production); avatars re-encoded with SkiaSharp
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
