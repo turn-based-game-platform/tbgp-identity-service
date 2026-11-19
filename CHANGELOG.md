@@ -15,12 +15,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The main pipeline: a merge to `main` runs the gate again, pushes the image to GHCR (tags: the version and
   `sha-<commit>`) and puts the annotated tag `vX.Y.Z`, naming the image digest, on the merge commit; a version already
   tagged stops the run, so every merge to `main` carries a new version.
+- **The Data Protection key ring lives in the database** — the keys behind the sign-in cookie, the anti-forgery tokens
+  and the tokens of the emailed links: a table of its own, each key encrypted under the certificate of
+  `DataProtection:Certificate` and `DataProtection:CertificateKey` (PEM, checked at start), the application name
+  `identity-service`. A sign-in or a link one instance issued another reads, a restart loses none of them, and a copy of
+  the database alone forges nothing; the ring lived in a folder of the process, lost with its container. Needs the
+  regenerated `InitialCreate` (reset the local database once).
+
+### Changed
+
+- **The deployment's environment comes from an environment file** (`Platform.Shared.*` **1.25.0**):
+  `/run/secrets/environment.json`, shaped like `appsettings.json` and read over it, required in Production; the local
+  stack gives the same keys as environment variables. The committed `appsettings.json` holds only the service's
+  behaviour and no longer carries local addresses, so a deployment without its environment does not start: a missing
+  or invalid value stops the start, naming its key. The database's registration reads and checks its connection string,
+  Redis is read from `ConnectionStrings:redis` only. **Breaking** for a local setup that relied on the committed
+  addresses.
+- **Seq is named by the environment** (`Serilog:WriteTo:Seq`: `Name`, `Args:serverUrl`) and required in Production; the
+  committed settings name only the console, and the tests ship their logs nowhere.
+- **One public address, `Auth:PublicAddress`:** the issuer of the tokens, whatever address a request came in by (a BFF
+  in the deployment's network and a browser at the edge see one issuer), and the base of the confirmation link —
+  `Resend:ConfirmationBaseUrl` is gone (**breaking** for a configuration that set it). Its scheme decides whether
+  `/connect/*` takes only https: an https address requires it, plain http is allowed only for a local address, and
+  anything else stops the start; the requirement used to be lifted everywhere, production included. Behind an edge
+  proxy that takes TLS off, the proxy must be trusted in `ForwardedHeaders`.
+- **The BFFs' clients come from the settings** (`Clients:UserBff`, `Clients:AdminBff`: `RedirectUri`, `ClientSecret`,
+  checked at start): the seeder creates a missing client and brings an existing one up to the settings at every start,
+  so a new return address or secret is a change of the environment and a restart, never an edit of the database. Both
+  were in code.
+- **The keys of the tokens come from the settings** (`Auth:Keys:Signing`, `Auth:Keys:Encryption`: RSA private keys in
+  PEM, checked at start): the same in every instance and across restarts, so the codes and refresh tokens one instance
+  issued another reads and the key set the services fetched stays valid; a key's id is its RFC 7638 thumbprint.
+  OpenIddict's development certificates are gone.
 
 ### Dependencies
 
 - Pinned the transitive `Microsoft.AspNetCore.WebUtilities`, pulled by `Resend`, to **10.0.15** (GHSA-x33c-w48q-qrgc, CVE-2026-114149: multipart form processing could bypass the header-count limit — a denial of service). The latest `Resend` still allows 10.0.12, so updating it would not help.
 - Moved the .NET packages to the security servicing release **10.0.15** (from 10.0.13), the pinned `System.Security.Cryptography.Pkcs` and `.Xml` and the local `dotnet-ef` tool with them.
-- Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here).
+- Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0**
+  (the environment file, https by the address's scheme, Seq required in Production — above).
+- Added `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` **10.0.15** (the key ring in the database).
 
 ## [0.3.0] - 2026-11-09
 
