@@ -14,11 +14,26 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 [TestFixture]
 public sealed class ResendStubContractTests
 {
+    // What a mapping may hold: a request it matches and an answer of its own — a status, headers and a JSON body. Not a
+    // proxy to elsewhere, not a webhook: the stub calls nowhere, wherever it runs.
+    private static readonly string[] MappingKeys = ["Title", "Description", "Priority", "Request", "Response"];
+    private static readonly string[] ResponseKeys = ["StatusCode", "Headers", "BodyAsJson"];
+
     private static IEnumerable<TestCaseData> Mappings() =>
         Directory.EnumerateFiles(ResendStub.MappingsFolder, "*.json")
             .Select(Path.GetFileName)
             .Order(StringComparer.Ordinal)
             .Select(file => new TestCaseData(file).SetArgDisplayNames(file!));
+
+    [TestCaseSource(nameof(Mappings))]
+    public void EachMappingOfTheStub_ShouldAnswerByItself_CallingNowhere(string file)
+    {
+        using var mapping = JsonDocument.Parse(File.ReadAllText(Path.Combine(ResendStub.MappingsFolder, file)));
+
+        mapping.RootElement.EnumerateObject().Select(property => property.Name).Should().BeSubsetOf(MappingKeys);
+        mapping.RootElement.GetProperty("Response").EnumerateObject().Select(property => property.Name)
+            .Should().BeSubsetOf(ResponseKeys);
+    }
 
     [TestCaseSource(nameof(Mappings))]
     public void EachAnswerOfTheStub_ShouldComplyWithTheProvidersContract(string file)
