@@ -14,7 +14,7 @@ public sealed record AdminPlayerDto
     public string? Email { get; init; }
     public bool EmailConfirmed { get; init; }
     public string DisplayName { get; init; } = null!;
-    public string? AvatarObjectKey { get; init; }
+    public string? AvatarVersion { get; init; }
     public DateTime RegisteredAtUtc { get; init; }
     public PlayerStatus Status { get; init; }
     public bool IsAdmin { get; init; }
@@ -31,7 +31,7 @@ public sealed record AdminPlayerDto
         Email = entry.Email,
         EmailConfirmed = entry.EmailConfirmed,
         DisplayName = entry.Profile.DisplayName,
-        AvatarObjectKey = entry.Profile.AvatarObjectKey,
+        AvatarVersion = entry.Profile.AvatarVersion,
         RegisteredAtUtc = entry.Profile.RegisteredAtUtc,
         Status = entry.Profile.Status,
         IsAdmin = entry.Profile.IsAdmin,

@@ -12,6 +12,7 @@ using Platform.Shared.Storage;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
+using TurnBasedGame.IdentityService.Application.Avatars;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -108,8 +109,9 @@ public static class ServiceCollectionExtensions
             });
         services.AddScoped<IEmailSender, ResendEmailSender>();
 
-        // Avatar storage (MinIO/S3 via Platform.Shared.Storage).
-        services.AddPlatformObjectStorage(configuration);
+        // The avatars: their bucket, created at start, and their images, made on Skia.
+        services.AddPlatformObjectStorage(configuration, StorageBuckets.IdentityService);
+        services.AddSingleton<IAvatarImages, SkiaAvatarImages>();
 
         // ASP.NET Core Identity (account system behind PlayerProfile.UserId).
         services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>

@@ -65,10 +65,14 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>The email provider's stub the service sends to (its answers are the repository's mappings).</summary>
     protected ResendStub EmailProvider { get; private set; } = null!;
 
+    /// <summary>The object storage the service keeps its avatars in.</summary>
+    protected TestObjectStorage ObjectStorage { get; private set; } = null!;
+
     [OneTimeSetUp]
     public async Task BaseOneTimeSetUp()
     {
         _containers = await ServiceTestContainers.StartAsync("identity_service");
+        ObjectStorage = await TestObjectStorage.StartAsync();
         EmailProvider = new ResendStub();
 
         Factory = new WebApplicationFactory<Program>()
@@ -77,10 +81,8 @@ public abstract class IdentityIntegrationTestBase
                 // No broker here, so the outbox messages stay in the database, where the tests read the confirmation emails.
                 builder.UsePlatformTestHost(_containers.ConnectionString, _containers.RedisConnectionString);
 
-                // The object storage is required at start; no test reaches it (the avatar tests stop at validation).
-                builder.UseSetting("ObjectStorage:ServiceUrl", "http://storage.invalid");
-                builder.UseSetting("ObjectStorage:AccessKey", "test");
-                builder.UseSetting("ObjectStorage:SecretKey", "test");
+                // The object storage: the platform's own (Garage); the service makes its bucket at start.
+                ObjectStorage.ApplyTo(builder);
 
                 // Where a sign-in without a return address lands (the player app), and this service's own public address —
                 // the test server's, local and plain http: the deployment's environment.
@@ -139,6 +141,11 @@ public abstract class IdentityIntegrationTestBase
         if (_containers is not null)
         {
             await _containers.DisposeAsync();
+        }
+
+        if (ObjectStorage is not null)
+        {
+            await ObjectStorage.DisposeAsync();
         }
 
         EmailProvider?.Dispose();

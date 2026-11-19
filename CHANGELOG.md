@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `identity-service`. A sign-in or a link one instance issued another reads, a restart loses none of them, and a copy of
   the database alone forges nothing; the ring lived in a folder of the process, lost with its container. Needs the
   regenerated `InitialCreate` (reset the local database once).
+- **An avatar is kept in three sizes and read through the service** (`GET /players/{id}/avatar?size=64|128|256&v=`):
+  an upload is read by its content — JPEG, PNG or WebP, whatever type the client claims — its dimensions checked from
+  its header before it is decoded, and encoded anew as WebP in 64, 128 and 256 pixels, so no metadata (a photo's
+  location) and nothing embedded is kept. The images live in the object storage under their version, a short hash of
+  their content, which the profile names (`avatarVersion`): at that version the answer is cached by a browser for good
+  (`immutable`), otherwise it is checked each time; a new avatar removes the previous one. The service creates its bucket
+  at start. Needs the regenerated `InitialCreate` (reset the local database once).
 
 ### Changed
 
@@ -60,6 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Creating or changing an email template needs its `variables`** (an empty list for none), else a 400 under
   `variables` — **breaking** for a client that left them out: the SDK sent a null the provider's contract does not
   allow, and an empty list in a change would have cleared the template's variables.
+- **An avatar is at most 512 KB and 1024×1024 pixels** (it was 2 MB): the player app crops and shrinks a picture before
+  it sends it. The profile names the avatar's version (`avatarVersion`) instead of its object key (`avatarObjectKey`),
+  and an upload answers `{ avatarVersion }` — **breaking** for a client that read the key.
+- **The object storage's region is required** (`ObjectStorage:Region`, `Platform.Shared.*` **1.26.0**): requests are
+  signed for the region the storage is configured with.
 
 ### Fixed
 
@@ -67,6 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   404, 422 and 502 never happened (the tests replaced the SDK with a substitute that did not throw), and a failed
   confirmation email surfaced as the SDK's own exception. The SDK now reports a failure in its response, which the
   routes and the sender read.
+- **An avatar could never be uploaded:** nothing created its bucket (the local stack's setting for it is not one its
+  storage reads), and no test reached the storage. The service now creates its bucket at start, and the tests run on a
+  real one. The object key no longer takes the client's file name.
 
 ### Dependencies
 
@@ -75,6 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0**
   (the environment file, https by the address's scheme, Seq required in Production — above).
 - Added `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` **10.0.15** (the key ring in the database).
+- Bumped `Platform.Shared.*` to **1.26.0** (the object storage: the service's bucket made at start, objects read with
+  their type, the region). Added `SkiaSharp` **4.157.0** with its native part for Linux without system dependencies
+  (the avatars' images; it loads in the chiseled runtime image).
 - Tests: added `WireMock.Net` **2.30.0** (the email provider's stub), `JsonSchema.Net` **9.7.0** and
   `JsonSchema.Net.OpenApi` **5.1.0** (its check against the provider's OpenAPI document); removed `NSubstitute`.
 

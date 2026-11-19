@@ -44,7 +44,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         builder.Property(x => x.NormalizedDisplayName).IsRequired().HasMaxLength(DisplayNames.MaxLength).UseCollation("C");
         builder.HasIndex(x => x.NormalizedDisplayName).IsUnique();
 
-        builder.Property(x => x.AvatarObjectKey).HasMaxLength(500);
+        builder.Property(x => x.AvatarVersion).HasMaxLength(32);
         builder.Property(x => x.RegisteredAtUtc).IsRequired();
 
         builder.Property(x => x.IsActivated).IsRequired().HasColumnName(IsActivatedColumn);

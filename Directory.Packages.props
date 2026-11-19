@@ -6,17 +6,17 @@
 
   <ItemGroup>
     <!-- Platform Shared -->
-    <PackageVersion Include="Platform.Shared.Kernel" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Contracts" Version="1.25.0" />
+    <PackageVersion Include="Platform.Shared.Kernel" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Contracts" Version="1.26.0" />
     <PackageVersion Include="TurnBasedGame.Contracts" Version="1.1.0" />
-    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Web" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Security" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Messaging" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Storage" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Caching" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Validation" Version="1.25.0" />
-    <PackageVersion Include="Platform.Shared.Testing" Version="1.25.0" />
+    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Web" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Security" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Messaging" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Storage" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Caching" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Validation" Version="1.26.0" />
+    <PackageVersion Include="Platform.Shared.Testing" Version="1.26.0" />
 
     <!-- ASP.NET Core -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
@@ -73,6 +73,10 @@
     <PackageVersion Include="NUnit" Version="4.3.2" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <PackageVersion Include="NUnit3TestAdapter" Version="4.6.0" />
+    <!-- The avatars' images: decoded, cut and encoded again as WebP (Skia, MIT); the native part for Linux without
+         system dependencies (fontconfig), so it loads in the chiseled runtime image -->
+    <PackageVersion Include="SkiaSharp" Version="4.157.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.157.0" />
     <PackageVersion Include="FluentAssertions" Version="7.2.2" />
     <!-- The email provider's stub in process (the local stack runs the same version's image) and the check of its answers
          against the provider's published OpenAPI document -->

@@ -160,7 +160,7 @@ public partial class InitialCreate : Migration
                 user_id = table.Column<Guid>(type: "uuid", nullable: false),
                 display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
                 normalized_display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, collation: "C"),
-                avatar_object_key = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                avatar_version = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
                 registered_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                 is_banned = table.Column<bool>(type: "boolean", nullable: false),
                 ban_reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),

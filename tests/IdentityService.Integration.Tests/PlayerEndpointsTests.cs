@@ -426,7 +426,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
     }
 
     private sealed record PlayerDto(
-        Guid Id, Guid UserId, string DisplayName, string? AvatarObjectKey,
+        Guid Id, Guid UserId, string DisplayName, string? AvatarVersion,
         DateTime RegisteredAtUtc, bool IsBanned, bool IsAdmin);
 
     private sealed record PageDto(
