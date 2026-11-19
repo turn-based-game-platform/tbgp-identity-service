@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The email provider's settings are checked at start** (`Resend:ApiUrl` — https, or plain http only when local;
   `ApiKey`; `SenderEmail`; `ConfirmationTemplateId`): a missing or invalid value stops the start, naming its key — an
   empty key surfaced only at the first email, and the SDK then silently took the `RESEND_API_KEY` variable instead.
+- **The account pages carry the platform's brand from the settings** (`Branding:Name`, checked at start): in every
+  page's title and above its heading — the code and the image carry no brand.
 - **Creating or changing an email template needs its `variables`** (an empty list for none), else a 400 under
   `variables` — **breaking** for a client that left them out: the SDK sent a null the provider's contract does not
   allow, and an empty list in a change would have cleared the template's variables.
