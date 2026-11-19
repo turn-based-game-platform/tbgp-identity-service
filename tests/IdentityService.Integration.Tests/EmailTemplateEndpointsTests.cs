@@ -63,10 +63,10 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
             .StatusCode.Should().Be(HttpStatusCode.OK);
 
         TestLog.Assert("both requests the provider got comply with its contract");
-        var created = EmailProvider.Requests.Last(entry => entry.RequestMessage is { Method: "POST", Path: "/templates" });
-        var changed = EmailProvider.Requests.Last(entry => entry.RequestMessage is { Method: "PATCH", Path: $"/templates/{Template}" });
-        ResendContract.CheckRequest("templates/create", JsonDocument.Parse(created.RequestMessage.Body!).RootElement).Should().BeEmpty();
-        ResendContract.CheckRequest("templates/update", JsonDocument.Parse(changed.RequestMessage.Body!).RootElement).Should().BeEmpty();
+        var created = EmailProvider.Requests.Last(exchange => exchange.Request is { Method: "POST", Path: "/templates" });
+        var changed = EmailProvider.Requests.Last(exchange => exchange.Request is { Method: "PATCH", Path: $"/templates/{Template}" });
+        ResendContract.CheckRequest("templates/create", JsonDocument.Parse(created.Request.Body!).RootElement).Should().BeEmpty();
+        ResendContract.CheckRequest("templates/update", JsonDocument.Parse(changed.Request.Body!).RootElement).Should().BeEmpty();
     }
 
     [TestCase("POST", "/admin/email-templates")]

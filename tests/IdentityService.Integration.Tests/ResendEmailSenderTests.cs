@@ -32,9 +32,9 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         await SendAsync(Factory, email);
 
         TestLog.Assert("the provider got one email: the key, the sender, the recipient and the template with the link");
-        var request = EmailProvider.Requests.Select(entry => entry.RequestMessage)
-            .Single(message => message.Path == "/emails" && message.Body!.Contains(email));
-        request.Headers!["Authorization"].Should().Equal($"Bearer {ResendStub.ApiKey}");
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        request.Headers.Should().ContainKey("Authorization").WhoseValue.Should().Equal($"Bearer {ResendStub.ApiKey}");
         var body = JsonNode.Parse(request.Body!)!.AsObject();
         body["from"]!.GetValue<string>().Should().Be("Platform <noreply@stub.invalid>");
         body["to"]!.AsArray().Select(to => to!.GetValue<string>()).Should().Equal(email);
@@ -90,7 +90,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     /// <summary>The status and the error name the stub answered the last email to the address with.</summary>
     private (HttpStatusCode Status, string? Error) AnswerTo(string email)
     {
-        var answer = EmailProvider.Requests.Last(entry => entry.RequestMessage.Body?.Contains(email) == true).ResponseMessage;
+        var answer = EmailProvider.Requests.Last(exchange => exchange.Request.Body?.Contains(email) == true).Response;
         var body = JsonDocument.Parse(answer.BodyData?.BodyAsString ?? answer.BodyData!.BodyAsJson!.ToString()!).RootElement;
         return ((HttpStatusCode)Convert.ToInt32(answer.StatusCode, System.Globalization.CultureInfo.InvariantCulture),
             body.TryGetProperty("name", out var name) ? name.GetString() : null);

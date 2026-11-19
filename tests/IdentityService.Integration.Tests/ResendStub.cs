@@ -1,3 +1,4 @@
+using WireMock;
 using WireMock.Logging;
 using WireMock.Server;
 
@@ -33,13 +34,23 @@ public sealed class ResendStub : IDisposable
 
     public string Url => _server.Url!;
 
-    /// <summary>The requests the stub received, oldest first.</summary>
-    public IReadOnlyList<ILogEntry> Requests => [.. _server.LogEntries];
+    /// <summary>The requests the stub received, oldest first, each with the stub's answer.</summary>
+    public IReadOnlyList<StubExchange> Requests => [.. _server.LogEntries.Select(StubExchange.Of)];
 
     /// <summary>What the stub received and answered, a line each — for the message of a failing test.</summary>
-    public string Journal => string.Join(Environment.NewLine, _server.LogEntries.Select(entry =>
-        $"{entry.RequestMessage.Method} {entry.RequestMessage.Url} → {entry.ResponseMessage.StatusCode} " +
-        $"{entry.ResponseMessage.BodyData?.BodyAsString ?? entry.ResponseMessage.BodyData?.BodyAsJson?.ToString()}"));
+    public string Journal => string.Join(Environment.NewLine, Requests.Select(exchange =>
+        $"{exchange.Request.Method} {exchange.Request.Url} → {exchange.Response.StatusCode} " +
+        $"{exchange.Response.BodyData?.BodyAsString ?? exchange.Response.BodyData?.BodyAsJson?.ToString()}"));
 
     public void Dispose() => _server.Dispose();
+}
+
+/// <summary>One request the stub received and the stub's answer to it.</summary>
+public sealed record StubExchange(IRequestMessage Request, IResponseMessage Response)
+{
+    // WireMock journals a request together with its answer, yet types both as optional: an entry without one is a
+    // broken journal, which stops the test here rather than as a null somewhere in its assertions.
+    public static StubExchange Of(ILogEntry entry) => new(
+        entry.RequestMessage ?? throw new InvalidOperationException($"The stub's journal entry {entry.Guid} has no request."),
+        entry.ResponseMessage ?? throw new InvalidOperationException($"The stub's journal entry {entry.Guid} has no answer."));
 }
