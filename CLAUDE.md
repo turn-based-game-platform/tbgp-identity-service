@@ -11,7 +11,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Auth:** OpenIddict 7.7.2 (Authorization Code + PKCE + refresh token + revocation), ASP.NET Core Identity, JWT Bearer
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 18; 17 at least — the built-in `C.UTF-8` collation), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
-- **Storage:** MinIO (S3 API) via `Platform.Shared.Storage`
+- **Storage:** any S3-compatible object storage via `Platform.Shared.Storage` (Garage in the tests, the local stack and production); SkiaSharp for the avatars
 - **CQRS:** MediatR 12.4.1 (commands/queries only, NOT notifications)
 - **Validation:** FluentValidation 12.2
 - **Logging:** Serilog (structured, English-only messages)
@@ -24,7 +24,7 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (display nam
 - **Custom IUnitOfWork** — `DbContext.SaveChangesAsync()` is the unit of work
 - **Custom RowVersion** — use PostgreSQL `xmin` (`builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken()`)
 - **Magic strings** — all identifiers (cache keys, error codes) must be type-safe constants/factories
-- **MinIO-specific SDK** — only S3-compatible API via `Platform.Shared.Storage`
+- **A storage vendor's own SDK** — only the S3 API via `Platform.Shared.Storage`
 - **Direct `IPublishEndpoint` in command handlers** — events go through the platform `DomainEventDispatcherInterceptor` → Outbox. Aggregates raise `IDomainEvent`s; `IdentityDomainEventMapper` maps them to `IntegrationEvent`s (envelope filled by the interceptor)
 - **`IQueryable<T>` from repositories** — return `Task<T?>` or `Task<List<T>>`
 - **In-memory DB for tests** — use Testcontainers (real PostgreSQL container)
