@@ -53,6 +53,9 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("ObjectStorage:AccessKey", "test");
                 builder.UseSetting("ObjectStorage:SecretKey", "test");
 
+                // Where a sign-in without a return address lands: the player app's address, the deployment's environment.
+                builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
+
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
                 // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
                 builder.UseSetting("Auth:SignInLimit:PermitLimit", "10000");
