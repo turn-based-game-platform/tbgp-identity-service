@@ -43,7 +43,8 @@ variables. A missing or invalid value stops the start, naming the key.
 | `Auth:Keys:Signing`, `Auth:Keys:Encryption` | The keys that sign the tokens and encrypt the codes and refresh tokens — RSA private keys in PEM |
 | `DataProtection:Certificate`, `DataProtection:CertificateKey` | The certificate the Data Protection keys are encrypted under in the database, and its RSA private key — PEM |
 | `Clients:UserBff:RedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in and their secret, the values each BFF reads too |
-| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider |
+| `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
+| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
 | `Owner:Email`, `Owner:Password`, `Owner:DisplayName` | The owner to seed while the platform has none — required in Production until then |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
@@ -83,7 +84,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `GET` | `/admin/players?page=&pageSize=&sort=&q=&status=` | Admin (the registry, deactivated and unconfirmed included) |
 | `POST` | `/admin/players/{id}/grant-admin` | Owner |
 | `POST` | `/admin/players/{id}/revoke-admin` | Owner |
-| `GET`/`POST`/`PATCH`/`DELETE` | `/admin/email-templates[/{id}[/publish]]` | Admin (the email provider's templates) |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/admin/email-templates[/{id}[/publish]]` | Admin (the email provider's templates; a create or a change carries `variables`) |
 | `GET` | `/health` | Public (liveness, no dependencies) |
 | `GET` | `/ready` | Public (readiness: PostgreSQL; Redis, the bus and the outbox only degrade it) |
 | `GET` | `/version` | Public (build metadata) |
@@ -95,7 +96,7 @@ variables. A missing or invalid value stops the start, naming the key.
 - **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO). Reads served via YARP generic passthrough (`/media/{bucket}/{key}`) — Identity Service not on the read hot path.
 - **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /players/me`, admin via `/players/{id}/deactivate` + `/admin/players/{id}/reactivate`; a global query filter hides deactivated profiles.
 - **Registration and sign-in are pages of this service,** so a password never passes through an app.
-- **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. In Development the confirmation email is written to a local folder (`FileEmailSender`); otherwise it is sent via Resend.
+- **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Display names:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case.
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.
