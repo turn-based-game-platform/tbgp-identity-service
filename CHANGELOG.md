@@ -47,6 +47,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PEM, checked at start): the same in every instance and across restarts, so the codes and refresh tokens one instance
   issued another reads and the key set the services fetched stays valid; a key's id is its RFC 7638 thumbprint.
   OpenIddict's development certificates are gone.
+- **Every email goes through Resend's API at the address of the settings** (`Resend:ApiUrl`): Resend in production, its
+  stub everywhere else — WireMock mappings in `stubs/resend`, which the tests run in process and the local stack as a
+  container, with a pinned copy of Resend's OpenAPI document the stub's answers and the service's requests are checked
+  against. The development sender that wrote emails to a folder (`DevEmail:OutputPath`) and the choice by the
+  environment's name are gone — **breaking** for a local setup that read the emails from that folder.
+- **The email provider's settings are checked at start** (`Resend:ApiUrl` — https, or plain http only when local;
+  `ApiKey`; `SenderEmail`; `ConfirmationTemplateId`): a missing or invalid value stops the start, naming its key — an
+  empty key surfaced only at the first email, and the SDK then silently took the `RESEND_API_KEY` variable instead.
+- **Creating or changing an email template needs its `variables`** (an empty list for none), else a 400 under
+  `variables` — **breaking** for a client that left them out: the SDK sent a null the provider's contract does not
+  allow, and an empty list in a change would have cleared the template's variables.
+
+### Fixed
+
+- **A failed call to the email provider answered 500:** the SDK throws on a failure by default, so the template routes'
+  404, 422 and 502 never happened (the tests replaced the SDK with a substitute that did not throw), and a failed
+  confirmation email surfaced as the SDK's own exception. The SDK now reports a failure in its response, which the
+  routes and the sender read.
 
 ### Dependencies
 
@@ -55,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0**
   (the environment file, https by the address's scheme, Seq required in Production — above).
 - Added `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` **10.0.15** (the key ring in the database).
+- Tests: added `WireMock.Net` **2.30.0** (the email provider's stub), `JsonSchema.Net` **9.7.0** and
+  `JsonSchema.Net.OpenApi` **5.1.0** (its check against the provider's OpenAPI document); removed `NSubstitute`.
 
 ## [0.3.0] - 2026-11-09
 
