@@ -8,6 +8,17 @@ public sealed class AuthOptions
     public const string SectionName = "Auth";
 
     /// <summary>
+    /// This service's public address — where browsers reach its pages and the BFFs its OpenID Connect endpoints: the
+    /// issuer of its tokens and the base of the confirmation link. https, or plain http only when it is local; checked at
+    /// startup. Its scheme decides whether the endpoints take only https requests.
+    /// </summary>
+    public string PublicAddress { get; init; } = string.Empty;
+
+    /// <summary>Whether <see cref="PublicAddress"/> is https: the endpoints then take only https requests.</summary>
+    public bool IsPublicAddressHttps =>
+        Uri.TryCreate(PublicAddress, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps;
+
+    /// <summary>
     /// Where a sign-in lands when it carries no return address to follow — the player app. An absolute URL
     /// (this service has no page of its own to land on); checked at startup.
     /// </summary>

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
+using OpenIddict.Server.AspNetCore;
 using OpenIddict.Validation.AspNetCore;
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Security;
@@ -52,8 +53,7 @@ public static class OpenIddictServiceCollectionExtensions
                 options.AddDevelopmentEncryptionCertificate()
                     .AddDevelopmentSigningCertificate();
 
-                options.UseAspNetCore()
-                    .DisableTransportSecurityRequirement(); // allow HTTP in dev/tests; HTTPS enforced in prod
+                options.UseAspNetCore();
 
                 options.DisableAccessTokenEncryption();
 
@@ -96,6 +96,16 @@ public static class OpenIddictServiceCollectionExtensions
         // player only when the token is renewed (AuthOptions.AccessTokenLifetime, blueprint §12.2).
         services.AddOptions<OpenIddictServerOptions>()
             .Configure<IOptions<AuthOptions>>((server, auth) => server.AccessTokenLifetime = auth.Value.AccessTokenLifetime);
+
+        // The service's public address is the issuer of its tokens, whatever address a request came in by — a BFF in the
+        // deployment's network and a browser at the edge see one issuer. Its scheme decides whether the endpoints take
+        // only https requests: a local address over plain http (the local stack) lifts it. Behind an edge proxy that takes
+        // TLS off, the proxy is trusted in ForwardedHeaders, so a request it forwarded counts as the browser's https.
+        services.AddOptions<OpenIddictServerOptions>()
+            .Configure<IOptions<AuthOptions>>((server, auth) => server.Issuer = new Uri(auth.Value.PublicAddress, UriKind.Absolute));
+        services.AddOptions<OpenIddictServerAspNetCoreOptions>()
+            .Configure<IOptions<AuthOptions>>((aspNetCore, auth) =>
+                aspNetCore.DisableTransportSecurityRequirement = !auth.Value.IsPublicAddressHttps);
 
         // User context + admin policy (no JwtBearer — OpenIddict validates locally).
         services.AddHttpContextAccessor();

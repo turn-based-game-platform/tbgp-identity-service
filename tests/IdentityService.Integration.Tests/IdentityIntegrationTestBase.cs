@@ -53,8 +53,10 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("ObjectStorage:AccessKey", "test");
                 builder.UseSetting("ObjectStorage:SecretKey", "test");
 
-                // Where a sign-in without a return address lands: the player app's address, the deployment's environment.
+                // Where a sign-in without a return address lands (the player app), and this service's own public address —
+                // the test server's, local and plain http: the deployment's environment.
                 builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
+                builder.UseSetting("Auth:PublicAddress", "http://localhost");
 
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
                 // limits are out of the way here; their own fixture proves them (SignInProtectionTests).

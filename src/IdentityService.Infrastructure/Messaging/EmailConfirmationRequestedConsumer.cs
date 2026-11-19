@@ -2,8 +2,8 @@ using MassTransit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Logging;
-using TurnBasedGame.IdentityService.Infrastructure.Services;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
@@ -16,15 +16,15 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
 /// </summary>
 public sealed class EmailConfirmationRequestedConsumer(
     IEmailSender emailSender,
-    IOptions<ResendOptions> options,
+    IOptions<AuthOptions> auth,
     ILogger<EmailConfirmationRequestedConsumer> logger) : IConsumer<EmailConfirmationRequestedEvent>
 {
     public async Task Consume(ConsumeContext<EmailConfirmationRequestedEvent> context)
     {
         var msg = context.Message;
 
-        // The link is built here (not in the domain) so this service's public address stays a configuration concern.
-        var confirmationUrl = ConfirmationLink.For(options.Value.ConfirmationBaseUrl, msg);
+        // The link opens this service's confirmation page at its public address, the one its tokens name as their issuer.
+        var confirmationUrl = ConfirmationLink.For(auth.Value.PublicAddress, msg);
 
         await emailSender.SendConfirmationAsync(msg.Email, confirmationUrl, context.CancellationToken);
 

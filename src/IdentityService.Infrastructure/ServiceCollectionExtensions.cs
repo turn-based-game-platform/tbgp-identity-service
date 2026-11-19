@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Infrastructure.Scheduling;
+using Platform.Shared.Kernel.Hosting;
 using Platform.Shared.Storage;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
@@ -40,6 +41,9 @@ public static class ServiceCollectionExtensions
 
         services.AddOptions<AuthOptions>()
             .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .Validate(
+                o => Uri.TryCreate(o.PublicAddress, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.PublicAddress)} must be {PublicAddress.Requirement}.")
             .Validate(
                 o => Uri.TryCreate(o.DefaultReturnUrl, UriKind.Absolute, out _),
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.DefaultReturnUrl)} must be an absolute URL.")
