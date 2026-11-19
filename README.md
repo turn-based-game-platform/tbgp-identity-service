@@ -24,6 +24,30 @@ Clean Architecture / DDD / CQRS — four layers:
 | **Infrastructure** | `TurnBasedGame.IdentityService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations |
 | **Api** | `TurnBasedGame.IdentityService.Api` | Minimal API endpoints, Serilog, Swagger, health checks |
 
+## Settings
+
+`appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name,
+the token and link lifetimes, the lockout, the attempt limits, the console log — and is the same everywhere. A
+deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like
+`appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment
+variables. A missing or invalid value stops the start, naming the key.
+
+| Key | What |
+|---|---|
+| `ConnectionStrings:Default` | PostgreSQL — the accounts, the profiles, OpenIddict, the outbox, the scheduler and the key ring |
+| `ConnectionStrings:redis` | Redis — the profile cache |
+| `RabbitMQ:Host` | The broker |
+| `ObjectStorage:ServiceUrl`, `ObjectStorage:AccessKey`, `ObjectStorage:SecretKey` | The object storage of the avatars |
+| `Auth:PublicAddress` | This service's public address: the issuer of the tokens and the base of the confirmation link; https, or plain http only when it is local. Its scheme decides: on https `/connect/*` takes only https requests |
+| `Auth:DefaultReturnUrl` | Where a sign-in without a return address lands (the player app) |
+| `Auth:Keys:Signing`, `Auth:Keys:Encryption` | The keys that sign the tokens and encrypt the codes and refresh tokens — RSA private keys in PEM |
+| `DataProtection:Certificate`, `DataProtection:CertificateKey` | The certificate the Data Protection keys are encrypted under in the database, and its RSA private key — PEM |
+| `Clients:UserBff:RedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in and their secret, the values each BFF reads too |
+| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider |
+| `Owner:Email`, `Owner:Password`, `Owner:DisplayName` | The owner to seed while the platform has none — required in Production until then |
+| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
+| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
+
 ## Endpoints
 
 ### Auth (OpenIddict — Authorization Code + PKCE)
