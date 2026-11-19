@@ -47,4 +47,7 @@ internal static partial class IdentityLog
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded OpenIddict client {ClientId}")]
     public static partial void ClientSeeded(ILogger logger, string clientId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Brought OpenIddict client {ClientId} up to its settings")]
+    public static partial void ClientUpdated(ILogger logger, string clientId);
 }

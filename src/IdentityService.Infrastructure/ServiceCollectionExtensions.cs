@@ -52,6 +52,16 @@ public static class ServiceCollectionExtensions
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.AccessTokenLifetime)} must be positive.")
             .ValidateOnStart();
 
+        // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
+        // environment, the same values the BFFs read.
+        services.AddOptions<ClientsOptions>()
+            .Bind(configuration.GetSection(ClientsOptions.SectionName))
+            .Validate(o => IsPublicAddress(o.UserBff.RedirectUri), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.RedirectUri), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.UserBff.ClientSecret), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.ClientSecret), "is required"))
+            .Validate(o => IsPublicAddress(o.AdminBff.RedirectUri), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.RedirectUri), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.AdminBff.ClientSecret), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.ClientSecret), "is required"))
+            .ValidateOnStart();
+
         // The owner to seed while the platform has none (OwnerSeeder) — from the deployment's secrets, never committed.
         services.AddOptions<OwnerOptions>()
             .Bind(configuration.GetSection(OwnerOptions.SectionName));
@@ -107,4 +117,10 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    private static bool IsPublicAddress(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address);
+
+    private static string ClientMessage(string client, string key, string rule) =>
+        $"{ClientsOptions.SectionName}:{client}:{key} {rule}.";
 }

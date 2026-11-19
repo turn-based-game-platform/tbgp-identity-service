@@ -58,6 +58,12 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
                 builder.UseSetting("Auth:PublicAddress", "http://localhost");
 
+                // The BFFs' clients, as the environment names them (the BFFs read the same values).
+                builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
+                builder.UseSetting("Clients:UserBff:ClientSecret", ClientSecret);
+                builder.UseSetting("Clients:AdminBff:RedirectUri", BffClient.Admin.RedirectUri);
+                builder.UseSetting("Clients:AdminBff:ClientSecret", ClientSecret);
+
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
                 // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
                 builder.UseSetting("Auth:SignInLimit:PermitLimit", "10000");
