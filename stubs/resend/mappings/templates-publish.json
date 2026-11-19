@@ -1,0 +1,14 @@
+{
+  "Title": "templates/publish",
+  "Description": "Any template id or alias is published.",
+  "Priority": 10,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "RegexMatcher", "Pattern": "^/templates/[^/]+/publish$" } ] },
+    "Methods": [ "POST" ]
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "id": "c0c1d06f-9b1a-4f0e-8d2a-6f0b3c1e2a77", "object": "template" }
+  }
+}

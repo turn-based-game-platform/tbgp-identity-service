@@ -1,0 +1,14 @@
+{
+  "Title": "templates/create",
+  "Description": "A template is created.",
+  "Priority": 10,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "ExactMatcher", "Pattern": "/templates" } ] },
+    "Methods": [ "POST" ]
+  },
+  "Response": {
+    "StatusCode": 201,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "id": "0a6e3d4c-7b8a-4c9d-9e1f-2a3b4c5d6e7f", "object": "template" }
+  }
+}

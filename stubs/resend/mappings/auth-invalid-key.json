@@ -1,0 +1,19 @@
+{
+  "Title": "error: validation_error (invalid API key)",
+  "Description": "A key other than the stub's own on any other endpoint.",
+  "Priority": 3,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "WildcardMatcher", "Pattern": "/*" } ] },
+    "Headers": [
+      {
+        "Name": "Authorization",
+        "Matchers": [ { "Name": "ExactMatcher", "Pattern": "Bearer stub-resend-api-key", "RejectOnMatch": true } ]
+      }
+    ]
+  },
+  "Response": {
+    "StatusCode": 400,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "statusCode": 400, "message": "API key is invalid", "name": "validation_error" }
+  }
+}

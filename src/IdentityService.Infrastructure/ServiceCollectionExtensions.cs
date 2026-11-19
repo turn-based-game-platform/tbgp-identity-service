@@ -1,9 +1,8 @@
+using System.Net.Mail;
 using System.Security.Cryptography;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
@@ -24,8 +23,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddIdentityInfrastructure(
-        this IServiceCollection services, IConfiguration configuration, IWebHostEnvironment environment)
+    public static IServiceCollection AddIdentityInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // The database of ConnectionStrings:Default, read and checked by the registration itself.
         services.AddPlatformDbContext<IdentityDbContext>(configuration);
@@ -89,25 +87,26 @@ public static class ServiceCollectionExtensions
                 identity.Lockout.DefaultLockoutTimeSpan = auth.Value.Lockout.Duration;
             });
 
-        // Outbound email via the Resend SDK. The API token is read from the "Resend"
-        // configuration section (user-secrets/env in real environments — never git).
-        var resendOptions = configuration.GetSection(ResendOptions.SectionName).Get<ResendOptions>()
-            ?? new ResendOptions();
+        // Every email goes through the Resend SDK, to the API address of the settings: Resend in production, its stub
+        // everywhere else — one path of code in every environment.
         services.AddOptions<ResendOptions>()
-            .Bind(configuration.GetSection(ResendOptions.SectionName));
-        services.AddResend(o => o.ApiToken = resendOptions.ApiKey);
+            .Bind(configuration.GetSection(ResendOptions.SectionName))
+            .Validate(o => IsPublicAddress(o.ApiUrl), ResendMessage(nameof(ResendOptions.ApiUrl), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), ResendMessage(nameof(ResendOptions.ApiKey), "is required"))
+            .Validate(o => MailAddress.TryCreate(o.SenderEmail, out _), ResendMessage(nameof(ResendOptions.SenderEmail), "must be an email address"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ConfirmationTemplateId), ResendMessage(nameof(ResendOptions.ConfirmationTemplateId), "is required"))
+            .ValidateOnStart();
+        services.AddResend(_ => { });
+        services.AddOptions<ResendClientOptions>()
+            .Configure<IOptions<ResendOptions>>((client, resend) =>
+            {
+                client.ApiUrl = resend.Value.ApiUrl;
+                client.ApiToken = resend.Value.ApiKey;
 
-        // Development uses a file-based sender (no real emails); production uses Resend.
-        services.AddOptions<DevEmailOptions>()
-            .Bind(configuration.GetSection(DevEmailOptions.SectionName));
-        if (environment.IsDevelopment())
-        {
-            services.AddScoped<IEmailSender, FileEmailSender>();
-        }
-        else
-        {
-            services.AddScoped<IEmailSender, ResendEmailSender>();
-        }
+                // A failed call comes back in the response, which every caller reads; by default the SDK throws instead.
+                client.ThrowExceptions = false;
+            });
+        services.AddScoped<IEmailSender, ResendEmailSender>();
 
         // Avatar storage (MinIO/S3 via Platform.Shared.Storage).
         services.AddPlatformObjectStorage(configuration);
@@ -155,4 +154,7 @@ public static class ServiceCollectionExtensions
 
     private static string ClientMessage(string client, string key, string rule) =>
         $"{ClientsOptions.SectionName}:{client}:{key} {rule}.";
+
+    private static string ResendMessage(string key, string rule) =>
+        $"{ResendOptions.SectionName}:{key} {rule}.";
 }

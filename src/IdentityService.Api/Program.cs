@@ -28,7 +28,7 @@ try
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddPlatformOpenApi();
 
-    builder.Services.AddIdentityInfrastructure(builder.Configuration, builder.Environment);
+    builder.Services.AddIdentityInfrastructure(builder.Configuration);
     builder.Services.AddIdentityMessaging(builder.Configuration);
     builder.Services.AddIdentityOpenIddict(builder.Configuration);
 

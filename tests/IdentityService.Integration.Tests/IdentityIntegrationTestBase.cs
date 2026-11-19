@@ -62,10 +62,14 @@ public abstract class IdentityIntegrationTestBase
     private ServiceTestContainers _containers = null!;
     protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
+    /// <summary>The email provider's stub the service sends to (its answers are the repository's mappings).</summary>
+    protected ResendStub EmailProvider { get; private set; } = null!;
+
     [OneTimeSetUp]
     public async Task BaseOneTimeSetUp()
     {
         _containers = await ServiceTestContainers.StartAsync("identity_service");
+        EmailProvider = new ResendStub();
 
         Factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -90,6 +94,13 @@ public abstract class IdentityIntegrationTestBase
                 // The certificate the Data Protection keys are encrypted under in the database, made for this run in memory.
                 builder.UseSetting("DataProtection:Certificate", KeyRingCertificate.Certificate);
                 builder.UseSetting("DataProtection:CertificateKey", KeyRingCertificate.Key);
+
+                // The email provider: its stub, with the key the stub accepts.
+                builder.UseSetting("Resend:ApiUrl", EmailProvider.Url);
+                builder.UseSetting("Resend:ApiKey", ResendStub.ApiKey);
+                builder.UseSetting("Resend:SenderName", "Platform");
+                builder.UseSetting("Resend:SenderEmail", "noreply@stub.invalid");
+                builder.UseSetting("Resend:ConfirmationTemplateId", "email-confirmation");
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
@@ -126,6 +137,8 @@ public abstract class IdentityIntegrationTestBase
         {
             await _containers.DisposeAsync();
         }
+
+        EmailProvider?.Dispose();
     }
 
     /// <summary>

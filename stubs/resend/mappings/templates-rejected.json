@@ -1,0 +1,18 @@
+{
+  "Title": "error: invalid_parameter (template)",
+  "Description": "The agreed template the provider refuses to change or publish.",
+  "Priority": 5,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "RegexMatcher", "Pattern": "^/templates/rejected-template(/publish)?$" } ] },
+    "Methods": [ "PATCH", "POST" ]
+  },
+  "Response": {
+    "StatusCode": 422,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": {
+      "statusCode": 422,
+      "message": "The `confirmationUrl` variable is used but not declared.",
+      "name": "invalid_parameter"
+    }
+  }
+}

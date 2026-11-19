@@ -1,75 +1,104 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
-using NSubstitute;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Resend;
-using TurnBasedGame.IdentityService.Infrastructure.Services;
+using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Application.Abstractions;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
-/// Verifies that <see cref="ResendEmailSender"/> builds the correct Resend
-/// <see cref="EmailMessage"/> (from/to/template/variables) and delegates to the SDK.
-/// The SDK is mocked — no real email is sent, so the test is deterministic.
+/// The confirmation email goes through the Resend SDK to the API address of the settings — here the provider's stub,
+/// over HTTP: the request carries the key, the sender, the recipient and the template with the link, as the provider's
+/// contract says; an email or a key the provider refuses fails the send (the consumer then retries it); the provider's
+/// settings are checked at start.
 /// </summary>
 [TestFixture]
-public sealed class ResendEmailSenderTests
+public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 {
+    private const string Link = "http://localhost/confirm-email?userId=1&token=abc";
+
     [Test]
-    public async Task SendConfirmationAsync_ShouldBuildMessageAndSend()
+    public async Task TheConfirmationEmail_ShouldReachTheProvider_AsItsContractSays()
     {
-        // Arrange
-        var resend = Substitute.For<IResend>();
-        resend.EmailSendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
-            .Returns(new ResendResponse<Guid>(Guid.NewGuid(), null));
+        TestLog.Arrange("a player's address");
+        var email = UniqueEmail("sent");
 
-        var options = Options.Create(new ResendOptions
-        {
-            SenderName = "Example Sender",
-            SenderEmail = "noreply@example.com",
-            ConfirmationTemplateId = "tmpl-123"
-        });
+        TestLog.Act("the service sends the confirmation email");
+        await SendAsync(Factory, email);
 
-        var sender = new ResendEmailSender(resend, options, NullLogger<ResendEmailSender>.Instance);
+        TestLog.Assert("the provider got one email: the key, the sender, the recipient and the template with the link");
+        var request = EmailProvider.Requests.Select(entry => entry.RequestMessage)
+            .Single(message => message.Path == "/emails" && message.Body!.Contains(email));
+        request.Headers!["Authorization"].Should().Equal($"Bearer {ResendStub.ApiKey}");
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["from"]!.GetValue<string>().Should().Be("Platform <noreply@stub.invalid>");
+        body["to"]!.AsArray().Select(to => to!.GetValue<string>()).Should().Equal(email);
+        body["template"]!["id"]!.GetValue<string>().Should().Be("email-confirmation");
+        body["template"]!["variables"]!["confirmationUrl"]!.GetValue<string>().Should().Be(Link);
 
-        // Act
-        await sender.SendConfirmationAsync("player@example.com", "http://localhost/confirm?token=abc");
-
-        // Assert
-        await resend.Received(1).EmailSendAsync(
-            Arg.Is<EmailMessage>(m =>
-                m.From!.Email == "noreply@example.com" &&
-                m.From.DisplayName == "Example Sender" &&
-                m.To.Count == 1 &&
-                m.To[0].Email == "player@example.com" &&
-                m.Template!.TemplateId == "tmpl-123" &&
-                m.Template.Variables!["confirmationUrl"].ToString() == "http://localhost/confirm?token=abc"),
-            Arg.Any<CancellationToken>());
+        TestLog.Assert("the request complies with the provider's contract, the subject left to the template");
+        // The contract marks the subject required, but the provider's sending documentation lets a template's own
+        // subject stand in for it; the subject is the template's, so an admin changes it with the template.
+        body.ContainsKey("subject").Should().BeFalse();
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).Should().BeEmpty();
     }
 
     [Test]
-    public async Task SendConfirmationAsync_WhenSdkFails_ShouldThrow()
+    public async Task AnEmailTheProviderRefuses_ShouldFailTheSend()
     {
-        // Arrange
-        var resend = Substitute.For<IResend>();
-        resend.EmailSendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
-            .Returns(new ResendResponse<Guid>(
-                new ResendException(System.Net.HttpStatusCode.BadRequest, ErrorType.InvalidFromAddress, "bad from"),
-                null));
+        var send = () => SendAsync(Factory, ResendStub.RefusedRecipient);
 
-        var options = Options.Create(new ResendOptions
-        {
-            SenderEmail = "noreply@example.com",
-            ConfirmationTemplateId = "tmpl-123"
-        });
+        await send.Should().ThrowAsync<InvalidOperationException>();
+        AnswerTo(ResendStub.RefusedRecipient).Should().Be((HttpStatusCode.Forbidden, "validation_error"), EmailProvider.Journal);
+    }
 
-        var sender = new ResendEmailSender(resend, options, NullLogger<ResendEmailSender>.Instance);
+    [Test]
+    public async Task AKeyTheProviderRefuses_ShouldFailTheSend()
+    {
+        TestLog.Arrange("the service with a key the provider does not know");
+        await using var wrongKey = Factory.WithWebHostBuilder(builder => builder.UseSetting("Resend:ApiKey", "a-wrong-key"));
+        var email = UniqueEmail("wrong-key");
 
-        // Act
-        var act = () => sender.SendConfirmationAsync("player@example.com", "http://localhost/confirm");
+        TestLog.Act("it sends the confirmation email");
+        var send = () => SendAsync(wrongKey, email);
 
-        // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        TestLog.Assert("the send fails: the provider refused the key");
+        await send.Should().ThrowAsync<InvalidOperationException>();
+        AnswerTo(email).Should().Be((HttpStatusCode.Unauthorized, "validation_error"), EmailProvider.Journal);
+    }
+
+    [TestCase("Resend:ApiUrl", "", "Resend:ApiUrl must be an https address")]
+    [TestCase("Resend:ApiUrl", "http://email.example", "Resend:ApiUrl must be an https address")]
+    [TestCase("Resend:ApiKey", "", "Resend:ApiKey is required")]
+    [TestCase("Resend:SenderEmail", "not-an-address", "Resend:SenderEmail must be an email address")]
+    [TestCase("Resend:ConfirmationTemplateId", "", "Resend:ConfirmationTemplateId is required")]
+    public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
+    {
+        using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));
+
+        var start = () => service.Server;
+
+        start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains(named));
+    }
+
+    /// <summary>The status and the error name the stub answered the last email to the address with.</summary>
+    private (HttpStatusCode Status, string? Error) AnswerTo(string email)
+    {
+        var answer = EmailProvider.Requests.Last(entry => entry.RequestMessage.Body?.Contains(email) == true).ResponseMessage;
+        var body = JsonDocument.Parse(answer.BodyData?.BodyAsString ?? answer.BodyData!.BodyAsJson!.ToString()!).RootElement;
+        return ((HttpStatusCode)Convert.ToInt32(answer.StatusCode, System.Globalization.CultureInfo.InvariantCulture),
+            body.TryGetProperty("name", out var name) ? name.GetString() : null);
+    }
+
+    private static async Task SendAsync(WebApplicationFactory<Program> service, string email)
+    {
+        using var scope = service.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendConfirmationAsync(email, Link);
     }
 }
