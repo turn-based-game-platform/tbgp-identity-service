@@ -4,6 +4,8 @@ name: Main Pipeline
 # sha-<commit>, never latest) and the merge commit gets the annotated tag v<version>, whose message names the image by
 # digest - that digest is what the platform release pins. A version that already has its tag stops the run before
 # anything is published: every merge to main carries a new <VersionPrefix>.
+# The email provider's stub (stubs/resend) is released with the service, under the service's version: the platform's
+# compose runs it without this repository, and the tag's message names its digest on a line of its own.
 
 on:
   push:
@@ -26,6 +28,7 @@ jobs:
       NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
       NuGetPackageSourceCredentials_tbgp: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
       IMAGE: ghcr.io/${{ github.repository }}
+      STUB_IMAGE: ghcr.io/${{ github.repository_owner }}/tbgp-resend-stub
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,18 +89,39 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
 
+      - name: Email stub image
+        id: stub
+        uses: docker/build-push-action@v6
+        with:
+          context: stubs/resend
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.STUB_IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.STUB_IMAGE }}:sha-${{ steps.version.outputs.short }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+
       - name: Version tag
         env:
           VERSION: ${{ steps.version.outputs.version }}
           DIGEST: ${{ steps.image.outputs.digest }}
+          STUB_DIGEST: ${{ steps.stub.outputs.digest }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "image $IMAGE@$DIGEST" "$GITHUB_SHA"
+          git tag -a "v$VERSION" -m "image $IMAGE@$DIGEST" -m "image $STUB_IMAGE@$STUB_DIGEST" "$GITHUB_SHA"
           git push origin "v$VERSION"
           {
             echo "### $IMAGE:$VERSION"
             echo
             echo "- digest: \`$DIGEST\`"
             echo "- tag: \`v$VERSION\` on \`$GITHUB_SHA\`"
+            echo
+            echo "### $STUB_IMAGE:$VERSION"
+            echo
+            echo "- digest: \`$STUB_DIGEST\`"
           } >> "$GITHUB_STEP_SUMMARY"
