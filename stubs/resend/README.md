@@ -11,6 +11,9 @@ on the same folder and points `Resend:ApiUrl` at it. Production talks to Resend 
   API version 1.5.1), under its own licence (`contract/LICENSE`, MIT). The tests check every success of the stub and
   every request of the service against it; the document describes no errors, so an error is checked against the error
   shape Resend documents (`statusCode`, `name`, `message`). Update the copy with the SDK, from a pinned commit.
+- `Dockerfile` — the stub as an image, the mappings inside, for a deployment without this repository (the platform's
+  compose and its CI). The service's main pipeline publishes it with every release of the service, under the service's
+  version (`tbgp-resend-stub`), and the release's tag names its digest beside the service's.
 
 ## Agreed values
 
