@@ -1,0 +1,13 @@
+{
+  "Title": "error: not_found (template)",
+  "Description": "The agreed unknown template, whatever the call.",
+  "Priority": 5,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "RegexMatcher", "Pattern": "^/templates/missing-template(/publish)?$" } ] }
+  },
+  "Response": {
+    "StatusCode": 404,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "statusCode": 404, "message": "Template not found", "name": "not_found" }
+  }
+}

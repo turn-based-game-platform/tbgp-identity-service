@@ -1,0 +1,13 @@
+{
+  "Title": "error: application_error (template)",
+  "Description": "The agreed template whose every call fails at the provider.",
+  "Priority": 5,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "RegexMatcher", "Pattern": "^/templates/provider-failure(/publish)?$" } ] }
+  },
+  "Response": {
+    "StatusCode": 500,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "statusCode": 500, "message": "An unexpected error occurred.", "name": "application_error" }
+  }
+}

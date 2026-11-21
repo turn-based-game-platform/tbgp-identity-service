@@ -1,0 +1,83 @@
+namespace TurnBasedGame.IdentityService.Application.Auth;
+
+/// <summary>
+/// The account pages' settings, bound from the "Auth" configuration section.
+/// </summary>
+public sealed class AuthOptions
+{
+    public const string SectionName = "Auth";
+
+    /// <summary>
+    /// This service's public address — where browsers reach its pages and the BFFs its OpenID Connect endpoints: the
+    /// issuer of its tokens and the base of the confirmation link. https, or plain http only when it is local; checked at
+    /// startup. Its scheme decides whether the endpoints take only https requests.
+    /// </summary>
+    public string PublicAddress { get; init; } = string.Empty;
+
+    /// <summary>The keys of this service's tokens — the deployment's secrets; checked at startup.</summary>
+    public TokenKeys Keys { get; init; } = new();
+
+    /// <summary>Whether <see cref="PublicAddress"/> is https: the endpoints then take only https requests.</summary>
+    public bool IsPublicAddressHttps =>
+        Uri.TryCreate(PublicAddress, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps;
+
+    /// <summary>
+    /// Where a sign-in lands when it carries no return address to follow — the player app. An absolute URL
+    /// (this service has no page of its own to land on); checked at startup.
+    /// </summary>
+    public string DefaultReturnUrl { get; init; } = string.Empty;
+
+    /// <summary>At most one confirmation email per account within this period (registration included).</summary>
+    public TimeSpan ConfirmationEmailCooldown { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long a confirmation link stays valid. It is the lifespan of ASP.NET Identity's data-protection token
+    /// provider, so it would apply to every token of that provider — email confirmation is the only one this
+    /// service issues.
+    /// </summary>
+    public TimeSpan EmailConfirmationTokenLifetime { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// How long an access token lives. Every service validates it on its own and never asks this one, so a ban or a
+    /// removed role reaches a signed-in player only when the token is renewed — it stays short (blueprint §12.2). A BFF
+    /// renews it a minute before it expires.
+    /// </summary>
+    public TimeSpan AccessTokenLifetime { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Wrong passwords in a row that lock an account, and for how long. A locked account gets the same answer as
+    /// a wrong password, so the lock reveals nothing; a successful sign-in resets the count.
+    /// </summary>
+    public LockoutLimit Lockout { get; init; } = new();
+
+    /// <summary>Sign-in attempts per client address — the main guard against guessing passwords.</summary>
+    public AttemptLimit SignInLimit { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) };
+
+    /// <summary>Registrations and requests for the confirmation email again, together, per client address.</summary>
+    public AttemptLimit RegistrationLimit { get; init; } = new() { PermitLimit = 5, Window = TimeSpan.FromMinutes(15) };
+}
+
+/// <summary>The RSA private keys of the tokens, in PEM: the same in every instance and across restarts.</summary>
+public sealed class TokenKeys
+{
+    /// <summary>Signs every token; the services check the signature by its public part, published in the key set.</summary>
+    public string Signing { get; init; } = string.Empty;
+
+    /// <summary>Encrypts the tokens only this service reads back: the authorization codes and the refresh tokens.</summary>
+    public string Encryption { get; init; } = string.Empty;
+}
+
+public sealed class LockoutLimit
+{
+    public int MaxFailedAttempts { get; init; } = 5;
+
+    public TimeSpan Duration { get; init; } = TimeSpan.FromMinutes(5);
+}
+
+/// <summary>At most <see cref="PermitLimit"/> attempts per <see cref="Window"/> (a fixed window).</summary>
+public sealed class AttemptLimit
+{
+    public int PermitLimit { get; init; }
+
+    public TimeSpan Window { get; init; }
+}

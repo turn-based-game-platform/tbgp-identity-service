@@ -1,24 +1,162 @@
-using Microsoft.EntityFrameworkCore;
+using System.Net.Mail;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Infrastructure.Scheduling;
+using Platform.Shared.Kernel.Hosting;
+using Platform.Shared.Storage;
+using Resend;
+using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
+using TurnBasedGame.IdentityService.Application.Avatars;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 using TurnBasedGame.IdentityService.Infrastructure.Repositories;
+using TurnBasedGame.IdentityService.Infrastructure.Services;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddIdentityInfrastructure(
-        this IServiceCollection services, string connectionString)
+    public static IServiceCollection AddIdentityInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDbContext<IdentityDbContext>(options =>
-            options.UseNpgsql(connectionString));
+        // The database of ConnectionStrings:Default, read and checked by the registration itself.
+        services.AddPlatformDbContext<IdentityDbContext>(configuration);
+
+        // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
+        // tokens and authorizations (AddIdentityOpenIddict).
+        services.AddPlatformScheduler(configuration);
+
+        // The Data Protection key ring in this database, under the certificate of the settings.
+        services.AddKeyRingInDatabase(configuration);
 
         services.AddPlatformInfrastructure();
+        services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
+        services.AddScoped<IAccountService, AccountService>();
+
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetSection(AuthOptions.SectionName))
+            .Validate(
+                o => Uri.TryCreate(o.PublicAddress, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.PublicAddress)} must be {PublicAddress.Requirement}.")
+            .Validate(
+                o => IsRsaPrivateKey(o.Keys.Signing),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.Keys)}:{nameof(TokenKeys.Signing)} must be an RSA private key in PEM.")
+            .Validate(
+                o => IsRsaPrivateKey(o.Keys.Encryption),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.Keys)}:{nameof(TokenKeys.Encryption)} must be an RSA private key in PEM.")
+            .Validate(
+                o => Uri.TryCreate(o.DefaultReturnUrl, UriKind.Absolute, out _),
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.DefaultReturnUrl)} must be an absolute URL.")
+            .Validate(
+                o => o.AccessTokenLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.AccessTokenLifetime)} must be positive.")
+            .ValidateOnStart();
+
+        // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
+        // environment, the same values the BFFs read.
+        services.AddOptions<ClientsOptions>()
+            .Bind(configuration.GetSection(ClientsOptions.SectionName))
+            .Validate(o => IsPublicAddress(o.UserBff.RedirectUri), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.RedirectUri), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.UserBff.ClientSecret), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.ClientSecret), "is required"))
+            .Validate(o => IsPublicAddress(o.AdminBff.RedirectUri), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.RedirectUri), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.AdminBff.ClientSecret), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.ClientSecret), "is required"))
+            .ValidateOnStart();
+
+        // The owner to seed while the platform has none (OwnerSeeder) — from the deployment's secrets, never committed.
+        services.AddOptions<OwnerOptions>()
+            .Bind(configuration.GetSection(OwnerOptions.SectionName));
+
+        // The confirmation link's lifetime is the lifespan of the provider that issues its token.
+        services.AddOptions<DataProtectionTokenProviderOptions>()
+            .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
+
+        // ASP.NET Identity's own lockout, counted by the login gate (AccountService.ValidateLoginAsync).
+        services.AddOptions<IdentityOptions>()
+            .Configure<IOptions<AuthOptions>>((identity, auth) =>
+            {
+                identity.Lockout.AllowedForNewUsers = true;
+                identity.Lockout.MaxFailedAccessAttempts = auth.Value.Lockout.MaxFailedAttempts;
+                identity.Lockout.DefaultLockoutTimeSpan = auth.Value.Lockout.Duration;
+            });
+
+        // Every email goes through the Resend SDK, to the API address of the settings: Resend in production, its stub
+        // everywhere else — one path of code in every environment.
+        services.AddOptions<ResendOptions>()
+            .Bind(configuration.GetSection(ResendOptions.SectionName))
+            .Validate(o => IsPublicAddress(o.ApiUrl), ResendMessage(nameof(ResendOptions.ApiUrl), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), ResendMessage(nameof(ResendOptions.ApiKey), "is required"))
+            .Validate(o => MailAddress.TryCreate(o.SenderEmail, out _), ResendMessage(nameof(ResendOptions.SenderEmail), "must be an email address"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ConfirmationTemplateId), ResendMessage(nameof(ResendOptions.ConfirmationTemplateId), "is required"))
+            .ValidateOnStart();
+        services.AddResend(_ => { });
+        services.AddOptions<ResendClientOptions>()
+            .Configure<IOptions<ResendOptions>>((client, resend) =>
+            {
+                client.ApiUrl = resend.Value.ApiUrl;
+                client.ApiToken = resend.Value.ApiKey;
+
+                // A failed call comes back in the response, which every caller reads; by default the SDK throws instead.
+                client.ThrowExceptions = false;
+            });
+        services.AddScoped<IEmailSender, ResendEmailSender>();
+
+        // The avatars: their bucket, created at start, and their images, made on Skia.
+        services.AddPlatformObjectStorage(configuration, StorageBuckets.IdentityService);
+        services.AddSingleton<IAvatarImages, SkiaAvatarImages>();
+
+        // ASP.NET Core Identity (account system behind PlayerProfile.UserId).
+        services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                options.Password.RequiredLength = 8;
+                options.Password.RequireDigit = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireLowercase = false;
+            })
+            .AddEntityFrameworkStores<IdentityDbContext>()
+            .AddDefaultTokenProviders();
 
         return services;
     }
+
+    private static bool IsRsaPrivateKey(string pem)
+    {
+        if (string.IsNullOrWhiteSpace(pem))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(pem);
+
+            // A public key imports too; only a private one can sign and decrypt.
+            _ = rsa.ExportParameters(includePrivateParameters: true);
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsPublicAddress(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address);
+
+    private static string ClientMessage(string client, string key, string rule) =>
+        $"{ClientsOptions.SectionName}:{client}:{key} {rule}.";
+
+    private static string ResendMessage(string key, string rule) =>
+        $"{ResendOptions.SectionName}:{key} {rule}.";
 }

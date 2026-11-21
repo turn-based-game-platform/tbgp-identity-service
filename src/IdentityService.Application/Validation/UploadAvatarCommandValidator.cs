@@ -1,20 +1,17 @@
 using FluentValidation;
+using TurnBasedGame.IdentityService.Application.Avatars;
 using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
 
 namespace TurnBasedGame.IdentityService.Application.Validation;
 
 public sealed class UploadAvatarCommandValidator : AbstractValidator<UploadAvatarCommand>
 {
-    private static readonly string[] AllowedContentTypes = ["image/jpeg", "image/png"];
-
     public UploadAvatarCommandValidator()
     {
-        RuleFor(x => x.ContentType)
-            .Must(ct => AllowedContentTypes.Contains(ct))
-            .WithMessage("Avatar must be JPEG or PNG.");
-
+        // The size only: what the picture is, is read from its content by the handler (the client's type is not trusted).
         RuleFor(x => x.Content)
-            .Must(s => s.Length <= 2 * 1024 * 1024)
-            .WithMessage("Avatar must not exceed 2 MB.");
+            .Must(s => s.Length <= AvatarSizes.MaxSourceBytes)
+            .WithMessage($"Avatar must not exceed {AvatarSizes.MaxSourceBytes / 1024} KB.")
+            .OverridePropertyName(UploadAvatarCommand.FileField);
     }
 }

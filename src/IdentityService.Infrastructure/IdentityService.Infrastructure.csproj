@@ -14,12 +14,25 @@
 
   <ItemGroup>
     <PackageReference Include="Platform.Shared.Infrastructure" />
+    <PackageReference Include="Platform.Shared.Contracts" />
+    <PackageReference Include="TurnBasedGame.Contracts" />
+    <PackageReference Include="Platform.Shared.Messaging" />
     <PackageReference Include="Platform.Shared.Storage" />
+    <PackageReference Include="Platform.Shared.Security" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
+    <PackageReference Include="MassTransit" />
+    <PackageReference Include="MassTransit.EntityFrameworkCore" />
+    <PackageReference Include="Resend" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="OpenIddict.AspNetCore" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <PackageReference Include="OpenIddict.Quartz" />
   </ItemGroup>
 
 </Project>

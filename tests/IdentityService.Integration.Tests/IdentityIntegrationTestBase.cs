@@ -1,0 +1,468 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using FluentAssertions;
+using MassTransit.EntityFrameworkCoreIntegration;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Platform.Shared.Kernel.Serialization;
+using Platform.Shared.Security;
+using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Messaging;
+
+namespace TurnBasedGame.IdentityService.Integration.Tests;
+
+/// <summary>
+/// Shared harness for identity HTTP integration tests: boots the real app via
+/// <see cref="WebApplicationFactory{TEntryPoint}"/> against a Testcontainers PostgreSQL
+/// instance, and exposes the auth helpers (register/confirm, Authorization Code + PKCE,
+/// admin-role assignment) that the full HTTP flow needs. Tests derive from this and talk
+/// to the service only over HTTP — exactly as a BFF would.
+/// </summary>
+public abstract class IdentityIntegrationTestBase
+{
+    private const string ClientSecret = "dev-secret-change-me";
+
+    /// <summary>The run's key that signs the tokens (an RSA private key in PEM).</summary>
+    protected static readonly string SigningKey = NewRsaKey();
+
+    /// <summary>The run's key that encrypts the codes and the refresh tokens.</summary>
+    protected static readonly string EncryptionKey = NewRsaKey();
+
+    /// <summary>The run's certificate of the Data Protection key ring and its private key.</summary>
+    protected static readonly (string Certificate, string Key) KeyRingCertificate = NewCertificate("CN=identity-service key ring");
+
+    private static string NewRsaKey()
+    {
+        using var rsa = RSA.Create(2048);
+        return rsa.ExportRSAPrivateKeyPem();
+    }
+
+    /// <summary>A self-signed certificate and its RSA private key, both in PEM.</summary>
+    protected static (string Certificate, string Key) NewCertificate(string subject)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
+        return (certificate.ExportCertificatePem(), rsa.ExportRSAPrivateKeyPem());
+    }
+
+    private ServiceTestContainers _containers = null!;
+    protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
+
+    /// <summary>The email provider's stub the service sends to (its answers are the repository's mappings).</summary>
+    protected ResendStub EmailProvider { get; private set; } = null!;
+
+    /// <summary>The object storage the service keeps its avatars in.</summary>
+    protected TestObjectStorage ObjectStorage { get; private set; } = null!;
+
+    [OneTimeSetUp]
+    public async Task BaseOneTimeSetUp()
+    {
+        _containers = await ServiceTestContainers.StartAsync("identity_service");
+        ObjectStorage = await TestObjectStorage.StartAsync();
+        EmailProvider = new ResendStub();
+
+        Factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                // No broker here, so the outbox messages stay in the database, where the tests read the confirmation emails.
+                builder.UsePlatformTestHost(_containers.ConnectionString, _containers.RedisConnectionString);
+
+                // The object storage: the platform's own (Garage); the service makes its bucket at start.
+                ObjectStorage.ApplyTo(builder);
+
+                // Where a sign-in without a return address lands (the player app), and this service's own public address —
+                // the test server's, local and plain http: the deployment's environment.
+                builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
+                builder.UseSetting("Auth:PublicAddress", "http://localhost");
+
+                // The keys of the tokens, made for this run in memory.
+                builder.UseSetting("Auth:Keys:Signing", SigningKey);
+                builder.UseSetting("Auth:Keys:Encryption", EncryptionKey);
+
+                // The certificate the Data Protection keys are encrypted under in the database, made for this run in memory.
+                builder.UseSetting("DataProtection:Certificate", KeyRingCertificate.Certificate);
+                builder.UseSetting("DataProtection:CertificateKey", KeyRingCertificate.Key);
+
+                // The brand on the account pages.
+                builder.UseSetting("Branding:Name", "Test Platform");
+
+                // The email provider: its stub, with the key the stub accepts.
+                builder.UseSetting("Resend:ApiUrl", EmailProvider.Url);
+                builder.UseSetting("Resend:ApiKey", ResendStub.ApiKey);
+                builder.UseSetting("Resend:SenderName", "Platform");
+                builder.UseSetting("Resend:SenderEmail", "noreply@stub.invalid");
+                builder.UseSetting("Resend:ConfirmationTemplateId", "email-confirmation");
+
+                // The BFFs' clients, as the environment names them (the BFFs read the same values).
+                builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
+                builder.UseSetting("Clients:UserBff:ClientSecret", ClientSecret);
+                builder.UseSetting("Clients:AdminBff:RedirectUri", BffClient.Admin.RedirectUri);
+                builder.UseSetting("Clients:AdminBff:ClientSecret", ClientSecret);
+
+                // The clients of a fixture share one address unless a test gives them their own, so the attempt
+                // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
+                builder.UseSetting("Auth:SignInLimit:PermitLimit", "10000");
+                builder.UseSetting("Auth:RegistrationLimit:PermitLimit", "10000");
+                ConfigureSettings(builder);
+
+                builder.ConfigureTestServices(services =>
+                {
+                    services.AddSingleton<IStartupFilter, ClientAddressFromHeader>();
+                    ConfigureTestServices(services);
+                });
+            });
+
+        // Starting the app applies the migrations and seeds the BFF clients (OpenIddictClientSeeder), as in production.
+        _ = Factory.Server;
+    }
+
+    [OneTimeTearDown]
+    public async Task BaseOneTimeTearDown()
+    {
+        if (Factory is not null)
+        {
+            await Factory.DisposeAsync();
+        }
+
+        if (_containers is not null)
+        {
+            await _containers.DisposeAsync();
+        }
+
+        if (ObjectStorage is not null)
+        {
+            await ObjectStorage.DisposeAsync();
+        }
+
+        EmailProvider?.Dispose();
+    }
+
+    /// <summary>
+    /// Replaces services of the real app for one fixture (e.g. an external dependency with a substitute).
+    /// Runs after the app's own registrations.
+    /// </summary>
+    protected virtual void ConfigureTestServices(IServiceCollection services)
+    {
+    }
+
+    /// <summary>Overrides settings of the real app for one fixture. Runs after the harness's own settings.</summary>
+    protected virtual void ConfigureSettings(IWebHostBuilder builder)
+    {
+    }
+
+    /// <summary>
+    /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
+    /// <paramref name="clientAddress"/> when given (the test server has no client address of its own).
+    /// </summary>
+    protected HttpClient CreateClient(string? clientAddress = null)
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+        if (clientAddress is not null)
+        {
+            client.DefaultRequestHeaders.Add(ClientAddressFromHeader.Header, clientAddress);
+        }
+
+        return client;
+    }
+
+    /// <summary>Gives a request the client address a test chose (the test server leaves it empty).</summary>
+    private sealed class ClientAddressFromHeader : IStartupFilter
+    {
+        public const string Header = "X-Test-Client-Address";
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                if (context.Request.Headers.TryGetValue(Header, out var address))
+                {
+                    context.Connection.RemoteIpAddress = IPAddress.Parse(address.ToString());
+                }
+
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
+    }
+
+    /// <summary>Unique email per call so tests sharing one container never collide.</summary>
+    protected static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@test.com";
+
+    /// <summary>A unique display name — a name is one account's, whatever its case.</summary>
+    protected static string UniqueDisplayName(string prefix = "player") => $"{prefix}-{Guid.NewGuid():N}";
+
+    /// <summary>
+    /// Registers a player through the registration page (a unique name unless <paramref name="displayName"/> gives one)
+    /// and confirms through the link of the email it queued; returns the Identity userId.
+    /// </summary>
+    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string? displayName = null)
+    {
+        var register = await RegisterAsync(client, email, password, displayName);
+        register.StatusCode.Should().Be(HttpStatusCode.Redirect, await register.Content.ReadAsStringAsync());
+
+        var confirmation = (await QueuedConfirmationEmailsAsync(email)).Single();
+        var confirm = await client.GetAsync(confirmation.Link);
+        confirm.StatusCode.Should().Be(HttpStatusCode.Redirect, await confirm.Content.ReadAsStringAsync());
+
+        return confirmation.UserId;
+    }
+
+    /// <summary>
+    /// Submits the registration page (with its anti-forgery token) — under a unique name unless
+    /// <paramref name="displayName"/> gives one.
+    /// </summary>
+    protected Task<HttpResponseMessage> RegisterAsync(
+        HttpClient client, string email, string password = "Password123", string? displayName = null, string? returnUrl = null)
+        => SubmitFormAsync(client, "/register", "/register",
+            ("email", email), ("password", password), ("displayName", displayName ?? UniqueDisplayName()), ("returnUrl", returnUrl));
+
+    /// <summary>
+    /// Opens a page as a browser would (which sets the anti-forgery cookie), then posts its form to
+    /// <paramref name="action"/> with the page's anti-forgery token and the given fields (a null field is left out).
+    /// </summary>
+    protected static async Task<HttpResponseMessage> SubmitFormAsync(
+        HttpClient client, string page, string action, params (string Name, string? Value)[] fields)
+    {
+        var pageResponse = await client.GetAsync(page);
+        pageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var token = ExtractAntiforgeryToken(await pageResponse.Content.ReadAsStringAsync());
+
+        return await client.PostAsync(action, new FormUrlEncodedContent(
+            fields.Where(f => f.Value is not null)
+                .Select(f => new KeyValuePair<string, string>(f.Name, f.Value!))
+                .Append(new KeyValuePair<string, string>("__RequestVerificationToken", token))));
+    }
+
+    /// <summary>
+    /// The confirmation emails queued for an address, oldest first, as their outbox messages (no broker runs here,
+    /// so they stay in the outbox). Each carries the link the email will hold, relative to this service.
+    /// </summary>
+    protected async Task<IReadOnlyList<QueuedConfirmation>> QueuedConfirmationEmailsAsync(string email)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var bodies = await db.Set<OutboxMessage>()
+            .Where(m => m.MessageType.Contains(nameof(EmailConfirmationRequestedEvent)))
+            .OrderBy(m => m.SequenceNumber)
+            .Select(m => m.Body)
+            .ToListAsync();
+
+        var options = PlatformJson.CreateDefault();
+        return bodies
+            .Select(body => JsonDocument.Parse(body).RootElement.GetProperty("message").Deserialize<EmailConfirmationRequestedEvent>(options)!)
+            .Where(message => message.Email == email)
+            .Select(message => new QueuedConfirmation(message.UserId, ConfirmationLink.For(string.Empty, message), message.ReturnUrl))
+            .ToList();
+    }
+
+    /// <summary>Lets the next confirmation email for the account go out at once (as if the cooldown had passed).</summary>
+    protected async Task EndConfirmationEmailCooldownAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await db.PlayerProfiles.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.ConfirmationEmailRequestedAtUtc, DateTime.UtcNow.AddHours(-1)));
+    }
+
+    /// <summary>
+    /// Signs in and runs the authorization request of a BFF client (PKCE); returns the authorize response — a
+    /// redirect to the client carrying either the code or the error — and the PKCE verifier.
+    /// </summary>
+    protected async Task<(HttpResponseMessage Response, string Verifier)> AuthorizeAsync(
+        HttpClient client, string email, BffClient bff, string password = "Password123")
+    {
+        await LoginAsync(client, email, password);
+
+        var (path, verifier) = AuthorizationRequest(bff);
+        var response = await client.GetAsync(path);
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return (response, verifier);
+    }
+
+    /// <summary>A BFF client's authorization request with a fresh PKCE challenge, and the verifier that redeems its code.</summary>
+    protected static (string Path, string Verifier) AuthorizationRequest(BffClient bff)
+    {
+        var (verifier, challenge) = GeneratePkce();
+        return (
+            $"/connect/authorize?client_id={bff.ClientId}&redirect_uri={Uri.EscapeDataString(bff.RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(bff.Scope)}&code_challenge={challenge}&code_challenge_method=S256",
+            verifier);
+    }
+
+    /// <summary>Full Authorization Code + PKCE flow through the real endpoints (the player app unless
+    /// <paramref name="bff"/> says otherwise); returns the token pair.</summary>
+    protected async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(
+        HttpClient client, string email, string password = "Password123", BffClient? bff = null)
+    {
+        bff ??= BffClient.User;
+        var (authorize, verifier) = await AuthorizeAsync(client, email, bff, password);
+        var code = ExtractCode(authorize.Headers.Location!.ToString());
+
+        var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "authorization_code"),
+            new KeyValuePair<string, string>("code", code),
+            new KeyValuePair<string, string>("redirect_uri", bff.RedirectUri),
+            new KeyValuePair<string, string>("client_id", bff.ClientId),
+            new KeyValuePair<string, string>("client_secret", ClientSecret),
+            new KeyValuePair<string, string>("code_verifier", verifier)
+        ]));
+        tokenResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await tokenResponse.Content.ReadFromJsonAsync<TokenResponse>())!;
+    }
+
+    /// <summary>The refresh grant of a BFF client (the player app unless <paramref name="bff"/> says otherwise).</summary>
+    protected static Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refreshToken, BffClient? bff = null)
+        => client.PostAsync("/connect/token", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("grant_type", "refresh_token"),
+            new KeyValuePair<string, string>("refresh_token", refreshToken),
+            new KeyValuePair<string, string>("client_id", (bff ?? BffClient.User).ClientId),
+            new KeyValuePair<string, string>("client_secret", ClientSecret)
+        ]));
+
+    /// <summary>
+    /// Registers + confirms a player and returns an access token: an admin signs in through the admin app (the
+    /// player app never grants admin rights).
+    /// </summary>
+    protected async Task<string> RegisterConfirmAndGetTokenAsync(HttpClient client, string email, bool admin = false)
+    {
+        var userId = await RegisterAndConfirmAsync(client, email);
+        if (admin)
+        {
+            await AssignAdminRoleAsync(userId);
+        }
+
+        var token = await CompleteAuthorizationCodeFlowAsync(client, email, bff: admin ? BffClient.Admin : BffClient.User);
+        return token.access_token;
+    }
+
+    protected async Task AssignAdminRoleAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        if (!await roleManager.RoleExistsAsync(AccountRoles.Admin))
+        {
+            await roleManager.CreateAsync(new IdentityRole<Guid>(AccountRoles.Admin));
+        }
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        await userManager.AddToRoleAsync(user!, AccountRoles.Admin);
+    }
+
+    protected async Task RemoveAdminRoleAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        await userManager.RemoveFromRoleAsync(user!, AccountRoles.Admin);
+    }
+
+    /// <summary>The ban/get-by-id routes key on PlayerProfile.Id, not the Identity userId.</summary>
+    protected async Task<Guid> GetProfileIdByUserIdAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        return db.PlayerProfiles.Single(p => p.UserId == userId).Id;
+    }
+
+    protected static HttpRequestMessage Bearer(HttpMethod method, string path, string accessToken, object? json = null)
+    {
+        var request = new HttpRequestMessage(method, path)
+        {
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", accessToken) }
+        };
+        if (json is not null)
+        {
+            request.Content = JsonContent.Create(json);
+        }
+
+        return request;
+    }
+
+    private async Task LoginAsync(HttpClient client, string email, string password)
+    {
+        var loginResponse = await PostLoginAsync(client, email, password);
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.Redirect, await loginResponse.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Submits the sign-in page (with its anti-forgery token).</summary>
+    protected static Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password, string? returnUrl = null)
+        => SubmitFormAsync(client, "/login", "/login", ("email", email), ("password", password), ("returnUrl", returnUrl));
+
+    private static string ExtractAntiforgeryToken(string html)
+    {
+        const string marker = "name=\"__RequestVerificationToken\" value=\"";
+        var start = html.IndexOf(marker, StringComparison.Ordinal);
+        start.Should().BeGreaterThanOrEqualTo(0, "the form should carry an anti-forgery token");
+        start += marker.Length;
+        var end = html.IndexOf('"', start);
+        return html[start..end];
+    }
+
+    private static string ExtractCode(string location)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(location).Query);
+        return query["code"]!;
+    }
+
+    protected static string[] DecodeJwtScopes(string accessToken)
+    {
+        var scope = DecodeJwtPayload(accessToken).GetProperty("scope").GetString() ?? string.Empty;
+        return scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>The claims of a JWT, read without checking its signature (the test asked this service for it).</summary>
+    protected static JsonElement DecodeJwtPayload(string accessToken)
+    {
+        var payload = accessToken.Split('.')[1];
+        payload = payload.Replace('-', '+').Replace('_', '/');
+        payload += (payload.Length % 4) switch { 2 => "==", 3 => "=", _ => string.Empty };
+        var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    private static (string Verifier, string Challenge) GeneratePkce()
+    {
+        var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        return (verifier, challenge);
+    }
+
+    private static string Base64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>The two BFF clients the app seeds (OpenIddictClientSeeder): the player app and the admin app.</summary>
+    protected sealed record BffClient(string ClientId, string RedirectUri, string Scope)
+    {
+        public static readonly BffClient User =
+            new("user-bff", "http://localhost:5200/signin-oidc", "openid profile offline_access");
+
+        public static readonly BffClient Admin =
+            new("admin-bff", "http://localhost:5300/signin-oidc", $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
+    }
+
+    /// <summary>A confirmation email waiting in the outbox: its account, its link and the return address it carries.</summary>
+    protected sealed record QueuedConfirmation(Guid UserId, string Link, string? ReturnUrl);
+
+    protected sealed record TokenResponse(string access_token, string? refresh_token);
+
+    /// <summary>A token endpoint error (RFC 6749 §5.2).</summary>
+    protected sealed record TokenErrorResponse(string error, string? error_description);
+}

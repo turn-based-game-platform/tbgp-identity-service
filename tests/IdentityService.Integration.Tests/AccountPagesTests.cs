@@ -1,0 +1,312 @@
+using System.Net;
+using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
+
+namespace TurnBasedGame.IdentityService.Integration.Tests;
+
+/// <summary>
+/// The account pages of this service, over HTTP as a browser uses them: registration → "check your email" → the
+/// link in the email (a GET) → sign-in, with the return address carried all the way; sending the email again
+/// (the earlier links die, one email per cooldown, the same answer for any address); and the two rules every page
+/// keeps — a return address is followed only when it is a local path, and nothing a request carries reaches the
+/// markup unencoded.
+/// </summary>
+[TestFixture]
+public sealed class AccountPagesTests : IdentityIntegrationTestBase
+{
+    /// <summary>What the sign-in flow carries: the authorization request, a local path on this service.</summary>
+    private const string AuthorizeReturnUrl = "/connect/authorize?client_id=user-bff&scope=openid";
+
+    // ── registration ─────────────────────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task Register_ShouldQueueTheConfirmationEmail_AndLeadToCheckYourEmail()
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("register");
+
+        TestLog.Act("register through the page, on the way to the app's sign-in");
+        var response = await RegisterAsync(client, email, returnUrl: AuthorizeReturnUrl);
+
+        TestLog.Assert("on to \"check your email\", the return address kept");
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync());
+        response.Headers.Location!.OriginalString.Should().Be($"/register/sent?returnUrl={Uri.EscapeDataString(AuthorizeReturnUrl)}");
+
+        TestLog.Assert("one email queued, its link carrying the return address");
+        var email1 = (await QueuedConfirmationEmailsAsync(email)).Should().ContainSingle().Subject;
+        email1.ReturnUrl.Should().Be(AuthorizeReturnUrl);
+        email1.Link.Should().StartWith("/confirm-email?").And.EndWith($"&returnUrl={Uri.EscapeDataString(AuthorizeReturnUrl)}");
+    }
+
+    [Test]
+    public async Task Register_WithoutTheAntiforgeryToken_ShouldBeRefused()
+    {
+        var email = UniqueEmail("no-antiforgery");
+
+        var response = await CreateClient().PostAsync("/register", new FormUrlEncodedContent(
+        [
+            new KeyValuePair<string, string>("email", email),
+            new KeyValuePair<string, string>("password", "Password123"),
+            new KeyValuePair<string, string>("displayName", "Forged")
+        ]));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await FindAccountAsync(email)).Should().BeNull("a forged form creates nothing");
+    }
+
+    [Test]
+    public async Task Register_WithATakenAddress_ShouldSaySoOnThePage()
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("taken");
+        await RegisterAsync(client, email);
+
+        var response = await RegisterAsync(client, email, displayName: "Second");
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain("already exists");
+        (await QueuedConfirmationEmailsAsync(email)).Should().ContainSingle("only the first registration sent an email");
+    }
+
+    [Test]
+    public async Task Register_WithANameTakenInAnotherCase_ShouldSaySoOnThePage_AndMakeNoAccount()
+    {
+        TestLog.Arrange("a name someone registered (not confirmed yet — a name is held all the same)");
+        var name = UniqueDisplayName("taken");
+        await RegisterAsync(CreateClient(), UniqueEmail("name-holder"), displayName: name);
+        var email = UniqueEmail("name-late");
+
+        TestLog.Act("register another address under the name in capitals");
+        var response = await RegisterAsync(CreateClient(), email, displayName: name.ToUpperInvariant());
+
+        TestLog.Assert("the page says the name is taken; no account, so the address registers under another name");
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain("display name is taken");
+        (await QueuedConfirmationEmailsAsync(email)).Should().BeEmpty();
+        (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [Test]
+    public async Task Register_WithInvalidFields_ShouldShowEachProblem_AndKeepWhatWasTyped()
+    {
+        var response = await RegisterAsync(CreateClient(), "not-an-email", password: "short", displayName: "");
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        CountOf("<li>", page).Should().Be(3, "the address, the password and the display name are each wrong");
+        page.Should().Contain("value=\"not-an-email\"", "the address is kept for the next try")
+            .And.NotContain("value=\"short\"", "a password is never sent back");
+    }
+
+    // ── confirmation by the link ─────────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task ConfirmationLink_ShouldConfirm_LeadToSignIn_AndStayHarmlessWhenOpenedAgain()
+    {
+        TestLog.Arrange("a registration on its way to the app's sign-in");
+        var client = CreateClient();
+        var email = UniqueEmail("confirm");
+        await RegisterAsync(client, email, returnUrl: AuthorizeReturnUrl);
+        var link = (await QueuedConfirmationEmailsAsync(email)).Single().Link;
+        var signIn = $"/login?confirmed=true&returnUrl={Uri.EscapeDataString(AuthorizeReturnUrl)}";
+
+        TestLog.Act("open the link");
+        var response = await client.GetAsync(link);
+
+        TestLog.Assert("on to sign-in, which now works");
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync());
+        response.Headers.Location!.OriginalString.Should().Be(signIn);
+        (await PostLoginAsync(CreateClient(), email, "Password123")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("open it again (a second click, or a mail scanner first)");
+        var again = await CreateClient().GetAsync(link);
+
+        TestLog.Assert("the same way on to sign-in");
+        again.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        again.Headers.Location!.OriginalString.Should().Be(signIn);
+    }
+
+    [Test]
+    public async Task ConfirmationLink_Tampered_ShouldShowTheFailurePage_WithAWayToANewEmail()
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("tampered");
+        await RegisterAsync(client, email);
+        var userId = (await QueuedConfirmationEmailsAsync(email)).Single().UserId;
+
+        var response = await client.GetAsync($"/confirm-email?userId={userId}&token=forged");
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain("action=\"/resend-confirmation\"");
+        (await FindAccountAsync(email))!.EmailConfirmed.Should().BeFalse();
+    }
+
+    // ── sending the email again ──────────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task Resend_ShouldKillTheEarlierLink_AndTheNewOneShouldConfirm()
+    {
+        TestLog.Arrange("a registration, its email's cooldown over");
+        var client = CreateClient();
+        var email = UniqueEmail("resend");
+        await RegisterAsync(client, email, returnUrl: AuthorizeReturnUrl);
+        var first = (await QueuedConfirmationEmailsAsync(email)).Single();
+        await EndConfirmationEmailCooldownAsync(first.UserId);
+
+        TestLog.Act("ask for the email again");
+        var response = await ResendAsync(client, email);
+
+        TestLog.Assert("the usual answer, and a second email, still carrying the return address");
+        response.Headers.Location!.OriginalString.Should().Be(ResentLocation);
+        var emails = await QueuedConfirmationEmailsAsync(email);
+        emails.Should().HaveCount(2);
+        emails[1].ReturnUrl.Should().Be(AuthorizeReturnUrl);
+
+        TestLog.Assert("the first link no longer works, the new one confirms");
+        (await client.GetAsync(first.Link)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.GetAsync(emails[1].Link)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await FindAccountAsync(email))!.EmailConfirmed.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task Resend_WithinTheCooldown_ShouldSendNothing_AndKeepTheLinkAlive()
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("cooldown");
+        await RegisterAsync(client, email);
+
+        var response = await ResendAsync(client, email);
+
+        response.Headers.Location!.OriginalString.Should().Be(ResentLocation);
+        var only = (await QueuedConfirmationEmailsAsync(email)).Should().ContainSingle("registration has just sent one").Subject;
+        (await client.GetAsync(only.Link)).StatusCode.Should().Be(HttpStatusCode.Redirect, "its link was not replaced");
+    }
+
+    [Test]
+    public async Task Resend_ForAnAddressWithNothingToConfirm_ShouldAnswerTheSame_AndSendNothing()
+    {
+        TestLog.Arrange("an unknown address, a confirmed account and a banned unconfirmed one, all past the cooldown");
+        var client = CreateClient();
+        var unknown = UniqueEmail("unknown");
+        var confirmed = UniqueEmail("confirmed");
+        var confirmedId = await RegisterAndConfirmAsync(client, confirmed);
+        await EndConfirmationEmailCooldownAsync(confirmedId);
+        var banned = UniqueEmail("banned");
+        await RegisterAsync(client, banned);
+        var bannedId = (await QueuedConfirmationEmailsAsync(banned)).Single().UserId;
+        await BanAsync(bannedId);
+        await EndConfirmationEmailCooldownAsync(bannedId);
+
+        foreach (var (address, emailsBefore) in new[] { (unknown, 0), (confirmed, 1), (banned, 1) })
+        {
+            TestLog.Act($"ask for the email again: {address}");
+            var response = await ResendAsync(client, address);
+
+            TestLog.Assert("the usual answer, no email");
+            response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+            response.Headers.Location!.OriginalString.Should().Be(ResentLocation);
+            (await QueuedConfirmationEmailsAsync(address)).Should().HaveCount(emailsBefore);
+        }
+    }
+
+    // ── the return address and encoding ──────────────────────────────────────────────────────────
+
+    [TestCase("https://evil.example/")]
+    [TestCase("//evil.example/")]
+    [TestCase("/\\evil.example/")]
+    [TestCase("/\t/evil.example/")]
+    public async Task SignIn_ShouldNotFollowAReturnAddressOffThisHost(string returnUrl)
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("redirect");
+        await RegisterAndConfirmAsync(client, email);
+
+        var response = await PostLoginAsync(client, email, "Password123", returnUrl);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.Should().Be(DefaultReturnUrl, "an address off this host is not followed");
+    }
+
+    [Test]
+    public async Task SignIn_ShouldFollowALocalReturnAddress()
+    {
+        var client = CreateClient();
+        var email = UniqueEmail("local");
+        await RegisterAndConfirmAsync(client, email);
+
+        var response = await PostLoginAsync(client, email, "Password123", AuthorizeReturnUrl);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.Should().Be(AuthorizeReturnUrl);
+    }
+
+    [TestCase("/login")]
+    [TestCase("/register")]
+    [TestCase("/register/sent")]
+    [TestCase("/confirm-email")]
+    public async Task Pages_ShouldEncodeTheReturnAddress(string page)
+    {
+        const string markup = "/\"><script>alert(1)</script>";
+
+        var response = await CreateClient().GetAsync($"{page}?returnUrl={Uri.EscapeDataString(markup)}");
+
+        var html = await response.Content.ReadAsStringAsync();
+        html.Should().Contain("returnUrl", "the page carries the return address on")
+            .And.NotContain("<script>alert(1)</script>", "it is written encoded, never as markup");
+    }
+
+    // ── the brand ────────────────────────────────────────────────────────────────────────────────
+
+    [TestCase("/login")]
+    [TestCase("/register")]
+    public async Task Pages_ShouldCarryTheBrandOfTheSettings(string page)
+    {
+        var html = await (await CreateClient().GetAsync(page)).Content.ReadAsStringAsync();
+
+        html.Should().Contain("<title>", "the page has a title").And.Contain("Test Platform</title>")
+            .And.Contain("<p class=\"brand\">Test Platform</p>");
+    }
+
+    [Test]
+    public void WithoutABrand_TheServiceShouldNotStart_NamingTheKey()
+    {
+        using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting("Branding:Name", ""));
+
+        var start = () => service.Server;
+
+        start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains("Branding:Name is required"));
+    }
+
+    private const string ResentLocation = "/register/sent?resent=true&returnUrl=%2Fconnect%2Fauthorize%3Fclient_id%3Duser-bff%26scope%3Dopenid";
+
+    /// <summary>The app's address a sign-in lands on without a return address to follow (appsettings).</summary>
+    private const string DefaultReturnUrl = "http://localhost:5200/";
+
+    private static Task<HttpResponseMessage> ResendAsync(HttpClient client, string email)
+        => SubmitFormAsync(client, "/register/sent", "/resend-confirmation", ("email", email), ("returnUrl", AuthorizeReturnUrl));
+
+    private async Task<IdentityUser<Guid>?> FindAccountAsync(string email)
+    {
+        using var scope = Factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>().FindByEmailAsync(email);
+    }
+
+    private async Task BanAsync(Guid userId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Spam");
+        await db.SaveChangesAsync();
+    }
+
+    private static int CountOf(string fragment, string text)
+        => (text.Length - text.Replace(fragment, string.Empty, StringComparison.Ordinal).Length) / fragment.Length;
+}

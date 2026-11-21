@@ -1,44 +1,70 @@
 using FluentValidation;
-using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Platform.Shared.Caching;
+using Platform.Shared.Infrastructure;
+using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
 using Serilog;
-using Serilog.Events;
 using TurnBasedGame.IdentityService.Api.Endpoints;
-using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
-using TurnBasedGame.IdentityService.Application.Validation;
+using TurnBasedGame.IdentityService.Api.Pages;
+using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Infrastructure;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
-Log.Logger = new LoggerConfiguration()
-    .MinimumLevel.Information()
-    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
-    .Enrich.FromLogContext()
-    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
-    .CreateBootstrapLogger();
+LoggingExtensions.ConfigurePlatformBootstrapLogger();
 
 try
 {
     var builder = WebApplication.CreateBuilder(args);
 
-    builder.Host.UseSerilog((ctx, services, cfg) => cfg
-        .ReadFrom.Configuration(ctx.Configuration)
-        .ReadFrom.Services(services)
-        .Enrich.FromLogContext());
+    // First: the deployment's environment (addresses, connection strings, secrets) is the last configuration layer,
+    // and every registration below reads its settings when it is added.
+    builder.UsePlatformEnvironmentFile();
+
+    builder.UsePlatformSerilog();
 
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddPlatformOpenApi();
 
-    var connectionString = builder.Configuration.GetConnectionString("Default")
-        ?? throw new InvalidOperationException("Connection string 'Default' is required.");
+    builder.Services.AddIdentityInfrastructure(builder.Configuration);
+    builder.Services.AddIdentityMessaging(builder.Configuration);
+    builder.Services.AddIdentityOpenIddict(builder.Configuration);
 
-    builder.Services.AddIdentityInfrastructure(connectionString);
+    // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector. Redis is only a
+    // cache here: while it is down the reads go to the database and /ready reports it degraded.
+    builder.Services.AddPlatformRedisCache(builder.Configuration);
 
-    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(UpdateDisplayNameCommand).Assembly));
-    builder.Services.AddValidatorsFromAssembly(typeof(UpdateDisplayNameCommand).Assembly);
-    builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
+    builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
+    // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
+    builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
 
+    // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
+    // override, if ever needed, goes here and nowhere else.
+    builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
+    builder.Services.AddAntiforgery();
+    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints, under the
+    // brand of the deployment's environment.
+    builder.Services.AddRazorComponents();
+    builder.Services.AddOptions<BrandingOptions>()
+        .Bind(builder.Configuration.GetSection(BrandingOptions.SectionName))
+        .Validate(o => !string.IsNullOrWhiteSpace(o.Name), $"{BrandingOptions.SectionName}:{nameof(BrandingOptions.Name)} is required.")
+        .ValidateOnStart();
+    builder.Services.AddAttemptLimits();
 
     var app = builder.Build();
+
+    app.UsePlatformRequestLogging();
+
+    // The error middleware first, so a failure anywhere below (authentication, antiforgery, an endpoint)
+    // and every bodyless error status answer with the platform problem body.
+    app.UsePlatformWeb();
+
+    // Refuse an attempt over its limit before any work on it (authentication, anti-forgery, the endpoint).
+    app.UseRateLimiter();
 
     if (app.Environment.IsDevelopment())
     {
@@ -47,17 +73,37 @@ try
 
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseAntiforgery();
 
+    app.MapAuthEndpoints();
+    app.MapRegistrationEndpoints();
     app.MapIdentityEndpoints();
-    app.UsePlatformWeb();
+    app.MapEmailTemplateEndpoints();
+    app.MapPlatformVersion("identity-service");
+
+    // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
+    app.ApplyMigrations<IdentityDbContext>();
+
+    // Seed BFF confidential clients after the schema exists.
+    await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
+
+    // The roles, and the owner while the platform has none; production does not start without its owner.
+    await OwnerSeeder.SeedAsync(
+        app.Services, app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value, app.Environment.IsProduction(), app.Logger);
 
     app.Run();
 }
 catch (Exception ex)
 {
     Log.Fatal(ex, "Application terminated unexpectedly");
+    throw;
 }
 finally
 {
     Log.CloseAndFlush();
 }
+
+/// <summary>
+/// Exposed for integration tests (WebApplicationFactory).
+/// </summary>
+public partial class Program { }

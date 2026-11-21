@@ -1,0 +1,42 @@
+<AuthLayout Title="Sign in">
+    @if (Confirmed)
+    {
+        <p class="notice" role="status">Your email is confirmed. Sign in to continue.</p>
+    }
+    @if (Error is not null)
+    {
+        <p class="alert" role="alert">@Error</p>
+    }
+    @if (OfferResend)
+    {
+        <p><a href="@PageLinks.ToRegisterSent(ReturnUrl)">Send the confirmation email again</a></p>
+    }
+    <form method="post" action="@PageLinks.Login">
+        <AntiforgeryToken />
+        @if (ReturnUrl is not null)
+        {
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+        }
+        <label for="email">Email</label>
+        <input id="email" type="email" name="email" value="@Email" required autocomplete="username" />
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" required autocomplete="current-password" />
+        <button type="submit">Sign in</button>
+    </form>
+    <p>No account yet? <a href="@PageLinks.ToRegister(ReturnUrl)">Register</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>Where a successful sign-in goes: a local path, already checked (<see cref="ReturnUrls"/>).</summary>
+    [Parameter] public string? ReturnUrl { get; set; }
+
+    [Parameter] public string? Email { get; set; }
+
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>The account waits for its email confirmation: offer to send the email again.</summary>
+    [Parameter] public bool OfferResend { get; set; }
+
+    /// <summary>The player has just confirmed their email.</summary>
+    [Parameter] public bool Confirmed { get; set; }
+}

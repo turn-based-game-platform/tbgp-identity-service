@@ -1,0 +1,219 @@
+# Changelog
+
+All notable changes to the Identity Service are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.4.0] - 2026-11-20
+
+### Added
+
+- The service image: a two-stage `Dockerfile` — built in the .NET SDK image, run on the chiseled ASP.NET Core 10.0.15
+  runtime (no shell, a non-root user), both base images pinned by digest; the package-feed token is a BuildKit secret
+  that never lands in a layer.
+- The main pipeline: a merge to `main` runs the gate again, pushes the image to GHCR (tags: the version and
+  `sha-<commit>`) and puts the annotated tag `vX.Y.Z`, naming the image digest, on the merge commit; a version already
+  tagged stops the run, so every merge to `main` carries a new version.
+- **The Data Protection key ring lives in the database** — the keys behind the sign-in cookie, the anti-forgery tokens
+  and the tokens of the emailed links: a table of its own, each key encrypted under the certificate of
+  `DataProtection:Certificate` and `DataProtection:CertificateKey` (PEM, checked at start), the application name
+  `identity-service`. A sign-in or a link one instance issued another reads, a restart loses none of them, and a copy of
+  the database alone forges nothing; the ring lived in a folder of the process, lost with its container. Needs the
+  regenerated `InitialCreate` (reset the local database once).
+- **An avatar is kept in three sizes and read through the service** (`GET /players/{id}/avatar?size=64|128|256&v=`):
+  an upload is read by its content — JPEG, PNG or WebP, whatever type the client claims — its dimensions checked from
+  its header before it is decoded, and encoded anew as WebP in 64, 128 and 256 pixels, so no metadata (a photo's
+  location) and nothing embedded is kept. The images live in the object storage under their version, a short hash of
+  their content, which the profile names (`avatarVersion`): at that version the answer is cached by a browser for good
+  (`immutable`), otherwise it is checked each time; a new avatar removes the previous one. The service creates its bucket
+  at start. Needs the regenerated `InitialCreate` (reset the local database once).
+- **The email provider's stub as an image** (`stubs/resend/Dockerfile`): WireMock.Net 2.30.0, the version the tests
+  run in process, with the very mappings they answer by, run by an unprivileged user — for a deployment without this
+  repository (the platform's compose on localhost and its CI). The main pipeline publishes it with every release of the
+  service, under the service's version (`tbgp-resend-stub`), and the release's tag names its digest on a line of its
+  own, beside the service's. A mapping answers by itself — a status, headers and a JSON body, never a proxy or a
+  webhook — so the stub calls nowhere, which the tests check.
+
+### Changed
+
+- **The deployment's environment comes from an environment file** (`Platform.Shared.*` **1.25.0**):
+  `/run/secrets/environment.json`, shaped like `appsettings.json` and read over it, required in Production; the local
+  stack gives the same keys as environment variables. The committed `appsettings.json` holds only the service's
+  behaviour and no longer carries local addresses, so a deployment without its environment does not start: a missing
+  or invalid value stops the start, naming its key. The database's registration reads and checks its connection string,
+  Redis is read from `ConnectionStrings:redis` only. **Breaking** for a local setup that relied on the committed
+  addresses.
+- **Seq is named by the environment** (`Serilog:WriteTo:Seq`: `Name`, `Args:serverUrl`) and required in Production; the
+  committed settings name only the console, and the tests ship their logs nowhere.
+- **One public address, `Auth:PublicAddress`:** the issuer of the tokens, whatever address a request came in by (a BFF
+  in the deployment's network and a browser at the edge see one issuer), and the base of the confirmation link —
+  `Resend:ConfirmationBaseUrl` is gone (**breaking** for a configuration that set it). Its scheme decides whether
+  `/connect/*` takes only https: an https address requires it, plain http is allowed only for a local address, and
+  anything else stops the start; the requirement used to be lifted everywhere, production included. Behind an edge
+  proxy that takes TLS off, the proxy must be trusted in `ForwardedHeaders`.
+- **The BFFs' clients come from the settings** (`Clients:UserBff`, `Clients:AdminBff`: `RedirectUri`, `ClientSecret`,
+  checked at start): the seeder creates a missing client and brings an existing one up to the settings at every start,
+  so a new return address or secret is a change of the environment and a restart, never an edit of the database. Both
+  were in code.
+- **The keys of the tokens come from the settings** (`Auth:Keys:Signing`, `Auth:Keys:Encryption`: RSA private keys in
+  PEM, checked at start): the same in every instance and across restarts, so the codes and refresh tokens one instance
+  issued another reads and the key set the services fetched stays valid; a key's id is its RFC 7638 thumbprint.
+  OpenIddict's development certificates are gone.
+- **Every email goes through Resend's API at the address of the settings** (`Resend:ApiUrl`): Resend in production, its
+  stub everywhere else — WireMock mappings in `stubs/resend`, which the tests run in process and the local stack as a
+  container, with a pinned copy of Resend's OpenAPI document the stub's answers and the service's requests are checked
+  against. The development sender that wrote emails to a folder (`DevEmail:OutputPath`) and the choice by the
+  environment's name are gone — **breaking** for a local setup that read the emails from that folder.
+- **The email provider's settings are checked at start** (`Resend:ApiUrl` — https, or plain http only when local;
+  `ApiKey`; `SenderEmail`; `ConfirmationTemplateId`): a missing or invalid value stops the start, naming its key — an
+  empty key surfaced only at the first email, and the SDK then silently took the `RESEND_API_KEY` variable instead.
+- **The account pages carry the platform's brand from the settings** (`Branding:Name`, checked at start): in every
+  page's title and above its heading — the code and the image carry no brand.
+- **Creating or changing an email template needs its `variables`** (an empty list for none), else a 400 under
+  `variables` — **breaking** for a client that left them out: the SDK sent a null the provider's contract does not
+  allow, and an empty list in a change would have cleared the template's variables.
+- **An avatar is at most 512 KB and 1024×1024 pixels** (it was 2 MB): the player app crops and shrinks a picture before
+  it sends it. The profile names the avatar's version (`avatarVersion`) instead of its object key (`avatarObjectKey`),
+  and an upload answers `{ avatarVersion }` — **breaking** for a client that read the key.
+- **The object storage's region is required** (`ObjectStorage:Region`, `Platform.Shared.*` **1.26.0**): requests are
+  signed for the region the storage is configured with.
+
+### Fixed
+
+- **A failed call to the email provider answered 500:** the SDK throws on a failure by default, so the template routes'
+  404, 422 and 502 never happened (the tests replaced the SDK with a substitute that did not throw), and a failed
+  confirmation email surfaced as the SDK's own exception. The SDK now reports a failure in its response, which the
+  routes and the sender read.
+- **An avatar could never be uploaded:** nothing created its bucket (the local stack's setting for it is not one its
+  storage reads), and no test reached the storage. The service now creates its bucket at start, and the tests run on a
+  real one. The object key no longer takes the client's file name.
+- **The tests read the email stub's journal through values it may leave out** (CS8602 ×8): a missing request or answer
+  would have surfaced as a null deep in an assertion. The stub hands out its journal as exchanges — a request and its
+  answer, both required — and an incomplete entry stops the test at once.
+
+### Security
+
+- **Each package is restored from one source only** (`packageSourceMapping` in `nuget.config`): `Platform.Shared.*`
+  from the platform's feed, `TurnBasedGame.*` from the product's, everything else from nuget.org — the image's build
+  too. NuGet took a package from whichever source answered first, so the same id and version published on nuget.org
+  could have reached a build (the warning NU1507 said so).
+
+### Dependencies
+
+- Pinned the transitive `Humanizer` of the tests to **3.0.10**: WireMock's templating takes it at 2.14.1 or later, and
+  its lowest, 2.14.1, brings language packs that require `Humanizer.Core` 2.14.1 exactly, while `JsonSchema.Net` requires
+  `Humanizer.Core` 3.0.10 — the core and its language packs did not match (NU1608 ×48).
+- Pinned the transitive `Microsoft.AspNetCore.WebUtilities`, pulled by `Resend`, to **10.0.15** (GHSA-x33c-w48q-qrgc, CVE-2026-114149: multipart form processing could bypass the header-count limit — a denial of service). The latest `Resend` still allows 10.0.12, so updating it would not help.
+- Moved the .NET packages to the security servicing release **10.0.15** (from 10.0.13), the pinned `System.Security.Cryptography.Pkcs` and `.Xml` and the local `dotnet-ef` tool with them.
+- Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0**
+  (the environment file, https by the address's scheme, Seq required in Production — above).
+- Added `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` **10.0.15** (the key ring in the database).
+- Bumped `Platform.Shared.*` to **1.26.0** (the object storage: the service's bucket made at start, objects read with
+  their type, the region). Added `SkiaSharp` **4.157.0** with its native part for Linux without system dependencies
+  (the avatars' images; it loads in the chiseled runtime image).
+- Tests: added `WireMock.Net` **2.30.0** (the email provider's stub), `JsonSchema.Net` **9.7.0** and
+  `JsonSchema.Net.OpenApi` **5.1.0** (its check against the provider's OpenAPI document); removed `NSubstitute`.
+
+## [0.3.0] - 2026-11-09
+
+### Added
+
+- **Registration and email confirmation are pages of this service**, like the sign-in page, so a password never passes through an app: `GET/POST /register`, `GET /register/sent` ("check your email"), and the link in the email now opens `GET /confirm-email` here, which confirms and leads on to sign-in (opening it again, or a mail scanner opening it first, is harmless). The return address of the sign-in flow is carried through registration and the email. `Resend:ConfirmationBaseUrl` is now this service's public address (locally `http://localhost:5100`) — **update a local `appsettings.Development.json`** that still points it at the player BFF.
+- **Sending the confirmation email again** (`POST /resend-confirmation`, a form on the "check your email" and the failed-link pages): a fresh link, and the earlier ones stop working. The answer is the same whatever the address, and an unknown, confirmed, banned or deactivated account gets nothing. At most one email per account per `Auth:ConfirmationEmailCooldown` (1 minute; registration starts it). The link's lifetime is `Auth:EmailConfirmationTokenLifetime` (1 day). Needs the regenerated `InitialCreate` (reset the local database once).
+- **Guards against guessing passwords and flooding:** an account locks after `Auth:Lockout:MaxFailedAttempts` wrong passwords in a row (5) for `Auth:Lockout:Duration` (5 minutes) — answered exactly as a wrong password, and a successful sign-in resets the count; attempts per client address are limited — signing in to `Auth:SignInLimit` (10 a minute), registering and asking for the confirmation email again together to `Auth:RegistrationLimit` (5 per 15 minutes) — a refused attempt is a 429 with `Retry-After` and a page saying when to try again; an unknown address costs a password hash like a known one, so the answer time does not tell them apart. Behind a reverse proxy the client address is the proxy's until forwarded headers are configured (a deployment setting).
+- **The admin badge:** player profiles (`/players/{id}`, `/players/by-ids`, `/players/me`) carry `isAdmin` — whether the player held the admin role at their last sign-in — so the player app can mark admins in chats and games (its own token never says so). The sign-in flow keeps it up to date; a removed role clears it at the next sign-in. Needs the regenerated `InitialCreate` (reset the local database once).
+
+- **The admin registry searches and filters players** (`GET /admin/players`): `q` — a part of the name or of the e-mail; `status` — `Active`, `Banned` or `Deactivated`, as the rows name it (a deactivation outranks a ban); `sort` — `registeredAt` or `displayName`, a minus for descending, newest first by default (it listed the oldest first). Deactivated players are listed too — they were hidden, so an admin could not find whom to reactivate. Each row carries the account's e-mail, its `status`, the ban (`banReason`, `bannedByAdminId`, `bannedAtUtc`) and `deactivatedAtUtc`. Needs the regenerated `InitialCreate` (reset the local database once): the `pg_trgm` extension and the indexes of the player lists.
+
+- **A player picker for finding other players** (`GET /players`): a feed of players to invite, ordered by name, paged by cursor (`limit`, `before`/`after`, for infinite scroll) and filtered by `q` (a part of the name, trigram). Banned and deactivated players are not listed, nor accounts that never confirmed their e-mail (anyone could otherwise register names every player sees), and a row is the public profile (no moderation details). Served by the player-list indexes already in place — no new migration.
+
+- **The owner and the admins.** Two roles, `Admin` and `Owner`; admin rights are either of them (the `platform.admin` scope through the admin app, the `isAdmin` badge). The platform's one owner is seeded at startup from the `Owner` section (`Email`, `Password`, `DisplayName`): a confirmed account with the owner role and a profile, created only while no account holds the role and never changed afterwards (the password is a first one, for the owner to change). In Production the service does not start without an owner or the section; elsewhere the seed is skipped. An address that already belongs to an account stops the start — an account someone registered is never promoted.
+- **Only the owner makes and unmakes admins:** `POST /admin/players/{id}/grant-admin` and `POST /admin/players/{id}/revoke-admin` — the caller needs `platform.admin` and the owner role, which is read from this service's database on each call. A banned or deactivated player cannot be made an admin (409 `Roles.NotEligible`), and the owner's own rights do not change (409 `Roles.OwnerFixed`). The target's badge changes at once; a revoked admin's next refresh is refused (`invalid_grant`).
+- **Admins cannot act against admins:** banning or deactivating an admin or the owner through the admin routes is refused (403 `Roles.Protected`) — the owner revokes the role first; the owner cannot deactivate their own account (409 `Roles.OwnerCannotDeactivate`).
+- **Token entries are pruned:** every hour OpenIddict's own Quartz job (`OpenIddict.Quartz`) removes the token and authorization entries that are expired, revoked or redeemed and older than 14 days — the tables only grew. It runs on the platform scheduler (`Platform.Shared.*` **1.16.0**: its store in this service's database — Quartz creates its `qrtz_` tables the first time — one instance of the service running it, `Scheduler:Name` = `identity-service`), and reads only the old entries, by an index on their creation date. Needs the regenerated `InitialCreate` (reset the local database once).
+- **The admin registry tells a pending account apart:** `status` `Pending` — registered, its e-mail not confirmed yet (a ban or a deactivation outranks it) — and `Active` now means seen by other players; filter by either.
+
+### Changed
+
+- **The JSON `POST /register` and `POST /confirm-email` are gone** (no client may send a password or confirm outside the pages) — **breaking** for a caller of either.
+- **A refused sign-in answers the sign-in page again** (400) and says why — an unconfirmed email (with a link to send it again), a ban, a deactivation, or else the generic "Invalid email or password." — instead of redirecting to `/login?error=invalid`. A sign-in without a return address to follow lands on the player app (`Auth:DefaultReturnUrl`, checked at startup).
+- **Scopes are granted per client and per account:** granted = requested ∩ allowed for the client ∩ allowed for the account. The player app (`user-bff`) is never granted `platform.admin`, even for an admin; a non-admin signing in through the admin app (`admin-bff`) is refused at the authorization endpoint (`access_denied`) instead of being signed in without rights. Role names are constants.
+
+- **Explicit nulls on every channel** (`Platform.Shared.*` **1.10.0**): HTTP responses, bus messages and the profile cache write a null property as `"field": null` instead of omitting it (0.2.1 below still omitted nulls), so every field of a contract is always present. Readers are unaffected.
+- **One error contract for the frontend** (`Platform.Shared.*` **1.11.0**): a validation error is a list of `{ field, code, message, params }` under the request's own field names (camelCase, as the client sent them) with stable codes (`Validation.NotEmpty`, `Validation.Email`, …) — **breaking for a client that parsed the old `errors` dictionary**. A request that cannot be bound (malformed JSON, a value of the wrong type) is a 400 naming the field, in every environment, and every error status answers with a problem body carrying `errorCode` + `traceId`, including an authentication challenge (401), a forbidden call (403) and an unknown route (404).
+- **The platform request pipeline:** request validation runs in the shared `ValidationBehavior` (the local copy is gone), and the error middleware runs first, so a failure in authentication or antiforgery answers with a problem body, not an empty 500.
+- **Consumer retries, configured** (`Messaging:Retry`: 1 s, 5 s, 15 s): the confirmation-email consumer retries a transient provider failure instead of moving the message to `_error` at once, consumes through the transactional inbox (a redelivered message is handled once), and logs under the trace of the request that registered the player.
+- **Redis is only a cache** (`Platform.Shared.*` **1.14.0**): while Redis is down the profile reads go to the database, and `/ready` reports Redis `degraded` with the service still ready. `/ready` also reports the outbox (`degraded` once an event has waited longer than `Messaging:Outbox:MaxAge`, 1 minute).
+- **The database schema is named in snake_case** — every table, column, key and index, the ASP.NET Identity and OpenIddict tables included (`asp_net_users`, `open_iddict_tokens`, …). Needs the regenerated `InitialCreate` (reset the local database once).
+- **The public profile no longer tells why or when a player was banned:** `banReason` and `bannedAtUtc` are gone from `/players/{id}`, `/players/by-ids` and `/players/me` (`isBanned` stays) — that is moderation data, for the admin registry. **Breaking** for a client that read them.
+- **The client's address behind a proxy** is read from `X-Forwarded-For` only when the request comes from a proxy listed in `ForwardedHeaders:KnownProxies` / `ForwardedHeaders:KnownNetworks` (none by default — the header is ignored), so the attempt limits and the logs see the player, not the proxy.
+- **Access tokens live 5 minutes** (`Auth:AccessTokenLifetime`; it was OpenIddict's default of an hour): the services trust the token until it expires, so a ban or a revoked admin role now reaches them within minutes. The BFFs refresh it before it expires.
+- **A search needs at least three characters** (`Platform.Shared.*` **1.16.0**): `q` in `GET /players` and `GET /admin/players` of one or two characters is a 400 under `q` — **breaking** for a client that searched by two (such a search read the whole trigram index).
+- **The log levels come from `Logging:LogLevel` only** (`Platform.Shared.*` **1.16.0**): `Serilog:MinimumLevel` is gone from the settings; the end of a command is logged at Information, of a query at Debug, and a request slower than 500 ms as a Warning.
+- **No e-mail address in the logs:** the service's log lines name an account by its id — the confirmation email by the account and by the provider's id of the email, the seeded owner by the account; a failed owner seed, a failed send and the `Account.EmailAlreadyExists` error no longer carry the address in their text. The development email sender logs only its folder (no file name, no link — the link holds a token). Every log line is a source-generated method (`[LoggerMessage]`).
+- **The service does not start without its broker and object storage settings** (`Platform.Shared.*` **1.17.0**): `RabbitMQ:Host` is required (no silent fallback to `localhost`), and so is the `ObjectStorage` section (an absolute address and both keys) — a missing or invalid value stops the start with the key's name, instead of failing at the first avatar upload.
+- **For players, an account whose e-mail is not confirmed does not exist:** `/players/{id}` answers 404 for it, as for an unknown id, and `/players/by-ids` leaves it out; it appears as soon as the e-mail is confirmed (confirming activates the profile in the same transaction). The admin routes work with every account, and each row of the admin registry carries `emailConfirmed`. The picker reads partial indexes holding only the players it shows, so accounts nobody sees never slow it down. Needs the regenerated `InitialCreate` (reset the local database once).
+- **A display name is 3 to 50 Latin letters, digits, `_`, `-` and `.`, and one account's whatever its case** — a mixed alphabet passes for another player ("аdmin" with a Cyrillic "а"), and so did "Alice" beside "alice"; a shorter name could not be found by a search (it starts at three characters). Another character is a 400 `PlayerProfile.DisplayNameInvalid` under `displayName`, a shorter name a 400 `Validation.MinimumLength` (the registration page says so), a name another account holds in any case a 409 `PlayerProfile.DisplayNameTaken` (the page too); a player may change the case of their own. **Breaking** for a client that sent other characters or a shorter name. The lists order names whatever their case, the same on every server.
+- **The service starts only on the platform's database** (`Platform.Shared.*` **1.18.0**): UTF-8, collated by PostgreSQL's built-in `C.UTF-8` provider (PostgreSQL 17+) — otherwise it stops before its migrations, naming what differs. **Reset the local database's volume** (a cluster created with the image's default is collated by libc); the local stack creates it so (the platform host).
+- **An enum in a query is read by its name only** (`Platform.Shared.*` **1.20.0**): a `status` in `GET /admin/players` spelled otherwise than the rows spell it, or a number, is a 400 `Request.InvalidValue` under `status`, after authorization (another spelling named no field, and a number passed) — **breaking** for a client that sent a number.
+- **The account actions are logged with their target:** a ban, its lifting, a deactivation (by an admin or by the player), a reactivation, and the admin role granted or taken each write one Information line naming the player's profile and account (`PlayerId`, `TargetUserId`); who acted is the request's `UserId`, on every line. The ban reason — an admin's free text, kept on the profile and shown in the admin registry — is never logged.
+
+### Fixed
+
+- **Open redirect after sign-in:** `/login?returnUrl=https://evil.example` sent the browser anywhere after our own sign-in page. A return address is now followed only when it is a local path (not `//host`, `/\host` or one with a control character); the authorization endpoint passes its own address as one.
+- **Reflected XSS on the sign-in page:** the return address was written into the form unencoded. The pages are now Razor components, which encode every value they write.
+- **The confirmation link led nowhere:** it pointed at the player BFF, which has no such route (and `/confirm-email` here was a JSON POST).
+- **An admin signing in through the player app got an admin token:** the scope was granted by role alone, whatever the client asked for.
+- **A banned or deactivated account's refresh was refused with `access_denied`** — not a token-endpoint error (RFC 6749 §5.2), so a BFF read it as "Identity Service unavailable" and kept the session alive with every call failing. It is now `invalid_grant`, on which the BFF ends the session.
+- **A removed admin role kept its rights until the refresh token expired** (14 days): a refresh now refuses (`invalid_grant`) a session whose scopes the account may no longer hold.
+
+- **`POST /logout` lost its redirect:** the handler was bound as a `RequestDelegate`, which discards the returned result, so logout cleared the login cookie but answered an empty 200. It now redirects to `/login`.
+- **Avatar upload:** a missing file came back in the old error shape, and a request that was not a form crashed with a 500. Every avatar problem (missing, wrong type, too large) is now a validation error under the `file` field, and a non-form request is a 415.
+- **Email-template admin endpoints** answered every provider failure as a 400 carrying the provider's own message (which can describe an API-key problem). An unknown template is now a 404 `EmailTemplate.NotFound`, a template the provider rejects a 422 `EmailTemplate.Rejected` with its reason, and any other failure a 502 `General.UpstreamFailure` naming only `email-provider`.
+- **A database or Redis that was temporarily unreachable answered 500** (`General.Internal`); it now answers `503 General.ServiceUnavailable` with `Retry-After`. A request the client aborted is no longer logged as an error.
+- **`/admin/players?page=0` answered 500** (a negative offset reached the database), and a page size had no bound; a bad `page`, `pageSize`, `sort` or `q` is now a 400 under its field.
+- **Two registrations of one address at once answered 500** for the second (the unique index refused it); it is now `409 General.Conflict` (`Platform.Shared.*` **1.16.0**).
+- **`/players/by-ids` resolved any number of ids** in one query; it now takes at most 100 — more is a 400 `Validation.LessThanOrEqual` under `userIds`.
+- **A registration could leave an account without its profile:** the account was saved on its own, before the profile and the confirmation email, and stayed if the rest failed (the address then taken for good). The whole command is now one transaction.
+- **`/ready` answered 500 and checked nothing** (the health check service was never registered). It now checks the service's own dependencies — the database, Redis and the bus (`Platform.Shared.*` **1.13.0**): a failing database or Redis makes the service unready (503), a broker outage is reported `degraded` while the service stays ready (events wait in the outbox). `/health` still checks nothing.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.14.0**, then **1.15.0**, then **1.17.0**, then **1.17.1**, then **1.18.0**, then **1.18.1** (the migration lock is released on the connection it was taken on — a later start no longer waits for a lock left behind), then **1.19.0**, then **1.20.0**, then **1.21.0** (a rejection is logged without a stack), then **1.22.0** (a test helper of the BFFs, nothing changes here), then **1.23.0** (the tests' containers, host and schema check now come from `Platform.Shared.Testing`, which also brings the container packages); the integration tests use the new `Platform.Shared.Testing` (quiet test host, the unreachable test broker, the platform's PostgreSQL 18.3 and Redis 8.6 — the versions the local stack runs; they ran on PostgreSQL 16 and Redis 7) and set the object storage the service now requires at start; they read the business log lines with `Microsoft.Extensions.Diagnostics.Testing` **10.11.0**.
+- CI: the format gate also runs the analyzers.
+
+## [0.2.1] - 2026-10-27
+
+### Changed
+
+- **One JSON policy for every channel.** The service registers `AddPlatformJson()` in its composition root, so HTTP responses now follow the platform policy too: camelCase (as before), **null fields omitted**, **enums as strings**. Readers stay case-insensitive.
+
+### Dependencies
+
+- Bumped `TurnBasedGame.Contracts` to **1.1.0** (game events gained per-player views and the full outcome; this service consumes none of them — dependency bump only).
+- Bumped `Platform.Shared.*` to **1.9.0** (unified platform JSON policy: the message bus and the Redis profile cache now serialize with the platform defaults — camelCase, enums as strings, nulls omitted; readers still accept the previous form, so in-flight messages and cached entries stay readable).
+
+## [0.2.0] - 2026-10-27
+
+### Changed
+
+- Product integration events now come from the new **`TurnBasedGame.Contracts`** package (moved out of `Platform.Shared.Contracts`); bumped `Platform.Shared.*` to **1.7.0**. Behaviour unchanged; the MassTransit message urn moved to the `TurnBasedGame.Contracts.*` namespace.
+- **Typed error contract** (`Platform.Shared.*` **1.8.0**): failures now return RFC 7807 ProblemDetails carrying a machine-readable `errorCode`, structured `params`, and a `traceId` (matching the logs), with the HTTP status derived from the domain error's `DomainErrorKind` in one place; `Result` failures go through the same envelope via `ToProblem`. Error codes are centralized in `DomainErrors` factories (no inline strings): invalid credentials → `401`, banned/deactivated/email-unconfirmed → `403`, duplicate email → `409`. Input validation (FluentValidation) stays `400`.
+
+## [0.1.0] - 2026-10-25
+
+Baseline — the functionally-complete, green service at the start of continuous changelog tracking.
+
+### Added
+
+- **Authentication (OpenIddict 7.7.2):** Authorization Code + PKCE + refresh token + revocation (RFC 7009); password grant deliberately removed (BFF pattern — credentials never pass through the SPA). The only service issuing JWTs; the `Admin` role maps to the `platform.admin` scope.
+- **Email confirmation gates login:** register → unconfirmed → confirm (`/confirm-email`, native Identity `SecurityStamp`) → login. Confirmation email decoupled via domain event → Outbox → RabbitMQ consumer in-service; `IEmailSender` abstraction (dev: file/log sender).
+- **Player profiles:** `PlayerProfile` aggregate (display name, avatar, audit); self endpoints (`/players/me`, display-name, avatar) and lookup (`/players/{id}`, `/players/by-ids`).
+- **Avatar storage:** writes `multipart/form-data` → MinIO via `Platform.Shared.Storage` (S3 API); reads served through the BFF/YARP passthrough (`/media/{bucket}/{key}`).
+- **Ban (moderation):** flat fields on `PlayerProfile` (`IsBanned`/reason/by/at); admin `ban`/`unban`; enforced in a custom OpenIddict handler + login gate (token issuance/refresh rejected for banned users). Emits `UserBanned`.
+- **Deactivation (account lifecycle, `ISoftDeletable`):** dual-access — self (`DELETE /players/me`) and admin (`/players/{id}/deactivate`), admin `reactivate`; global query filter hides deactivated profiles; login gate rejects deactivated users.
+- **Admin:** paginated player listing (`/admin/players`), all admin routes require `platform.admin`.
+- **Platform conventions:** EF Core 10 + Npgsql, `xmin` concurrency, UUIDv7 PKs, `IAuditable`, Redis player-profile cache (cache-aside + after-commit eviction), Serilog, `/health` + `/ready`, centralized `IExceptionHandler`.

@@ -14,10 +14,13 @@
 
   <ItemGroup>
     <PackageReference Include="Platform.Shared.Storage" />
+    <PackageReference Include="Platform.Shared.Caching" />
+    <PackageReference Include="Platform.Shared.Validation" />
     <PackageReference Include="MediatR" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
 </Project>
