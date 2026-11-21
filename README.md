@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/mark-dark.svg">
+    <img alt="" src=".github/assets/mark-light.svg" width="96" height="96">
+  </picture>
+</p>
+
 # Identity Service
 
 Authentication and player profile microservice for the Turn-Based Game Platform. Handles OAuth2/OIDC via OpenIddict and manages player display names, avatars, and bans.
