@@ -1,17 +1,21 @@
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
 /// <summary>
-/// Resend configuration: API key, sender identity, the confirmation template ID, and
-/// this service's public base URL used to build the confirmation link. Bound from the "Resend"
-/// configuration section. Secrets (ApiKey) are supplied via user-secrets or environment
-/// variables — never committed to git.
+/// The email provider (the <c>Resend</c> section) — the deployment's environment, never committed to git: the address of
+/// its API (Resend in production, its stub everywhere else), the key, the sender and the confirmation template.
 /// </summary>
 public sealed class ResendOptions
 {
     public const string SectionName = "Resend";
 
+    /// <summary>The API's base address: https, or plain http only when it is local.</summary>
+    public string ApiUrl { get; init; } = string.Empty;
+
     public string ApiKey { get; init; } = string.Empty;
+
+    /// <summary>The sender's display name; empty sends the address alone.</summary>
     public string SenderName { get; init; } = string.Empty;
+
     public string SenderEmail { get; init; } = string.Empty;
 
     /// <summary>
@@ -19,9 +23,4 @@ public sealed class ResendOptions
     /// must declare a <c>{{ confirmationUrl }}</c> variable.
     /// </summary>
     public string ConfirmationTemplateId { get; init; } = string.Empty;
-
-    /// <summary>
-    /// This service's public base URL (where players reach its pages): the link opens its confirmation page.
-    /// </summary>
-    public string ConfirmationBaseUrl { get; init; } = string.Empty;
 }

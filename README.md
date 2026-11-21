@@ -7,7 +7,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 - **Runtime:** .NET 10, C# 14
 - **Auth:** OpenIddict 7.7.2, ASP.NET Core Identity, JWT Bearer
 - **Database:** PostgreSQL 18; 17 at least — the built-in `C.UTF-8` collation (EF Core 10.0, Npgsql), xmin concurrency
-- **Storage:** MinIO (S3-compatible API via `Platform.Shared.Storage`)
+- **Storage:** any S3-compatible object storage through `Platform.Shared.Storage` (Garage in the tests, the local stack and production); avatars re-encoded with SkiaSharp
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
@@ -23,6 +23,32 @@ Clean Architecture / DDD / CQRS — four layers:
 | **Application** | `TurnBasedGame.IdentityService.Application` | Commands, Queries, DTOs, FluentValidation validators, MediatR pipeline |
 | **Infrastructure** | `TurnBasedGame.IdentityService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations |
 | **Api** | `TurnBasedGame.IdentityService.Api` | Minimal API endpoints, Serilog, Swagger, health checks |
+
+## Settings
+
+`appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name,
+the token and link lifetimes, the lockout, the attempt limits, the console log — and is the same everywhere. A
+deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like
+`appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment
+variables. A missing or invalid value stops the start, naming the key.
+
+| Key | What |
+|---|---|
+| `ConnectionStrings:Default` | PostgreSQL — the accounts, the profiles, OpenIddict, the outbox, the scheduler and the key ring |
+| `ConnectionStrings:redis` | Redis — the profile cache |
+| `RabbitMQ:Host` | The broker |
+| `ObjectStorage:ServiceUrl`, `ObjectStorage:Region`, `ObjectStorage:AccessKey`, `ObjectStorage:SecretKey` | The S3-compatible object storage of the avatars (the bucket is created at start); the region is the one the storage is configured with |
+| `Auth:PublicAddress` | This service's public address: the issuer of the tokens and the base of the confirmation link; https, or plain http only when it is local. Its scheme decides: on https `/connect/*` takes only https requests |
+| `Auth:DefaultReturnUrl` | Where a sign-in without a return address lands (the player app) |
+| `Auth:Keys:Signing`, `Auth:Keys:Encryption` | The keys that sign the tokens and encrypt the codes and refresh tokens — RSA private keys in PEM |
+| `DataProtection:Certificate`, `DataProtection:CertificateKey` | The certificate the Data Protection keys are encrypted under in the database, and its RSA private key — PEM |
+| `Clients:UserBff:RedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in and their secret, the values each BFF reads too |
+| `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
+| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
+| `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
+| `Owner:Email`, `Owner:Password`, `Owner:DisplayName` | The owner to seed while the platform has none — required in Production until then |
+| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
+| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
 
 ## Endpoints
 
@@ -50,6 +76,7 @@ Clean Architecture / DDD / CQRS — four layers:
 | `GET` | `/players/{id}` | Player (404 for an unconfirmed account) |
 | `GET` | `/players/by-ids?userIds=` | Player (at most 100 ids; unconfirmed accounts left out) |
 | `PUT` | `/players/me/avatar` | Player |
+| `GET` | `/players/{id}/avatar?size=64\|128\|256&v=` | Player |
 | `PUT` | `/players/me/display-name` | Player |
 | `DELETE` | `/players/me` | Player (deactivate own account) |
 | `POST` | `/players/{id}/deactivate` | Admin (dual-access — stays under `/players`) |
@@ -59,7 +86,7 @@ Clean Architecture / DDD / CQRS — four layers:
 | `GET` | `/admin/players?page=&pageSize=&sort=&q=&status=` | Admin (the registry, deactivated and unconfirmed included) |
 | `POST` | `/admin/players/{id}/grant-admin` | Owner |
 | `POST` | `/admin/players/{id}/revoke-admin` | Owner |
-| `GET`/`POST`/`PATCH`/`DELETE` | `/admin/email-templates[/{id}[/publish]]` | Admin (the email provider's templates) |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/admin/email-templates[/{id}[/publish]]` | Admin (the email provider's templates; a create or a change carries `variables`) |
 | `GET` | `/health` | Public (liveness, no dependencies) |
 | `GET` | `/ready` | Public (readiness: PostgreSQL; Redis, the bus and the outbox only degrade it) |
 | `GET` | `/version` | Public (build metadata) |
@@ -68,10 +95,15 @@ Clean Architecture / DDD / CQRS — four layers:
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
-- **Avatar storage:** Identity Service owns writes (`multipart/form-data` → MinIO). Reads served via YARP generic passthrough (`/media/{bucket}/{key}`) — Identity Service not on the read hot path.
+- **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks
+  it first) is read by its content — JPEG, PNG or WebP, whatever type the client claims — and encoded anew as WebP in
+  64, 128 and 256 pixels, so no metadata (a photo's location) and nothing embedded is kept; the images live in the
+  object storage under their version (a short hash), the previous version is removed. `GET /players/{id}/avatar` serves
+  one size: at the current version (`v`, from the profile's `avatarVersion`) cached by the browser for good
+  (`immutable`), otherwise checked each time.
 - **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /players/me`, admin via `/players/{id}/deactivate` + `/admin/players/{id}/reactivate`; a global query filter hides deactivated profiles.
 - **Registration and sign-in are pages of this service,** so a password never passes through an app.
-- **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. In Development the confirmation email is written to a local folder (`FileEmailSender`); otherwise it is sent via Resend.
+- **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Display names:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case.
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.

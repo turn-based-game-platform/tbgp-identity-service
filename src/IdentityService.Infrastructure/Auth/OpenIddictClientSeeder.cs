@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Infrastructure.Logging;
@@ -7,12 +8,12 @@ using TurnBasedGame.IdentityService.Infrastructure.Logging;
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Seeds the BFF confidential clients (User BFF and Admin BFF) into OpenIddict. Each
-/// BFF is a confidential client using Authorization Code + PKCE with a fixed redirect
-/// URI; only the Admin BFF is permitted the admin scope (an admin signing in through the
-/// User BFF never gets admin rights — least privilege per client). Idempotent — skips
-/// clients that already exist. Invoked from Program.cs after migrations are applied (not
-/// a hosted service, to avoid racing schema creation).
+/// Seeds the BFF confidential clients (User BFF and Admin BFF) into OpenIddict and brings them up to their settings
+/// (<see cref="ClientsOptions"/>) at every start: a client that exists gets the redirect URI and the secret of the
+/// settings, so changing either is a change of the environment file and a restart. Each BFF is a confidential client
+/// using Authorization Code + PKCE; only the Admin BFF is permitted the admin scope (an admin signing in through the User
+/// BFF never gets admin rights — least privilege per client). Invoked from Program.cs after migrations are applied (not a
+/// hosted service, to avoid racing schema creation).
 /// </summary>
 public static class OpenIddictClientSeeder
 {
@@ -29,11 +30,18 @@ public static class OpenIddictClientSeeder
         using var scope = services.CreateScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         var scopeManager = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
+        var clients = scope.ServiceProvider.GetRequiredService<IOptions<ClientsOptions>>().Value;
 
         await SeedScopesAsync(scopeManager, logger, ct);
-        await SeedAsync(manager, "user-bff", "http://localhost:5200/signin-oidc", logger, ct);
-        await SeedAsync(manager, "admin-bff", "http://localhost:5300/signin-oidc", logger, ct, adminScopes: true);
+        await SeedAsync(manager, UserBffClientId, clients.UserBff, logger, ct);
+        await SeedAsync(manager, AdminBffClientId, clients.AdminBff, logger, ct, adminScopes: true);
     }
+
+    /// <summary>The player app's BFF.</summary>
+    public const string UserBffClientId = "user-bff";
+
+    /// <summary>The admin app's BFF.</summary>
+    public const string AdminBffClientId = "admin-bff";
 
     private static async Task SeedScopesAsync(IOpenIddictScopeManager scopeManager, ILogger logger, CancellationToken ct)
     {
@@ -57,16 +65,11 @@ public static class OpenIddictClientSeeder
     private static async Task SeedAsync(
         IOpenIddictApplicationManager manager,
         string clientId,
-        string redirectUri,
+        ClientSettings settings,
         ILogger logger,
         CancellationToken ct,
         bool adminScopes = false)
     {
-        if (await manager.FindByClientIdAsync(clientId, ct) is not null)
-        {
-            return;
-        }
-
         var permissions = new List<string>
         {
             OpenIddictConstants.Permissions.Endpoints.Authorization,
@@ -83,11 +86,11 @@ public static class OpenIddictClientSeeder
         var descriptor = new OpenIddictApplicationDescriptor
         {
             ClientId = clientId,
-            ClientSecret = "dev-secret-change-me",
+            ClientSecret = settings.ClientSecret,
             ClientType = OpenIddictConstants.ClientTypes.Confidential,
             ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
             DisplayName = clientId,
-            RedirectUris = { new Uri(redirectUri) },
+            RedirectUris = { new Uri(settings.RedirectUri, UriKind.Absolute) },
             Requirements =
             {
                 OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange
@@ -99,8 +102,17 @@ public static class OpenIddictClientSeeder
             descriptor.Permissions.Add(permission);
         }
 
-        await manager.CreateAsync(descriptor, ct);
+        // The secret is given in the clear: OpenIddict hashes it, and on an update stores it again when it differs from
+        // the stored one — which it always does, being stored hashed.
+        var existing = await manager.FindByClientIdAsync(clientId, ct);
+        if (existing is null)
+        {
+            await manager.CreateAsync(descriptor, ct);
+            IdentityLog.ClientSeeded(logger, clientId);
+            return;
+        }
 
-        IdentityLog.ClientSeeded(logger, clientId);
+        await manager.UpdateAsync(existing, descriptor, ct);
+        IdentityLog.ClientUpdated(logger, clientId);
     }
 }

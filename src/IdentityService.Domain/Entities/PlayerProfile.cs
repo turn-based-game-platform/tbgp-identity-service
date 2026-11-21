@@ -14,7 +14,8 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     /// <summary>The display name as it is unique and ordered — whatever its case (<see cref="DisplayNames.Normalize"/>).</summary>
     public string NormalizedDisplayName { get; private set; } = null!;
 
-    public string? AvatarObjectKey { get; private set; }
+    /// <summary>The version of the avatar's images; null without an avatar.</summary>
+    public string? AvatarVersion { get; private set; }
     public DateTime RegisteredAtUtc { get; private set; }
 
     public bool IsBanned { get; private set; }
@@ -114,9 +115,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         IsActivated = true;
     }
 
-    public void SetAvatar(string objectKey)
+    /// <summary>Points the profile at its avatar's current version (the images themselves live in the object storage).</summary>
+    public void SetAvatar(string version)
     {
-        AvatarObjectKey = objectKey;
+        AvatarVersion = version;
     }
 
     /// <summary>Whether a confirmation email was requested less than <paramref name="cooldown"/> ago.</summary>

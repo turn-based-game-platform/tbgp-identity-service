@@ -3,6 +3,7 @@ using FluentValidation.Results;
 using FluentValidation.Validators;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
@@ -16,6 +17,7 @@ using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
 using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
 using TurnBasedGame.IdentityService.Application.Dto;
 using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
+using TurnBasedGame.IdentityService.Application.Queries.GetAvatar;
 using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayers;
@@ -36,6 +38,7 @@ public static class IdentityEndpoints
         group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
         group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
         group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
+        group.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization();
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
         group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
 
@@ -139,9 +142,28 @@ public static class IdentityEndpoints
         }
 
         await using var stream = file.OpenReadStream();
-        var cmd = new UploadAvatarCommand(userId, stream, file.ContentType, file.FileName);
-        var objectKey = await mediator.Send(cmd, ct);
-        return Results.Ok(new { avatarObjectKey = objectKey });
+        return Results.Ok(await mediator.Send(new UploadAvatarCommand(userId, stream), ct));
+    }
+
+    // One size of a player's avatar. Asked with its current version (`v`, from the profile), the answer never changes,
+    // and a browser keeps it for good; asked without it or with an old one, it is the current image, checked each time.
+    private static async Task<IResult> GetAvatar(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
+        [FromQuery] int size = 128, [FromQuery] string? v = null)
+    {
+        var avatar = await mediator.Send(new GetAvatarQuery(id, size), ct);
+        if (avatar is null)
+        {
+            return Results.NotFound();
+        }
+
+        http.Response.RegisterForDispose(avatar);
+        http.Response.Headers.CacheControl = v == avatar.Version
+            ? "private, max-age=31536000, immutable"
+            : "private, no-cache";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return Results.Stream(
+            avatar.Image.Content, avatar.Image.ContentType, entityTag: new EntityTagHeaderValue(avatar.Image.ETag));
     }
 
     private static async Task<IResult> UpdateDisplayName(

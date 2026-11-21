@@ -176,13 +176,13 @@ public sealed class PlayerProfileTests
     }
 
     [Test]
-    public void SetAvatar_ShouldUpdateKey()
+    public void SetAvatar_ShouldPointTheProfileAtTheVersion()
     {
         var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Player");
 
-        profile.SetAvatar("avatars/123/file.png");
+        profile.SetAvatar("0123456789abcdef");
 
-        profile.AvatarObjectKey.Should().Be("avatars/123/file.png");
+        profile.AvatarVersion.Should().Be("0123456789abcdef");
     }
 
     [Test]

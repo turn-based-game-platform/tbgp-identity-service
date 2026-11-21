@@ -7,6 +7,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-20
+
+### Added
+
+- The service image: a two-stage `Dockerfile` — built in the .NET SDK image, run on the chiseled ASP.NET Core 10.0.15
+  runtime (no shell, a non-root user), both base images pinned by digest; the package-feed token is a BuildKit secret
+  that never lands in a layer.
+- The main pipeline: a merge to `main` runs the gate again, pushes the image to GHCR (tags: the version and
+  `sha-<commit>`) and puts the annotated tag `vX.Y.Z`, naming the image digest, on the merge commit; a version already
+  tagged stops the run, so every merge to `main` carries a new version.
+- **The Data Protection key ring lives in the database** — the keys behind the sign-in cookie, the anti-forgery tokens
+  and the tokens of the emailed links: a table of its own, each key encrypted under the certificate of
+  `DataProtection:Certificate` and `DataProtection:CertificateKey` (PEM, checked at start), the application name
+  `identity-service`. A sign-in or a link one instance issued another reads, a restart loses none of them, and a copy of
+  the database alone forges nothing; the ring lived in a folder of the process, lost with its container. Needs the
+  regenerated `InitialCreate` (reset the local database once).
+- **An avatar is kept in three sizes and read through the service** (`GET /players/{id}/avatar?size=64|128|256&v=`):
+  an upload is read by its content — JPEG, PNG or WebP, whatever type the client claims — its dimensions checked from
+  its header before it is decoded, and encoded anew as WebP in 64, 128 and 256 pixels, so no metadata (a photo's
+  location) and nothing embedded is kept. The images live in the object storage under their version, a short hash of
+  their content, which the profile names (`avatarVersion`): at that version the answer is cached by a browser for good
+  (`immutable`), otherwise it is checked each time; a new avatar removes the previous one. The service creates its bucket
+  at start. Needs the regenerated `InitialCreate` (reset the local database once).
+- **The email provider's stub as an image** (`stubs/resend/Dockerfile`): WireMock.Net 2.30.0, the version the tests
+  run in process, with the very mappings they answer by, run by an unprivileged user — for a deployment without this
+  repository (the platform's compose on localhost and its CI). The main pipeline publishes it with every release of the
+  service, under the service's version (`tbgp-resend-stub`), and the release's tag names its digest on a line of its
+  own, beside the service's. A mapping answers by itself — a status, headers and a JSON body, never a proxy or a
+  webhook — so the stub calls nowhere, which the tests check.
+
+### Changed
+
+- **The deployment's environment comes from an environment file** (`Platform.Shared.*` **1.25.0**):
+  `/run/secrets/environment.json`, shaped like `appsettings.json` and read over it, required in Production; the local
+  stack gives the same keys as environment variables. The committed `appsettings.json` holds only the service's
+  behaviour and no longer carries local addresses, so a deployment without its environment does not start: a missing
+  or invalid value stops the start, naming its key. The database's registration reads and checks its connection string,
+  Redis is read from `ConnectionStrings:redis` only. **Breaking** for a local setup that relied on the committed
+  addresses.
+- **Seq is named by the environment** (`Serilog:WriteTo:Seq`: `Name`, `Args:serverUrl`) and required in Production; the
+  committed settings name only the console, and the tests ship their logs nowhere.
+- **One public address, `Auth:PublicAddress`:** the issuer of the tokens, whatever address a request came in by (a BFF
+  in the deployment's network and a browser at the edge see one issuer), and the base of the confirmation link —
+  `Resend:ConfirmationBaseUrl` is gone (**breaking** for a configuration that set it). Its scheme decides whether
+  `/connect/*` takes only https: an https address requires it, plain http is allowed only for a local address, and
+  anything else stops the start; the requirement used to be lifted everywhere, production included. Behind an edge
+  proxy that takes TLS off, the proxy must be trusted in `ForwardedHeaders`.
+- **The BFFs' clients come from the settings** (`Clients:UserBff`, `Clients:AdminBff`: `RedirectUri`, `ClientSecret`,
+  checked at start): the seeder creates a missing client and brings an existing one up to the settings at every start,
+  so a new return address or secret is a change of the environment and a restart, never an edit of the database. Both
+  were in code.
+- **The keys of the tokens come from the settings** (`Auth:Keys:Signing`, `Auth:Keys:Encryption`: RSA private keys in
+  PEM, checked at start): the same in every instance and across restarts, so the codes and refresh tokens one instance
+  issued another reads and the key set the services fetched stays valid; a key's id is its RFC 7638 thumbprint.
+  OpenIddict's development certificates are gone.
+- **Every email goes through Resend's API at the address of the settings** (`Resend:ApiUrl`): Resend in production, its
+  stub everywhere else — WireMock mappings in `stubs/resend`, which the tests run in process and the local stack as a
+  container, with a pinned copy of Resend's OpenAPI document the stub's answers and the service's requests are checked
+  against. The development sender that wrote emails to a folder (`DevEmail:OutputPath`) and the choice by the
+  environment's name are gone — **breaking** for a local setup that read the emails from that folder.
+- **The email provider's settings are checked at start** (`Resend:ApiUrl` — https, or plain http only when local;
+  `ApiKey`; `SenderEmail`; `ConfirmationTemplateId`): a missing or invalid value stops the start, naming its key — an
+  empty key surfaced only at the first email, and the SDK then silently took the `RESEND_API_KEY` variable instead.
+- **The account pages carry the platform's brand from the settings** (`Branding:Name`, checked at start): in every
+  page's title and above its heading — the code and the image carry no brand.
+- **Creating or changing an email template needs its `variables`** (an empty list for none), else a 400 under
+  `variables` — **breaking** for a client that left them out: the SDK sent a null the provider's contract does not
+  allow, and an empty list in a change would have cleared the template's variables.
+- **An avatar is at most 512 KB and 1024×1024 pixels** (it was 2 MB): the player app crops and shrinks a picture before
+  it sends it. The profile names the avatar's version (`avatarVersion`) instead of its object key (`avatarObjectKey`),
+  and an upload answers `{ avatarVersion }` — **breaking** for a client that read the key.
+- **The object storage's region is required** (`ObjectStorage:Region`, `Platform.Shared.*` **1.26.0**): requests are
+  signed for the region the storage is configured with.
+
+### Fixed
+
+- **A failed call to the email provider answered 500:** the SDK throws on a failure by default, so the template routes'
+  404, 422 and 502 never happened (the tests replaced the SDK with a substitute that did not throw), and a failed
+  confirmation email surfaced as the SDK's own exception. The SDK now reports a failure in its response, which the
+  routes and the sender read.
+- **An avatar could never be uploaded:** nothing created its bucket (the local stack's setting for it is not one its
+  storage reads), and no test reached the storage. The service now creates its bucket at start, and the tests run on a
+  real one. The object key no longer takes the client's file name.
+- **The tests read the email stub's journal through values it may leave out** (CS8602 ×8): a missing request or answer
+  would have surfaced as a null deep in an assertion. The stub hands out its journal as exchanges — a request and its
+  answer, both required — and an incomplete entry stops the test at once.
+
+### Security
+
+- **Each package is restored from one source only** (`packageSourceMapping` in `nuget.config`): `Platform.Shared.*`
+  from the platform's feed, `TurnBasedGame.*` from the product's, everything else from nuget.org — the image's build
+  too. NuGet took a package from whichever source answered first, so the same id and version published on nuget.org
+  could have reached a build (the warning NU1507 said so).
+
+### Dependencies
+
+- Pinned the transitive `Humanizer` of the tests to **3.0.10**: WireMock's templating takes it at 2.14.1 or later, and
+  its lowest, 2.14.1, brings language packs that require `Humanizer.Core` 2.14.1 exactly, while `JsonSchema.Net` requires
+  `Humanizer.Core` 3.0.10 — the core and its language packs did not match (NU1608 ×48).
+- Pinned the transitive `Microsoft.AspNetCore.WebUtilities`, pulled by `Resend`, to **10.0.15** (GHSA-x33c-w48q-qrgc, CVE-2026-114149: multipart form processing could bypass the header-count limit — a denial of service). The latest `Resend` still allows 10.0.12, so updating it would not help.
+- Moved the .NET packages to the security servicing release **10.0.15** (from 10.0.13), the pinned `System.Security.Cryptography.Pkcs` and `.Xml` and the local `dotnet-ef` tool with them.
+- Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0**
+  (the environment file, https by the address's scheme, Seq required in Production — above).
+- Added `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` **10.0.15** (the key ring in the database).
+- Bumped `Platform.Shared.*` to **1.26.0** (the object storage: the service's bucket made at start, objects read with
+  their type, the region). Added `SkiaSharp` **4.157.0** with its native part for Linux without system dependencies
+  (the avatars' images; it loads in the chiseled runtime image).
+- Tests: added `WireMock.Net` **2.30.0** (the email provider's stub), `JsonSchema.Net` **9.7.0** and
+  `JsonSchema.Net.OpenApi` **5.1.0** (its check against the provider's OpenAPI document); removed `NSubstitute`.
+
 ## [0.3.0] - 2026-11-09
 
 ### Added

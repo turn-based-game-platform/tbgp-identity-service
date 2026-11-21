@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
@@ -34,13 +35,45 @@ public abstract class IdentityIntegrationTestBase
 {
     private const string ClientSecret = "dev-secret-change-me";
 
+    /// <summary>The run's key that signs the tokens (an RSA private key in PEM).</summary>
+    protected static readonly string SigningKey = NewRsaKey();
+
+    /// <summary>The run's key that encrypts the codes and the refresh tokens.</summary>
+    protected static readonly string EncryptionKey = NewRsaKey();
+
+    /// <summary>The run's certificate of the Data Protection key ring and its private key.</summary>
+    protected static readonly (string Certificate, string Key) KeyRingCertificate = NewCertificate("CN=identity-service key ring");
+
+    private static string NewRsaKey()
+    {
+        using var rsa = RSA.Create(2048);
+        return rsa.ExportRSAPrivateKeyPem();
+    }
+
+    /// <summary>A self-signed certificate and its RSA private key, both in PEM.</summary>
+    protected static (string Certificate, string Key) NewCertificate(string subject)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
+        return (certificate.ExportCertificatePem(), rsa.ExportRSAPrivateKeyPem());
+    }
+
     private ServiceTestContainers _containers = null!;
     protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
+
+    /// <summary>The email provider's stub the service sends to (its answers are the repository's mappings).</summary>
+    protected ResendStub EmailProvider { get; private set; } = null!;
+
+    /// <summary>The object storage the service keeps its avatars in.</summary>
+    protected TestObjectStorage ObjectStorage { get; private set; } = null!;
 
     [OneTimeSetUp]
     public async Task BaseOneTimeSetUp()
     {
         _containers = await ServiceTestContainers.StartAsync("identity_service");
+        ObjectStorage = await TestObjectStorage.StartAsync();
+        EmailProvider = new ResendStub();
 
         Factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -48,10 +81,37 @@ public abstract class IdentityIntegrationTestBase
                 // No broker here, so the outbox messages stay in the database, where the tests read the confirmation emails.
                 builder.UsePlatformTestHost(_containers.ConnectionString, _containers.RedisConnectionString);
 
-                // The object storage is required at start; no test reaches it (the avatar tests stop at validation).
-                builder.UseSetting("ObjectStorage:ServiceUrl", "http://storage.invalid");
-                builder.UseSetting("ObjectStorage:AccessKey", "test");
-                builder.UseSetting("ObjectStorage:SecretKey", "test");
+                // The object storage: the platform's own (Garage); the service makes its bucket at start.
+                ObjectStorage.ApplyTo(builder);
+
+                // Where a sign-in without a return address lands (the player app), and this service's own public address —
+                // the test server's, local and plain http: the deployment's environment.
+                builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
+                builder.UseSetting("Auth:PublicAddress", "http://localhost");
+
+                // The keys of the tokens, made for this run in memory.
+                builder.UseSetting("Auth:Keys:Signing", SigningKey);
+                builder.UseSetting("Auth:Keys:Encryption", EncryptionKey);
+
+                // The certificate the Data Protection keys are encrypted under in the database, made for this run in memory.
+                builder.UseSetting("DataProtection:Certificate", KeyRingCertificate.Certificate);
+                builder.UseSetting("DataProtection:CertificateKey", KeyRingCertificate.Key);
+
+                // The brand on the account pages.
+                builder.UseSetting("Branding:Name", "Test Platform");
+
+                // The email provider: its stub, with the key the stub accepts.
+                builder.UseSetting("Resend:ApiUrl", EmailProvider.Url);
+                builder.UseSetting("Resend:ApiKey", ResendStub.ApiKey);
+                builder.UseSetting("Resend:SenderName", "Platform");
+                builder.UseSetting("Resend:SenderEmail", "noreply@stub.invalid");
+                builder.UseSetting("Resend:ConfirmationTemplateId", "email-confirmation");
+
+                // The BFFs' clients, as the environment names them (the BFFs read the same values).
+                builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
+                builder.UseSetting("Clients:UserBff:ClientSecret", ClientSecret);
+                builder.UseSetting("Clients:AdminBff:RedirectUri", BffClient.Admin.RedirectUri);
+                builder.UseSetting("Clients:AdminBff:ClientSecret", ClientSecret);
 
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
                 // limits are out of the way here; their own fixture proves them (SignInProtectionTests).
@@ -82,6 +142,13 @@ public abstract class IdentityIntegrationTestBase
         {
             await _containers.DisposeAsync();
         }
+
+        if (ObjectStorage is not null)
+        {
+            await ObjectStorage.DisposeAsync();
+        }
+
+        EmailProvider?.Dispose();
     }
 
     /// <summary>
@@ -221,11 +288,19 @@ public abstract class IdentityIntegrationTestBase
     {
         await LoginAsync(client, email, password);
 
-        var (verifier, challenge) = GeneratePkce();
-        var response = await client.GetAsync(
-            $"/connect/authorize?client_id={bff.ClientId}&redirect_uri={Uri.EscapeDataString(bff.RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(bff.Scope)}&code_challenge={challenge}&code_challenge_method=S256");
+        var (path, verifier) = AuthorizationRequest(bff);
+        var response = await client.GetAsync(path);
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         return (response, verifier);
+    }
+
+    /// <summary>A BFF client's authorization request with a fresh PKCE challenge, and the verifier that redeems its code.</summary>
+    protected static (string Path, string Verifier) AuthorizationRequest(BffClient bff)
+    {
+        var (verifier, challenge) = GeneratePkce();
+        return (
+            $"/connect/authorize?client_id={bff.ClientId}&redirect_uri={Uri.EscapeDataString(bff.RedirectUri)}&response_type=code&scope={Uri.EscapeDataString(bff.Scope)}&code_challenge={challenge}&code_challenge_method=S256",
+            verifier);
     }
 
     /// <summary>Full Authorization Code + PKCE flow through the real endpoints (the player app unless

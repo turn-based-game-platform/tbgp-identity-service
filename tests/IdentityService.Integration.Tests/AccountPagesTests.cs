@@ -1,5 +1,6 @@
 using System.Net;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
@@ -260,6 +261,28 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var html = await response.Content.ReadAsStringAsync();
         html.Should().Contain("returnUrl", "the page carries the return address on")
             .And.NotContain("<script>alert(1)</script>", "it is written encoded, never as markup");
+    }
+
+    // ── the brand ────────────────────────────────────────────────────────────────────────────────
+
+    [TestCase("/login")]
+    [TestCase("/register")]
+    public async Task Pages_ShouldCarryTheBrandOfTheSettings(string page)
+    {
+        var html = await (await CreateClient().GetAsync(page)).Content.ReadAsStringAsync();
+
+        html.Should().Contain("<title>", "the page has a title").And.Contain("Test Platform</title>")
+            .And.Contain("<p class=\"brand\">Test Platform</p>");
+    }
+
+    [Test]
+    public void WithoutABrand_TheServiceShouldNotStart_NamingTheKey()
+    {
+        using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting("Branding:Name", ""));
+
+        var start = () => service.Server;
+
+        start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains("Branding:Name is required"));
     }
 
     private const string ResentLocation = "/register/sent?resent=true&returnUrl=%2Fconnect%2Fauthorize%3Fclient_id%3Duser-bff%26scope%3Dopenid";

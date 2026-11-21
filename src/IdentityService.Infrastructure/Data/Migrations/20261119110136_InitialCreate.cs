@@ -55,6 +55,20 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "data_protection_keys",
+            columns: table => new
+            {
+                id = table.Column<int>(type: "integer", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                friendly_name = table.Column<string>(type: "text", nullable: true),
+                xml = table.Column<string>(type: "text", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_data_protection_keys", x => x.id);
+            });
+
+        migrationBuilder.CreateTable(
             name: "inbox_state",
             columns: table => new
             {
@@ -146,7 +160,7 @@ public partial class InitialCreate : Migration
                 user_id = table.Column<Guid>(type: "uuid", nullable: false),
                 display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
                 normalized_display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, collation: "C"),
-                avatar_object_key = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                avatar_version = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
                 registered_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                 is_banned = table.Column<bool>(type: "boolean", nullable: false),
                 ban_reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
@@ -549,6 +563,9 @@ public partial class InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "asp_net_user_tokens");
+
+        migrationBuilder.DropTable(
+            name: "data_protection_keys");
 
         migrationBuilder.DropTable(
             name: "open_iddict_scopes");

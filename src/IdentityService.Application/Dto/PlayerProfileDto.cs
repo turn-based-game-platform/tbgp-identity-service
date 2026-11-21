@@ -11,7 +11,12 @@ public sealed record PlayerProfileDto
     public Guid Id { get; init; }
     public Guid UserId { get; init; }
     public string DisplayName { get; init; } = null!;
-    public string? AvatarObjectKey { get; init; }
+    /// <summary>
+    /// The version of the avatar's images, null without an avatar: its address is
+    /// <c>/players/{id}/avatar?size=64|128|256&amp;v={version}</c>, cached by a browser for good.
+    /// </summary>
+    public string? AvatarVersion { get; init; }
+
     public DateTime RegisteredAtUtc { get; init; }
     public bool IsBanned { get; init; }
 
@@ -23,7 +28,7 @@ public sealed record PlayerProfileDto
         Id = entity.Id,
         UserId = entity.UserId,
         DisplayName = entity.DisplayName,
-        AvatarObjectKey = entity.AvatarObjectKey,
+        AvatarVersion = entity.AvatarVersion,
         RegisteredAtUtc = entity.RegisteredAtUtc,
         IsBanned = entity.IsBanned,
         IsAdmin = entity.IsAdmin

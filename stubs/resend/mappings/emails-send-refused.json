@@ -1,0 +1,19 @@
+{
+  "Title": "error: validation_error (recipient refused)",
+  "Description": "An email to the agreed refused recipient.",
+  "Priority": 5,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "ExactMatcher", "Pattern": "/emails" } ] },
+    "Methods": [ "POST" ],
+    "Body": { "Matcher": { "Name": "WildcardMatcher", "Pattern": "*\"refused@stub.invalid\"*" } }
+  },
+  "Response": {
+    "StatusCode": 403,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": {
+      "statusCode": 403,
+      "message": "You can only send testing emails to your own email address",
+      "name": "validation_error"
+    }
+  }
+}

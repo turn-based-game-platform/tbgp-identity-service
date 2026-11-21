@@ -18,9 +18,6 @@ internal static partial class IdentityLog
     [LoggerMessage(Level = LogLevel.Error, Message = "The email provider refused the confirmation email: {Reason}")]
     public static partial void ProviderRefused(ILogger logger, string? reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Development email written to {Directory}")]
-    public static partial void DevEmailWritten(ILogger logger, string directory);
-
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of banned user {UserId}")]
     public static partial void RefreshRejectedBanned(ILogger logger, Guid userId);
 
@@ -47,4 +44,7 @@ internal static partial class IdentityLog
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded OpenIddict client {ClientId}")]
     public static partial void ClientSeeded(ILogger logger, string clientId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Brought OpenIddict client {ClientId} up to its settings")]
+    public static partial void ClientUpdated(ILogger logger, string clientId);
 }

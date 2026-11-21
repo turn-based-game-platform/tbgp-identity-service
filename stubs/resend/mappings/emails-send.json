@@ -1,0 +1,14 @@
+{
+  "Title": "emails/send",
+  "Description": "An email is accepted.",
+  "Priority": 10,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "ExactMatcher", "Pattern": "/emails" } ] },
+    "Methods": [ "POST" ]
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "id": "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794" }
+  }
+}
