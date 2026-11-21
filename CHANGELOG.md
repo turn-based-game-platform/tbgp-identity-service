@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-21
+
+### Added
+
+- **Docker learns that the service is ready, not only started:** the image's health check runs the service itself with
+  `--healthcheck`, which asks the running process's `/ready` on the loopback and exits 0 or 1 without starting
+  (`Platform.Shared.*` **1.27.0**; the image has no shell, so the check is the service) — every 5 seconds in its first
+  minute, every 30 seconds after. `docker compose up --wait` and `depends_on: service_healthy` wait for it.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.27.0** (the readiness probe; nothing else changes here).
+- CI: the main pipeline's Docker actions move to the versions that run on Node.js 24 (`docker/setup-buildx-action@v4`,
+  `docker/login-action@v4`, `docker/build-push-action@v7`); the earlier ones ran on Node.js 20, which GitHub's runners
+  deprecated.
+
 ## [0.4.0] - 2026-11-20
 
 ### Added
