@@ -17,7 +17,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
-/// OpenIddict keeps an entry for every token it issues and never deletes one itself (F73): its Quartz job, run by the
+/// OpenIddict keeps an entry for every token it issues and never deletes one itself: its Quartz job, run by the
 /// platform scheduler in this service, removes the entries that can no longer be used and are older than 14 days, and
 /// keeps the live ones — reading only the old entries, by the creation-date indexes.
 /// </summary>

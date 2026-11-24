@@ -8,7 +8,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Repositories;
 
 /// <summary>
-/// The player lists' queries, each served by an index (<c>lists.en.md</c>) — built here so that the repository runs
+/// The player lists' queries, each served by an index — built here so that the repository runs
 /// them and the list test checks the very same SQL.
 /// </summary>
 public static class PlayerProfileLists

@@ -68,7 +68,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
 
         builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
 
-        // The player lists (lists.en.md). The admin registry — every account: its newest-first order, its order by
+        // The player lists. The admin registry — every account: its newest-first order, its order by
         // name (the unique index above), a search by name (trigrams, serving ILIKE '%…%'). The picker — only the
         // players it shows: its keyset by name and its search, both partial.
         // (An index's name in the model is not its name in the database: HasDatabaseName sets that one.)

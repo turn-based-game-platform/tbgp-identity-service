@@ -17,10 +17,10 @@ using TurnBasedGame.IdentityService.Infrastructure.Auth;
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
-/// The owner and the admins (D34, D43) over real HTTP: the owner seeded once from the <c>Owner</c> section, holding the
+/// The owner and the admins over real HTTP: the owner seeded once from the <c>Owner</c> section, holding the
 /// admin rights without the admin role; only the owner makes and unmakes admins; an admin never acts against an admin or
 /// the owner; the owner keeps their account. The admin actions write their business lines — the target by its ids, never
-/// the ban reason (D52, D54).
+/// the ban reason.
 /// </summary>
 [TestFixture]
 public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase

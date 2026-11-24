@@ -92,7 +92,7 @@ public static class OpenIddictServiceCollectionExtensions
         });
 
         // A short access token: the services validate it on their own, so a ban or a taken role reaches a signed-in
-        // player only when the token is renewed (AuthOptions.AccessTokenLifetime, blueprint §12.2).
+        // player only when the token is renewed (AuthOptions.AccessTokenLifetime).
         services.AddOptions<OpenIddictServerOptions>()
             .Configure<IOptions<AuthOptions>>((server, auth) => server.AccessTokenLifetime = auth.Value.AccessTokenLifetime);
 

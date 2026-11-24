@@ -10,7 +10,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Logging;
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Seeds the account roles and the platform's one owner (D34, D43, D44). The roles always exist, so the owner can grant
+/// Seeds the account roles and the platform's one owner. The roles always exist, so the owner can grant
 /// the admin role. The owner is created from <see cref="OwnerOptions"/> only while no account holds the owner role — a
 /// confirmed account with the role and a profile, without an email — and never changed afterwards: its password is a
 /// first one, which the owner changes, and the section can then leave the configuration. Without an owner and without

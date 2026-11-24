@@ -55,7 +55,7 @@ public static class IdentityEndpoints
 
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization(PlatformPolicies.Admin);
 
-        // The owner's actions — managing the admins (D34, D43): the owner only, the role read from this service's own
+        // The owner's actions — managing the admins: the owner only, the role read from this service's own
         // account store on every call. Reached through the Admin BFF, like the other admin actions.
         app.MapPost("/admin/players/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner);
         app.MapPost("/admin/players/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner);

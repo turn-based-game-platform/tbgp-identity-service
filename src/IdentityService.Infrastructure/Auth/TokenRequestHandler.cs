@@ -9,7 +9,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
 /// Handles the token endpoint: authorization code exchange (PKCE) and the refresh grant. The password grant is
-/// intentionally NOT supported — the BFF pattern (blueprint §12.1) mandates Authorization Code + PKCE, so
+/// intentionally NOT supported — the BFF pattern mandates Authorization Code + PKCE, so
 /// credentials never pass through the SPA. A refresh re-checks what the sign-in checked: a banned or deactivated
 /// account, or one that no longer holds the role a granted scope needs, gets <c>invalid_grant</c> — the
 /// standard answer for a grant that is no longer valid (RFC 6749 §5.2), on which a client ends its session and
