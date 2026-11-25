@@ -102,6 +102,8 @@ variables. A missing or invalid value stops the start, naming the key.
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
+- **Request bodies:** at most 64 KB on any route; the avatar's upload takes its picture and form, an email template
+  256 KB; a larger body is a 413 as it is read.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks
   it first) is read by its content — JPEG, PNG or WebP, whatever type the client claims — and encoded anew as WebP in
   64, 128 and 256 pixels, so no metadata (a photo's location) and nothing embedded is kept; the images live in the

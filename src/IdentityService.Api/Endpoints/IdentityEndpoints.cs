@@ -7,6 +7,7 @@ using Microsoft.Net.Http.Headers;
 using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
+using TurnBasedGame.IdentityService.Application.Avatars;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
@@ -29,6 +30,12 @@ namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 public static class IdentityEndpoints
 {
+    /// <summary>
+    /// The largest body an avatar upload takes, in bytes: the largest picture and room for the form around it (its
+    /// boundaries and part headers). Past it the upload is a 413 as it is read, before the form is buffered.
+    /// </summary>
+    public const long AvatarUploadBytes = AvatarSizes.MaxSourceBytes + (16 * 1024);
+
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/players").WithTags("Players");
@@ -37,7 +44,8 @@ public static class IdentityEndpoints
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
         group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
         group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
-        group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
+        group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization()
+            .WithMetadata(new RequestSizeLimitAttribute(AvatarUploadBytes));
         group.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization();
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
         group.MapDelete("/me", DeactivateAccount).RequireAuthorization();

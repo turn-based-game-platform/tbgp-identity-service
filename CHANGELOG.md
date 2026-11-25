@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **A request's body is bounded:** at most 64 KB on any route (the platform's default, which was Kestrel's own, about
+  28.6 MB), past it a 413 as it is read. An avatar's upload takes the largest picture (512 KB) and its form — before,
+  a body of any size was read whole into the form before the size was checked; an email template's create or change
+  takes 256 KB of HTML. `RequestBodyLimitTests` holds which routes declare more.
+
+### Dependencies
+
+- `Platform.Shared.*` **1.28.0** (the request body limit).
+
 ### Added
 
 - **A release page on GitHub for every version:** the main pipeline publishes it after the tag — the version's section of this changelog, both images it pushed (the service and the email provider's stub) by digest, and the changes since the version before. A version without a section here stops the run before anything is published.
