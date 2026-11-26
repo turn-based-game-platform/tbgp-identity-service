@@ -86,12 +86,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> GetMyProfile(
         IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var result = await mediator.Send(new GetMyProfileQuery(userId), ct);
+        var result = await mediator.Send(new GetMyProfileQuery(userContext.RequireUserId()), ct);
         return result is null ? Results.NotFound() : Results.Ok(result);
     }
 
@@ -122,10 +117,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> UploadAvatar(
         HttpRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
+        var userId = userContext.RequireUserId();
 
         // Reading a form from a request that is not one throws InvalidOperationException (a 500); answer it as
         // the client mistake it is — 415, through the same path as any request the framework cannot bind.
@@ -177,12 +169,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> UpdateDisplayName(
         UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
+        var cmd = new UpdateDisplayNameCommand(userContext.RequireUserId(), request.DisplayName);
         var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
@@ -190,12 +177,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> DeactivateAccount(
         IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var result = await mediator.Send(new DeactivateAccountCommand(userId), ct);
+        var result = await mediator.Send(new DeactivateAccountCommand(userContext.RequireUserId()), ct);
         return result.IsSuccess ? Results.NoContent() : result.ToProblem(http);
     }
 
@@ -216,12 +198,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> BanPlayer(
         Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var adminId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var cmd = new BanPlayerCommand(id, adminId, request.Reason);
+        var cmd = new BanPlayerCommand(id, userContext.RequireUserId(), request.Reason);
         var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
