@@ -18,7 +18,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `ServiceTestContainers`)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `ServiceTestContainers`; the object storage — `TestObjectStorage`), a fake clock (`FakeTimeProvider`)
 
 ## Architecture
 
@@ -119,7 +119,7 @@ variables. A missing or invalid value stops the start, naming the key.
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.
-- **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.
+- **`IAuditable`** on the profile — `CreatedAtUtc`/`UpdatedAtUtc` stamped by the platform's interceptor from the service's clock.
 
 ## Build & Test
 
