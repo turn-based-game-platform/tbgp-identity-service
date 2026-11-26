@@ -1,5 +1,4 @@
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
@@ -37,7 +36,7 @@ try
 
     builder.Services.AddIdentityInfrastructure(builder.Configuration);
     builder.Services.AddIdentityMessaging(builder.Configuration);
-    builder.Services.AddIdentityOpenIddict(builder.Configuration);
+    builder.Services.AddIdentityOpenIddict();
 
     // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector. Redis is only a
     // cache here: while it is down the reads go to the database and /ready reports it degraded.

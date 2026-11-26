@@ -1,4 +1,3 @@
-using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Domain.Entities;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Json.Schema;
 
@@ -33,7 +34,7 @@ public static class ResendContract
 
     /// <summary>What does not comply in a response body of an operation with a status; empty when it complies.</summary>
     public static IReadOnlyList<string> CheckResponse(string operationId, int status, JsonElement body) =>
-        Check(SchemaOf(Operation(operationId).GetProperty("responses").GetProperty(status.ToString())), body);
+        Check(SchemaOf(Operation(operationId).GetProperty("responses").GetProperty(status.ToString(CultureInfo.InvariantCulture))), body);
 
     /// <summary>What does not comply in a request body of an operation; empty when it complies.</summary>
     public static IReadOnlyList<string> CheckRequest(string operationId, JsonElement body) =>
