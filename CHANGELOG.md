@@ -14,13 +14,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a body of any size was read whole into the form before the size was checked; an email template's create or change
   takes 256 KB of HTML. `RequestBodyLimitTests` holds which routes declare more.
 
-### Dependencies
-
-- `Platform.Shared.*` **1.28.0** (the request body limit).
-
 ### Added
 
 - **A release page on GitHub for every version:** the main pipeline publishes it after the tag — the version's section of this changelog, both images it pushed (the service and the email provider's stub) by digest, and the changes since the version before. A version without a section here stops the run before anything is published.
+
+### Changed
+
+- **The probes are logged at Debug** (`Platform.Shared.*` **1.29.0**): a container's health check asks twice a minute.
+- A ban reason's limit, 500 characters, is one constant for the validator and the column
+  (`PlayerProfile.MaxBanReasonLength`).
+
+### Fixed
+
+- **A profile could be served from before its last change for up to five minutes:** a read that asked the database
+  just before a change committed — a ban, a new name or avatar, the admin badge — put the old profile back into the
+  cache after the change had evicted it. Both reads of a profile go through the platform's read-through, which caches
+  nothing a write replaced while it read (`Platform.Shared.*` **1.30.0**); the cache policy is tested on the run's Redis.
+- **An aborted sign-in stops reading:** the sign-in's read of the profile did not take the request's cancellation.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.30.0**, past 1.29.0 and 1.28.0 (the request body limit). From 1.29.0: the caller's
+  id read by the platform (`RequireUserId`), a route closed unless it says otherwise (every route of this service already
+  declared its access — `RouteAccessTests` holds the open ones to the account pages and the probes, and every admin
+  route to the admin or the owner policy), `xmin` and the audit columns mapped by the platform (the schema is the same —
+  no migration), the bucket named by the service itself (`IdentityStorage.Bucket` — the same name).
+- **One .NET SDK, pinned by `global.json`** (10.0.404), locally, in CI and in the image: the runner image also carries
+  a newer SDK, which `dotnet` took without the file — its analyzers differ from the ones a developer runs.
 
 ## [0.5.0] - 2026-11-21
 
