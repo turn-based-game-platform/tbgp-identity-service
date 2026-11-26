@@ -28,8 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The time is the service's clock** (`TimeProvider`): a profile's registration, a ban, its lifting, a deactivation
   and the confirmation email's cooldown are taken from the registered clock, not read by the profile — a test fixes the
   time it checks.
-- **"Not found" is one answer, and it reveals nothing:** a profile that is missing, not confirmed yet or deactivated
-  answers the same 404 `PlayerProfile.NotFound` on reads and commands alike — the reads answered the generic
+- **"Not found" is one answer, and it reveals nothing:** to a player, a profile that is missing, not confirmed yet or
+  deactivated answers the same 404 `PlayerProfile.NotFound` on reads and commands alike — the reads answered the generic
   `General.NotFound`, and the caller's own routes `PlayerProfile.NotFoundByUserId`, which is gone; an avatar with
   nothing to show is a 404 `Avatar.NotFound`, whether the player has none or players do not see the player.
   **Breaking** for a client that read `General.NotFound` or `PlayerProfile.NotFoundByUserId` there.
