@@ -228,7 +228,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-            db.PlayerProfiles.Single(p => p.UserId == userId).Deactivate();
+            db.PlayerProfiles.Single(p => p.UserId == userId).Deactivate(DateTime.UtcNow);
             await db.SaveChangesAsync();
         }
 
@@ -253,7 +253,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Griefing");
+        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Griefing", DateTime.UtcNow);
         await db.SaveChangesAsync();
     }
 

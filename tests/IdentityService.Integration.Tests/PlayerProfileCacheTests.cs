@@ -26,10 +26,12 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
 {
     private IPlatformCache Cache => Factory.Services.GetRequiredService<IPlatformCache>();
 
+    private static PlayerProfile NewProfile(string displayName) => PlayerProfile.Create(Guid.CreateVersion7(), displayName, DateTime.UtcNow);
+
     [Test]
     public async Task GetPlayerById_second_read_is_served_from_cache()
     {
-        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Alice");
+        var profile = NewProfile("Alice");
         var repo = new CountingRepository(profile);
         var handler = new GetPlayerByIdQueryHandler(repo, Cache);
 
@@ -44,7 +46,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     [Test]
     public async Task GetMyProfile_second_read_is_served_from_cache()
     {
-        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Carol");
+        var profile = NewProfile("Carol");
         var repo = new CountingRepository(profile);
         var handler = new GetMyProfileQueryHandler(repo, Cache);
 
@@ -58,7 +60,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     [Test]
     public async Task A_missing_profile_is_not_cached()
     {
-        var repo = new CountingRepository(PlayerProfile.Create(Guid.CreateVersion7(), "Dave"));
+        var repo = new CountingRepository(NewProfile("Dave"));
         var handler = new GetPlayerByIdQueryHandler(repo, Cache);
         var missing = Guid.CreateVersion7();
 
@@ -72,7 +74,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     [Test]
     public async Task GetPlayerById_does_not_cache_a_profile_a_write_replaced_while_it_was_read()
     {
-        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Erin");
+        var profile = NewProfile("Erin");
         var key = PlayerCacheKeys.ById(profile.Id);
         var repo = new CountingRepository(profile) { DuringRead = () => Cache.RemoveAsync(key) };
         var handler = new GetPlayerByIdQueryHandler(repo, Cache);
@@ -87,7 +89,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     [Test]
     public async Task GetMyProfile_does_not_cache_a_profile_a_write_replaced_while_it_was_read()
     {
-        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Frank");
+        var profile = NewProfile("Frank");
         var key = PlayerCacheKeys.ByUser(profile.UserId);
         var repo = new CountingRepository(profile) { DuringRead = () => Cache.RemoveAsync(key) };
         var handler = new GetMyProfileQueryHandler(repo, Cache);
@@ -102,11 +104,12 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     [Test]
     public async Task Ban_evicts_the_cached_profile()
     {
-        var profile = PlayerProfile.Create(Guid.CreateVersion7(), "Bob");
+        var profile = NewProfile("Bob");
         var repo = new CountingRepository(profile);
         var collector = new CacheEvictionCollector(Cache);
         var read = new GetPlayerByIdQueryHandler(repo, Cache);
-        var ban = new BanPlayerCommandHandler(repo, new PlayerAccounts(), collector, NullLogger<BanPlayerCommandHandler>.Instance);
+        var ban = new BanPlayerCommandHandler(
+            repo, new PlayerAccounts(), collector, TimeProvider.System, NullLogger<BanPlayerCommandHandler>.Instance);
 
         await read.Handle(new GetPlayerByIdQuery(profile.Id), default);            // caches the profile
         await ban.Handle(new BanPlayerCommand(profile.Id, Guid.CreateVersion7(), "cheating"), default);

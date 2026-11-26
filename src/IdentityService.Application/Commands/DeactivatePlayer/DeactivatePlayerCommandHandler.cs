@@ -15,6 +15,7 @@ public sealed class DeactivatePlayerCommandHandler(
     IPlayerProfileRepository repository,
     IAccountService accounts,
     ICacheEvictionCollector cacheEviction,
+    TimeProvider clock,
     ILogger<DeactivatePlayerCommandHandler> logger)
     : IRequestHandler<DeactivatePlayerCommand, Result>
 {
@@ -32,7 +33,7 @@ public sealed class DeactivatePlayerCommandHandler(
             return DomainErrors.Roles.Protected(profile.Id);
         }
 
-        var result = profile.Deactivate();
+        var result = profile.Deactivate(clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));

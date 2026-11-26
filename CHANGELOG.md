@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The probes are logged at Debug** (`Platform.Shared.*` **1.29.0**): a container's health check asks twice a minute.
+- **The time is the service's clock** (`TimeProvider`): a profile's registration, a ban, its lifting, a deactivation
+  and the confirmation email's cooldown are taken from the registered clock, not read by the profile — a test fixes the
+  time it checks.
 - A ban reason's limit, 500 characters, is one constant for the validator and the column
   (`PlayerProfile.MaxBanReasonLength`).
 
@@ -38,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   id read by the platform (`RequireUserId`), a route closed unless it says otherwise (every route of this service already
   declared its access — `RouteAccessTests` holds the open ones to the account pages and the probes, and every admin
   route to the admin or the owner policy), `xmin` and the audit columns mapped by the platform (the schema is the same —
-  no migration), the bucket named by the service itself (`IdentityStorage.Bucket` — the same name).
+  no migration), the bucket named by the service itself (`IdentityStorage.Bucket` — the same name). The tests take the
+  fake clock of `Microsoft.Extensions.TimeProvider.Testing` **10.11.0**.
 - **One .NET SDK, pinned by `global.json`** (10.0.404), locally, in CI and in the image: the runner image also carries
   a newer SDK, which `dotnet` took without the file — its analyzers differ from the ones a developer runs.
 

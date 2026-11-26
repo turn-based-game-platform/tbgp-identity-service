@@ -94,7 +94,8 @@ public static class OwnerSeeder
         Ensure(await users.CreateAsync(user, owner.Password), "create the owner's account");
         Ensure(await users.AddToRoleAsync(user, AccountRoles.Owner), "give the owner the owner role");
 
-        var profile = PlayerProfile.Create(user.Id, owner.DisplayName);
+        var profile = PlayerProfile.Create(
+            user.Id, owner.DisplayName, scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
         profile.Activate();
         profile.SetAdmin(true);
         db.PlayerProfiles.Add(profile);

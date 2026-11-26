@@ -71,18 +71,18 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
 
     private PlayerProfile() { }
 
-    private PlayerProfile(Guid id, Guid userId, string displayName) : base(id)
+    private PlayerProfile(Guid id, Guid userId, string displayName, DateTime registeredAtUtc) : base(id)
     {
         UserId = userId;
         DisplayName = displayName;
         NormalizedDisplayName = DisplayNames.Normalize(displayName);
-        RegisteredAtUtc = DateTime.UtcNow;
+        RegisteredAtUtc = registeredAtUtc;
     }
 
     /// <summary>A new account's profile — not activated until its e-mail is confirmed.</summary>
-    public static PlayerProfile Create(Guid userId, string displayName)
+    public static PlayerProfile Create(Guid userId, string displayName, DateTime registeredAtUtc)
     {
-        return new PlayerProfile(GuidV7.NewGuid(), userId, displayName);
+        return new PlayerProfile(GuidV7.NewGuid(), userId, displayName, registeredAtUtc);
     }
 
     public Result SetDisplayName(string displayName)
@@ -124,23 +124,23 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         AvatarVersion = version;
     }
 
-    /// <summary>Whether a confirmation email was requested less than <paramref name="cooldown"/> ago.</summary>
-    public bool IsConfirmationEmailCoolingDown(TimeSpan cooldown) =>
-        ConfirmationEmailRequestedAtUtc is { } last && DateTime.UtcNow - last < cooldown;
+    /// <summary>Whether a confirmation email was requested less than <paramref name="cooldown"/> before <paramref name="nowUtc"/>.</summary>
+    public bool IsConfirmationEmailCoolingDown(TimeSpan cooldown, DateTime nowUtc) =>
+        ConfirmationEmailRequestedAtUtc is { } last && nowUtc - last < cooldown;
 
     /// <summary>
     /// Requests an email confirmation message for this player — refused within the cooldown. Raises a domain
     /// event that is dispatched via the transactional outbox and handled asynchronously, so registration never
     /// blocks on email delivery; the request time is the state change it is saved with.
     /// </summary>
-    public Result RequestEmailConfirmation(string email, string token, string? returnUrl, TimeSpan cooldown)
+    public Result RequestEmailConfirmation(string email, string token, string? returnUrl, TimeSpan cooldown, DateTime nowUtc)
     {
-        if (IsConfirmationEmailCoolingDown(cooldown))
+        if (IsConfirmationEmailCoolingDown(cooldown, nowUtc))
         {
             return DomainErrors.PlayerProfile.ConfirmationEmailCoolingDown(Id);
         }
 
-        ConfirmationEmailRequestedAtUtc = DateTime.UtcNow;
+        ConfirmationEmailRequestedAtUtc = nowUtc;
         AddDomainEvent(new EmailConfirmationRequestedDomainEvent(UserId, email, token, returnUrl));
         return Result.Success();
     }
@@ -157,7 +157,7 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         return true;
     }
 
-    public Result Ban(Guid bannedByAdminId, string reason)
+    public Result Ban(Guid bannedByAdminId, string reason, DateTime nowUtc)
     {
         if (IsBanned)
         {
@@ -167,14 +167,14 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         IsBanned = true;
         BanReason = reason;
         BannedByAdminId = bannedByAdminId;
-        BannedAtUtc = DateTime.UtcNow;
+        BannedAtUtc = nowUtc;
         UnbannedAtUtc = null;
 
         AddDomainEvent(new PlayerBannedDomainEvent(Id, reason, bannedByAdminId));
         return Result.Success();
     }
 
-    public Result Unban()
+    public Result Unban(DateTime nowUtc)
     {
         if (!IsBanned)
         {
@@ -182,12 +182,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         }
 
         IsBanned = false;
-        UnbannedAtUtc = DateTime.UtcNow;
+        UnbannedAtUtc = nowUtc;
         return Result.Success();
     }
 
     /// <summary>Deactivates (soft-deletes) the account. The login gate then rejects sign-in.</summary>
-    public Result Deactivate()
+    public Result Deactivate(DateTime nowUtc)
     {
         if (IsDeleted)
         {
@@ -195,7 +195,7 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         }
 
         IsDeleted = true;
-        DeletedAtUtc = DateTime.UtcNow;
+        DeletedAtUtc = nowUtc;
         return Result.Success();
     }
 

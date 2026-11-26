@@ -269,16 +269,6 @@ public abstract class IdentityIntegrationTestBase
             .ToList();
     }
 
-    /// <summary>Lets the next confirmation email for the account go out at once (as if the cooldown had passed).</summary>
-    protected async Task EndConfirmationEmailCooldownAsync(Guid userId)
-    {
-        using var scope = Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.PlayerProfiles.IgnoreQueryFilters()
-            .Where(p => p.UserId == userId)
-            .ExecuteUpdateAsync(set => set.SetProperty(p => p.ConfirmationEmailRequestedAtUtc, DateTime.UtcNow.AddHours(-1)));
-    }
-
     /// <summary>
     /// Signs in and runs the authorization request of a BFF client (PKCE); returns the authorize response — a
     /// redirect to the client carrying either the code or the error — and the PKCE verifier.
