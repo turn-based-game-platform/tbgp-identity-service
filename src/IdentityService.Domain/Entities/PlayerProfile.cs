@@ -8,6 +8,9 @@ namespace TurnBasedGame.IdentityService.Domain.Entities;
 
 public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeletable
 {
+    /// <summary>The longest ban reason an admin may give — the validator's limit and the column's.</summary>
+    public const int MaxBanReasonLength = 500;
+
     public Guid UserId { get; private set; }
     public string DisplayName { get; private set; } = null!;
 

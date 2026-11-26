@@ -1,5 +1,6 @@
 using FluentValidation;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Application.Validation;
 
@@ -9,6 +10,7 @@ public sealed class BanPlayerCommandValidator : AbstractValidator<BanPlayerComma
     {
         RuleFor(x => x.Reason)
             .NotEmpty().WithMessage("Ban reason is required.")
-            .MaximumLength(500).WithMessage("Ban reason must not exceed 500 characters.");
+            .MaximumLength(PlayerProfile.MaxBanReasonLength)
+            .WithMessage($"Ban reason must not exceed {PlayerProfile.MaxBanReasonLength} characters.");
     }
 }

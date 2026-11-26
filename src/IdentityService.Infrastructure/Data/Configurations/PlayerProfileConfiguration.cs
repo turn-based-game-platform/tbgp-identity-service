@@ -50,7 +50,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         builder.Property(x => x.IsActivated).IsRequired().HasColumnName(IsActivatedColumn);
 
         builder.Property(x => x.IsBanned).IsRequired().HasColumnName(IsBannedColumn);
-        builder.Property(x => x.BanReason).HasMaxLength(500);
+        builder.Property(x => x.BanReason).HasMaxLength(PlayerProfile.MaxBanReasonLength);
         builder.Property(x => x.BannedByAdminId);
         builder.Property(x => x.BannedAtUtc);
         builder.Property(x => x.UnbannedAtUtc);
