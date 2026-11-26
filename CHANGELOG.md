@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `General.NotFound`, and the caller's own routes `PlayerProfile.NotFoundByUserId`, which is gone; an avatar with
   nothing to show is a 404 `Avatar.NotFound`, whether the player has none or players do not see the player.
   **Breaking** for a client that read `General.NotFound` or `PlayerProfile.NotFoundByUserId` there.
+- The service's own log lines — the confirmation email sent, a refresh refused, the owner seeded — name their account
+  `TargetUserId`, as the account actions do: `UserId` is the request's caller, which the platform adds to every line.
 - A ban reason's limit, 500 characters, is one constant for the validator and the column
   (`PlayerProfile.MaxBanReasonLength`).
 

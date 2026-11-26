@@ -97,12 +97,16 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         TestLog.Act("the owner takes the role back");
         (await OwnerActionAsync(ownerToken, profileId, "revoke-admin")).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        TestLog.Assert("the badge goes at once, the admin session's refresh is refused, the revocation is logged");
+        TestLog.Assert("the badge goes at once, the admin session's refresh is refused, both are logged");
         (await ProfileAsync(ownerToken, profileId)).GetProperty("isAdmin").GetBoolean().Should().BeFalse();
         var refresh = await RefreshAsync(CreateClient(), adminSession.refresh_token!, BffClient.Admin);
         refresh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refresh.Content.ReadFromJsonAsync<TokenErrorResponse>())!.error.Should().Be(OpenIddictConstants.Errors.InvalidGrant);
         BusinessLine("AdminRoleRevoked", profileId).Should().NotBeNull();
+        Logs().Should().Contain(r => r.Id.Name == "RefreshRejectedScopes"
+                && r.StructuredState != null
+                && r.StructuredState.Contains(new KeyValuePair<string, string?>("TargetUserId", userId.ToString())),
+            "the refused refresh names its account as the target: a request's caller is the platform's UserId on every line");
     }
 
     [Test]
