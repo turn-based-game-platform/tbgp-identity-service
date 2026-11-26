@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -47,7 +48,7 @@ public sealed class ResendStubContractTests
         if (status < 400)
         {
             ResendContract.HasOperation(title).Should().BeTrue($"the title names the contract's operation, not '{title}'");
-            ResendContract.CheckResponse(title, status, body).Should().BeEmpty();
+            ResendContract.CheckResponse(title, status, body).ShouldBeNone();
             return;
         }
 

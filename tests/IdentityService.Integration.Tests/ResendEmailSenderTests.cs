@@ -46,7 +46,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         // subject stand in for it; the subject is the template's, so an admin changes it with the template.
         body.ContainsKey("subject").Should().BeFalse();
         body["subject"] = "the template's subject";
-        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).Should().BeEmpty();
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
     }
 
     [Test]

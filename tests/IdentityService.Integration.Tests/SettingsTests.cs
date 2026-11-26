@@ -30,6 +30,6 @@ public sealed class SettingsTests
                 "Auth:SignInLimit",
                 "Auth:RegistrationLimit",
                 "Serilog:WriteTo:Console")
-            .Should().BeEmpty();
+            .ShouldBeNone();
     }
 }

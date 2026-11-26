@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Infrastructure;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -22,7 +23,7 @@ public sealed class SchemaNamingTests
         var names = context.Model.GetEntityTypes().SelectMany(NamesOf).ToList();
 
         names.Should().Contain(["asp_net_users", "open_iddict_tokens", "player_profiles", "outbox_message"]);
-        names.Where(name => name.Any(char.IsUpper)).Should().BeEmpty();
+        names.Where(name => name.Any(char.IsUpper)).ShouldBeNone();
     }
 
     private static IEnumerable<string> NamesOf(IEntityType entity)
