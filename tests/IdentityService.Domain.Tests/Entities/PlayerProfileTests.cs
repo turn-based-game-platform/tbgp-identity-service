@@ -70,7 +70,7 @@ public sealed class PlayerProfileTests
         profile.NormalizedDisplayName.Should().Be("ALICE.B-2_C");
     }
 
-    [TestCase("Аlice", TestName = "a Cyrillic letter")]
+    [TestCase("Аlice", TestName = "a Cyrillic letter")] // its first letter Cyrillic, on purpose — gitleaks:allow
     [TestCase("Ali ce", TestName = "a space")]
     [TestCase("Alice🙂", TestName = "an emoji")]
     [TestCase("Alicé", TestName = "an accented letter")]

@@ -44,7 +44,7 @@ public sealed class OwnerSeedTests : IdentityIntegrationTestBase
     }
 
     [TestCase("ab", TestName = "AnOwnerNameShorterThanTheRule_ShouldStopTheStart")]
-    [TestCase("Оwner", TestName = "AnOwnerNameOutsideTheAlphabet_ShouldStopTheStart")]
+    [TestCase("Оwner", TestName = "AnOwnerNameOutsideTheAlphabet_ShouldStopTheStart")] // its first letter Cyrillic, on purpose — gitleaks:allow
     public async Task AnOwnerNameOutsideTheRule_ShouldStopTheStart(string displayName)
     {
         var seed = () => SeedAsync(Owner(UniqueEmail("owner-name"), displayName), ownerRequired: false);
