@@ -59,20 +59,31 @@ public abstract class IdentityIntegrationTestBase
         return (certificate.ExportCertificatePem(), rsa.ExportRSAPrivateKeyPem());
     }
 
+    /// <summary>The service's database in the tests.</summary>
+    public const string DatabaseName = "identity_service";
+
+    // The run's shared containers, or a fixture's own when it tests the platform before anything is seeded.
     private ServiceTestContainers _containers = null!;
+    private ServiceTestContainers? _ownContainers;
     protected WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     /// <summary>The email provider's stub the service sends to (its answers are the repository's mappings).</summary>
     protected ResendStub EmailProvider { get; private set; } = null!;
 
     /// <summary>The object storage the service keeps its avatars in.</summary>
-    protected TestObjectStorage ObjectStorage { get; private set; } = null!;
+    protected static TestObjectStorage ObjectStorage => SharedTestInfrastructure.ObjectStorage;
+
+    /// <summary>
+    /// Whether the fixture tests the platform before anything is seeded — the first owner's seed: it gets a database and a
+    /// Redis of its own, empty, while every other fixture shares the run's.
+    /// </summary>
+    protected virtual bool OnAnUnseededPlatform => false;
 
     [OneTimeSetUp]
     public async Task BaseOneTimeSetUp()
     {
-        _containers = await ServiceTestContainers.StartAsync("identity_service");
-        ObjectStorage = await TestObjectStorage.StartAsync();
+        _ownContainers = OnAnUnseededPlatform ? await ServiceTestContainers.StartAsync(DatabaseName) : null;
+        _containers = _ownContainers ?? SharedTestInfrastructure.Containers;
         EmailProvider = new ResendStub();
 
         Factory = new WebApplicationFactory<Program>()
@@ -138,14 +149,9 @@ public abstract class IdentityIntegrationTestBase
             await Factory.DisposeAsync();
         }
 
-        if (_containers is not null)
+        if (_ownContainers is not null)
         {
-            await _containers.DisposeAsync();
-        }
-
-        if (ObjectStorage is not null)
-        {
-            await ObjectStorage.DisposeAsync();
+            await _ownContainers.DisposeAsync();
         }
 
         EmailProvider?.Dispose();

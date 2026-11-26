@@ -21,13 +21,14 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
     {
         var client = CreateClient();
         var email = UniqueEmail("me");
-        await RegisterAndConfirmAsync(client, email, displayName: "Alice");
+        var name = UniqueDisplayName("alice");
+        await RegisterAndConfirmAsync(client, email, displayName: name);
         var token = await CompleteAuthorizationCodeFlowAsync(client, email);
 
         var profile = await GetMeAsync(token.access_token);
 
         profile.Should().NotBeNull();
-        profile!.DisplayName.Should().Be("Alice");
+        profile!.DisplayName.Should().Be(name);
         profile.IsBanned.Should().BeFalse();
         profile.IsAdmin.Should().BeFalse();
     }
@@ -165,7 +166,8 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
     {
         var client = CreateClient();
         var email = UniqueEmail("resolve");
-        var userId = await RegisterAndConfirmAsync(client, email, displayName: "Resolvable");
+        var name = UniqueDisplayName("resolvable");
+        var userId = await RegisterAndConfirmAsync(client, email, displayName: name);
         var token = await CompleteAuthorizationCodeFlowAsync(client, email);
 
         var response = await client.SendAsync(
@@ -173,7 +175,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var list = await response.Content.ReadFromJsonAsync<List<PlayerDto>>();
-        list.Should().ContainSingle(p => p.UserId == userId && p.DisplayName == "Resolvable");
+        list.Should().ContainSingle(p => p.UserId == userId && p.DisplayName == name);
     }
 
     [Test]

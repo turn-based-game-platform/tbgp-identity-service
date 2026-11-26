@@ -17,6 +17,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 [TestFixture]
 public sealed class OwnerSeedTests : IdentityIntegrationTestBase
 {
+    // The first owner's seed needs a platform no owner was ever seeded on: the run's shared database holds one.
+    protected override bool OnAnUnseededPlatform => true;
+
     [Test]
     public async Task WithoutAnOwnerAndWithoutTheSection_WhereAnOwnerIsRequired_ShouldStopTheStart()
     {
