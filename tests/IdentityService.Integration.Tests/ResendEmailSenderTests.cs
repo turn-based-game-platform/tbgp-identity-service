@@ -62,6 +62,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 
         await send.Should().ThrowAsync<InvalidOperationException>();
         AnswerTo(ResendStub.RefusedRecipient).Should().Be((HttpStatusCode.Forbidden, "validation_error"), EmailProvider.Journal);
+        ProviderLines(Factory).Last().Should().Be("ProviderRefused", "the provider answered, and refused");
     }
 
     [Test]
@@ -93,8 +94,21 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         TestLog.Assert("the send fails at the timeout, long before the late answer — the consumer then retries it");
         await send.Should().ThrowAsync<TimeoutException>();
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
-        var lines = impatient.Services.GetFakeLogCollector().GetSnapshot().Select(record => record.Id.Name).ToList();
-        lines.Should().Contain("ProviderUnavailable").And.NotContain("ProviderRefused", "the provider did not answer — it refused nothing");
+        ProviderLines(impatient).Should().Equal(["ProviderUnavailable"], "the provider did not answer — it refused nothing");
+    }
+
+    [Test]
+    public async Task AProviderThatCannotBeReached_ShouldFailTheSend_LoggedAsNotAnswering()
+    {
+        TestLog.Arrange("the service pointed at a local address where nothing listens");
+        await using var unreachable = Factory.WithWebHostBuilder(builder => builder.UseSetting("Resend:ApiUrl", "http://localhost:9/"));
+
+        TestLog.Act("it sends the confirmation email");
+        var send = () => SendAsync(unreachable, UniqueEmail("unreachable"));
+
+        TestLog.Assert("the send fails — the consumer then retries it — and the log says the provider did not answer");
+        await send.Should().ThrowAsync<InvalidOperationException>();
+        ProviderLines(unreachable).Should().Equal(["ProviderUnavailable"], "no answer came — nothing was refused");
     }
 
     [TestCase("Resend:Timeout", "00:00:00", "Resend:Timeout must be positive")]
@@ -111,6 +125,14 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 
         start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains(named));
     }
+
+    /// <summary>The lines a service wrote about the provider's failures, in order.</summary>
+    private static List<string> ProviderLines(WebApplicationFactory<Program> service) =>
+        service.Services.GetFakeLogCollector().GetSnapshot()
+            .Select(record => record.Id.Name)
+            .OfType<string>()
+            .Where(name => name is "ProviderUnavailable" or "ProviderRefused")
+            .ToList();
 
     /// <summary>The status and the error name the stub answered the last email to the address with.</summary>
     private (HttpStatusCode Status, string? Error) AnswerTo(string email)

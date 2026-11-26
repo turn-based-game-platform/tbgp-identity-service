@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Resend:Timeout` (10 seconds, in `appsettings.json`; the SDK's client waited 100), then the send fails as a timeout,
   logged as a provider that did not answer — not one that refused —, and the consumer retries it on its ladder. Until
   then the consumer held its inbox's transaction and a database connection.
+- **An email provider that could not be reached was logged as one that refused:** a refused or broken connection wrote
+  "refused" at Error on every attempt; it is a provider that did not answer, a Warning, as a timeout is — the consumer
+  retries it, and the failure that is final is logged once.
 - **An aborted sign-in stops reading:** the sign-in's read of the profile did not take the request's cancellation.
 
 ### Dependencies

@@ -43,11 +43,32 @@ public sealed class ResendEmailSender(
 
         if (!response.Success)
         {
+            // A connection refused or broken brings no answer at all: the provider did not answer, it refused nothing.
+            if (NoAnswer(response.Exception))
+            {
+                IdentityLog.ProviderUnavailable(logger, response.Exception!.Message);
+                throw new InvalidOperationException("Resend could not be reached for the confirmation email.", response.Exception);
+            }
+
             IdentityLog.ProviderRefused(logger, response.Exception?.Message);
             throw new InvalidOperationException("Resend failed to send the confirmation email.", response.Exception);
         }
 
         IdentityLog.ProviderAccepted(logger, response.Content);
+    }
+
+    /// <summary>Whether a failed call got no answer — a transport failure, which carries no HTTP status.</summary>
+    private static bool NoAnswer(Exception? error)
+    {
+        for (var current = error; current is not null; current = current.InnerException)
+        {
+            if (current is HttpRequestException { StatusCode: null })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The SDK reports a failed call in its response, but lets its client's timeout through as a cancellation: told
