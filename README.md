@@ -34,7 +34,8 @@ Clean Architecture / DDD / CQRS — four layers:
 ## Settings
 
 `appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name,
-the token and link lifetimes, the lockout, the attempt limits, the console log — and is the same everywhere. A
+the token and link lifetimes, the lockout, the attempt limits, how long a call waits for the email provider, the
+console log — and is the same everywhere. A
 deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like
 `appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment
 variables. A missing or invalid value stops the start, naming the key.

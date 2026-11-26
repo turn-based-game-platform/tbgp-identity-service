@@ -1,0 +1,16 @@
+{
+  "Title": "emails/send",
+  "Description": "An email to the agreed slow recipient, accepted only after five seconds: a provider that does not answer in time.",
+  "Priority": 5,
+  "Request": {
+    "Path": { "Matchers": [ { "Name": "ExactMatcher", "Pattern": "/emails" } ] },
+    "Methods": [ "POST" ],
+    "Body": { "Matcher": { "Name": "WildcardMatcher", "Pattern": "*\"slow@stub.invalid\"*" } }
+  },
+  "Response": {
+    "StatusCode": 200,
+    "Headers": { "Content-Type": "application/json" },
+    "BodyAsJson": { "id": "6f1f7c52-6a3b-4c8e-9d2a-3b5e8f0c1a74" },
+    "Delay": 5000
+  }
+}

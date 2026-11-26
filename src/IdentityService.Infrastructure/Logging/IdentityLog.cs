@@ -19,6 +19,10 @@ internal static partial class IdentityLog
     [LoggerMessage(Level = LogLevel.Error, Message = "The email provider refused the confirmation email: {Reason}")]
     public static partial void ProviderRefused(ILogger logger, string? reason);
 
+    // A Warning: the consumer retries the email on its ladder, and the platform logs the failure that is final.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The email provider did not answer the confirmation email: {Reason}")]
+    public static partial void ProviderUnavailable(ILogger logger, string reason);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of banned user {TargetUserId}")]
     public static partial void RefreshRejectedBanned(ILogger logger, Guid targetUserId);
 

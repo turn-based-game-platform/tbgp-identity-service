@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -5,6 +6,8 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Application.Abstractions;
@@ -21,6 +24,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 {
     private const string Link = "http://localhost/confirm-email?userId=1&token=abc";
+
+    protected override void ConfigureTestServices(IServiceCollection services) =>
+        services.AddLogging(logging => logging.AddFakeLogging().AddFilter<FakeLoggerProvider>(null, LogLevel.Information));
 
     [Test]
     public async Task TheConfirmationEmail_ShouldReachTheProvider_AsItsContractSays()
@@ -73,6 +79,25 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         AnswerTo(email).Should().Be((HttpStatusCode.Unauthorized, "validation_error"), EmailProvider.Journal);
     }
 
+    [Test]
+    public async Task AProviderThatDoesNotAnswerInTime_ShouldFailTheSend_AtItsTimeout()
+    {
+        TestLog.Arrange("the service waiting a second for the provider, which answers the slow recipient after five");
+        await using var impatient = Factory.WithWebHostBuilder(builder => builder.UseSetting("Resend:Timeout", "00:00:01"));
+        _ = impatient.Server; // started before the clock: only the send is timed
+        var clock = Stopwatch.StartNew();
+
+        TestLog.Act("it sends the confirmation email");
+        var send = () => SendAsync(impatient, ResendStub.SlowRecipient);
+
+        TestLog.Assert("the send fails at the timeout, long before the late answer — the consumer then retries it");
+        await send.Should().ThrowAsync<TimeoutException>();
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        var lines = impatient.Services.GetFakeLogCollector().GetSnapshot().Select(record => record.Id.Name).ToList();
+        lines.Should().Contain("ProviderUnavailable").And.NotContain("ProviderRefused", "the provider did not answer — it refused nothing");
+    }
+
+    [TestCase("Resend:Timeout", "00:00:00", "Resend:Timeout must be positive")]
     [TestCase("Resend:ApiUrl", "", "Resend:ApiUrl must be an https address")]
     [TestCase("Resend:ApiUrl", "http://email.example", "Resend:ApiUrl must be an https address")]
     [TestCase("Resend:ApiKey", "", "Resend:ApiKey is required")]

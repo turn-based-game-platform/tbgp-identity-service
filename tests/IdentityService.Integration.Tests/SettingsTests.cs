@@ -29,6 +29,7 @@ public sealed class SettingsTests
                 "Auth:Lockout",
                 "Auth:SignInLimit",
                 "Auth:RegistrationLimit",
+                "Resend:Timeout",
                 "Serilog:WriteTo:Console")
             .ShouldBeNone();
     }

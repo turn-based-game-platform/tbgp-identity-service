@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   just before a change committed — a ban, a new name or avatar, the admin badge — put the old profile back into the
   cache after the change had evicted it. Both reads of a profile go through the platform's read-through, which caches
   nothing a write replaced while it read (`Platform.Shared.*` **1.30.0**); the cache policy is tested on the run's Redis.
+- **An email provider that does not answer no longer holds a consumer for 100 seconds:** a call to it waits at most
+  `Resend:Timeout` (10 seconds, in `appsettings.json`; the SDK's client waited 100), then the send fails as a timeout,
+  logged as a provider that did not answer — not one that refused —, and the consumer retries it on its ladder. Until
+  then the consumer held its inbox's transaction and a database connection.
 - **An aborted sign-in stops reading:** the sign-in's read of the profile did not take the request's cancellation.
 
 ### Dependencies

@@ -17,6 +17,9 @@ public sealed class ResendStub : IDisposable
     /// <summary>The recipient the stub refuses (403), as the provider refuses an address the account may not send to.</summary>
     public const string RefusedRecipient = "refused@stub.invalid";
 
+    /// <summary>The recipient the stub accepts only after five seconds, as a provider that does not answer in time.</summary>
+    public const string SlowRecipient = "slow@stub.invalid";
+
     /// <summary>The template the stub does not know (404).</summary>
     public const string MissingTemplate = "missing-template";
 
