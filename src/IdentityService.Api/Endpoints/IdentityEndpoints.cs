@@ -84,17 +84,17 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> GetMyProfile(
-        IMediator mediator, IUserContext userContext, CancellationToken ct)
+        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new GetMyProfileQuery(userContext.RequireUserId()), ct);
-        return result is null ? Results.NotFound() : Results.Ok(result);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetPlayerById(
-        Guid id, IMediator mediator, CancellationToken ct)
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new GetPlayerByIdQuery(id), ct);
-        return result is null ? Results.NotFound() : Results.Ok(result);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetPlayersByIds(
@@ -151,12 +151,13 @@ public static class IdentityEndpoints
         Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
         [FromQuery] int size = 128, [FromQuery] string? v = null)
     {
-        var avatar = await mediator.Send(new GetAvatarQuery(id, size), ct);
-        if (avatar is null)
+        var result = await mediator.Send(new GetAvatarQuery(id, size), ct);
+        if (result.IsFailure)
         {
-            return Results.NotFound();
+            return result.ToProblem(http);
         }
 
+        var avatar = result.Value;
         http.Response.RegisterForDispose(avatar);
         http.Response.Headers.CacheControl = v == avatar.Version
             ? "private, max-age=31536000, immutable"

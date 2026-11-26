@@ -11,6 +11,7 @@ using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -38,8 +39,8 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         var first = await handler.Handle(new GetPlayerByIdQuery(profile.Id), default);
         var second = await handler.Handle(new GetPlayerByIdQuery(profile.Id), default);
 
-        first.Should().NotBeNull();
-        second!.DisplayName.Should().Be("Alice");
+        first.IsSuccess.Should().BeTrue();
+        second.Value.DisplayName.Should().Be("Alice");
         repo.Reads.Should().Be(1, "the second read must come from the cache");
     }
 
@@ -53,7 +54,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         await handler.Handle(new GetMyProfileQuery(profile.UserId), default);
         var second = await handler.Handle(new GetMyProfileQuery(profile.UserId), default);
 
-        second!.Id.Should().Be(profile.Id);
+        second.Value.Id.Should().Be(profile.Id);
         repo.Reads.Should().Be(1, "the second read must come from the cache");
     }
 
@@ -67,7 +68,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         await handler.Handle(new GetPlayerByIdQuery(missing), default);
         var again = await handler.Handle(new GetPlayerByIdQuery(missing), default);
 
-        again.Should().BeNull();
+        again.Errors.Should().ContainSingle().Which.Code.Should().Be(DomainErrors.PlayerProfile.NotFoundCode);
         repo.Reads.Should().Be(2, "a profile the database does not have — an account not confirmed yet — is asked for again");
     }
 
