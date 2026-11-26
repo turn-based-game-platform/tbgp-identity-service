@@ -16,7 +16,7 @@ public sealed class GetAvatarQueryHandler(IPlayerProfileRepository repository, I
             return null;
         }
 
-        var image = await storage.GetObjectAsync(StorageBuckets.IdentityService, AvatarSizes.Key(profile.Id, version, query.Size), ct);
+        var image = await storage.GetObjectAsync(IdentityStorage.Bucket, AvatarSizes.Key(profile.Id, version, query.Size), ct);
         return image is null ? null : new Avatar(image, version);
     }
 }

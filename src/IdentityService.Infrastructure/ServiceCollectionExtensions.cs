@@ -110,7 +110,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEmailSender, ResendEmailSender>();
 
         // The avatars: their bucket, created at start, and their images, made on Skia.
-        services.AddPlatformObjectStorage(configuration, StorageBuckets.IdentityService);
+        services.AddPlatformObjectStorage(configuration, IdentityStorage.Bucket);
         services.AddSingleton<IAvatarImages, SkiaAvatarImages>();
 
         // ASP.NET Core Identity (account system behind PlayerProfile.UserId).

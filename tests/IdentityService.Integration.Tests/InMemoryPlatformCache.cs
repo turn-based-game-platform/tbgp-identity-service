@@ -23,6 +23,7 @@ internal sealed class InMemoryPlatformCache : IPlatformCache
 
     public async Task<T> GetOrSetAsync<T>(
         string key, Func<CancellationToken, Task<T>> factory, TimeSpan? ttl = null, CancellationToken ct = default)
+        where T : class?
     {
         if (_store.TryGetValue(key, out var existing) && existing is T typed)
         {
