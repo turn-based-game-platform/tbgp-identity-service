@@ -11,24 +11,14 @@ public sealed class GetPlayerByIdQueryHandler(
     IPlatformCache cache)
     : IRequestHandler<GetPlayerByIdQuery, PlayerProfileDto?>
 {
-    public async Task<PlayerProfileDto?> Handle(GetPlayerByIdQuery query, CancellationToken ct)
-    {
-        var key = PlayerCacheKeys.ById(query.PlayerId);
-
-        var cached = await cache.GetAsync<PlayerProfileDto>(key, ct);
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        var profile = await repository.GetPublicByIdAsync(query.PlayerId, ct);
-        if (profile is null)
-        {
-            return null; // do not cache misses: an account confirming its e-mail is seen at once
-        }
-
-        var dto = PlayerProfileDto.FromEntity(profile);
-        await cache.SetAsync(key, dto, PlayerCacheKeys.Ttl, ct);
-        return dto;
-    }
+    // Read through the cache; a profile players cannot see is not cached, so an account confirming its e-mail is seen
+    // at once.
+    public Task<PlayerProfileDto?> Handle(GetPlayerByIdQuery query, CancellationToken ct)
+        => cache.GetOrSetAsync<PlayerProfileDto?>(
+            PlayerCacheKeys.ById(query.PlayerId),
+            async token => await repository.GetPublicByIdAsync(query.PlayerId, token) is { } profile
+                ? PlayerProfileDto.FromEntity(profile)
+                : null,
+            PlayerCacheKeys.Ttl,
+            ct);
 }

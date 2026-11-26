@@ -11,24 +11,13 @@ public sealed class GetMyProfileQueryHandler(
     IPlatformCache cache)
     : IRequestHandler<GetMyProfileQuery, PlayerProfileDto?>
 {
-    public async Task<PlayerProfileDto?> Handle(GetMyProfileQuery query, CancellationToken ct)
-    {
-        var key = PlayerCacheKeys.ByUser(query.UserId);
-
-        var cached = await cache.GetAsync<PlayerProfileDto>(key, ct);
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        var profile = await repository.GetByUserIdAsync(query.UserId, ct);
-        if (profile is null)
-        {
-            return null; // do not cache misses
-        }
-
-        var dto = PlayerProfileDto.FromEntity(profile);
-        await cache.SetAsync(key, dto, PlayerCacheKeys.Ttl, ct);
-        return dto;
-    }
+    // Read through the cache; a profile the database does not have is not cached.
+    public Task<PlayerProfileDto?> Handle(GetMyProfileQuery query, CancellationToken ct)
+        => cache.GetOrSetAsync<PlayerProfileDto?>(
+            PlayerCacheKeys.ByUser(query.UserId),
+            async token => await repository.GetByUserIdAsync(query.UserId, token) is { } profile
+                ? PlayerProfileDto.FromEntity(profile)
+                : null,
+            PlayerCacheKeys.Ttl,
+            ct);
 }
