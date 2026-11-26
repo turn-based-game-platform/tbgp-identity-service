@@ -51,7 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An email provider that could not be reached was logged as one that refused:** a refused or broken connection wrote
   "refused" at Error on every attempt; it is a provider that did not answer, a Warning, as a timeout is — the consumer
   retries it, and the failure that is final is logged once.
-- **An aborted sign-in stops reading:** the sign-in's read of the profile did not take the request's cancellation.
+- **An aborted sign-in stops reading:** the profile's reads of the sign-in page, the authorization and the refresh did
+  not take the request's cancellation — the sign-in page did not even take it from the request.
 
 ### Dependencies
 

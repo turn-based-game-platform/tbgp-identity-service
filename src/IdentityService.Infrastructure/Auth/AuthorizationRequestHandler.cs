@@ -57,7 +57,7 @@ public sealed class AuthorizationRequestHandler(
         }
 
         // Include deactivated profiles (hidden by the query filter) so the gate can reject them.
-        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id);
+        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id, httpContext.RequestAborted);
         if (profile is { IsBanned: true })
         {
             context.Reject(
