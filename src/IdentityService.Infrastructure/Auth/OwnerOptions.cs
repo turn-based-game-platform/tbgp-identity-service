@@ -3,7 +3,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 /// <summary>
 /// The platform's owner, bound from the "Owner" configuration section and read only to seed the owner while there is
 /// none (<see cref="OwnerSeeder"/>). The section is never committed with real values: in production it comes from the
-/// deployment's secrets, on the local stack from the AppHost (D44). The password is a first one, which the owner
+/// deployment's secrets, on the local stack from the AppHost. The password is a first one, which the owner
 /// changes.
 /// </summary>
 public sealed class OwnerOptions

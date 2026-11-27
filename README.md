@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/mark-dark.svg">
+    <img alt="" src=".github/assets/mark-light.svg" width="96" height="96">
+  </picture>
+</p>
+
 # Identity Service
 
 Authentication and player profile microservice for the Turn-Based Game Platform. Handles OAuth2/OIDC via OpenIddict and manages player display names, avatars, and bans.
@@ -11,7 +18,7 @@ Authentication and player profile microservice for the Turn-Based Game Platform.
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `ServiceTestContainers`)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis — the platform's `ServiceTestContainers`; the object storage — `TestObjectStorage`), a fake clock (`FakeTimeProvider`)
 
 ## Architecture
 
@@ -27,7 +34,8 @@ Clean Architecture / DDD / CQRS — four layers:
 ## Settings
 
 `appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name,
-the token and link lifetimes, the lockout, the attempt limits, the console log — and is the same everywhere. A
+the token and link lifetimes, the lockout, the attempt limits, how long a call waits for the email provider, the
+console log — and is the same everywhere. A
 deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like
 `appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment
 variables. A missing or invalid value stops the start, naming the key.
@@ -95,6 +103,8 @@ variables. A missing or invalid value stops the start, naming the key.
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
+- **Request bodies:** at most 64 KB on any route; the avatar's upload takes its picture and form, an email template
+  256 KB; a larger body is a 413 as it is read.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks
   it first) is read by its content — JPEG, PNG or WebP, whatever type the client claims — and encoded anew as WebP in
   64, 128 and 256 pixels, so no metadata (a photo's location) and nothing embedded is kept; the images live in the
@@ -109,7 +119,7 @@ variables. A missing or invalid value stops the start, naming the key.
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.
-- **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.
+- **`IAuditable`** on the profile — `CreatedAtUtc`/`UpdatedAtUtc` stamped by the platform's interceptor from the service's clock.
 
 ## Build & Test
 

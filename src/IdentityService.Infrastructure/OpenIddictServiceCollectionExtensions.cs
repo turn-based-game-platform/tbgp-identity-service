@@ -2,11 +2,9 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using OpenIddict.Validation.AspNetCore;
@@ -27,8 +25,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure;
 /// </summary>
 public static class OpenIddictServiceCollectionExtensions
 {
-    public static IServiceCollection AddIdentityOpenIddict(
-        this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddIdentityOpenIddict(this IServiceCollection services)
     {
         services.AddOpenIddict()
             .AddCore(options =>
@@ -92,7 +89,7 @@ public static class OpenIddictServiceCollectionExtensions
         });
 
         // A short access token: the services validate it on their own, so a ban or a taken role reaches a signed-in
-        // player only when the token is renewed (AuthOptions.AccessTokenLifetime, blueprint §12.2).
+        // player only when the token is renewed (AuthOptions.AccessTokenLifetime).
         services.AddOptions<OpenIddictServerOptions>()
             .Configure<IOptions<AuthOptions>>((server, auth) => server.AccessTokenLifetime = auth.Value.AccessTokenLifetime);
 

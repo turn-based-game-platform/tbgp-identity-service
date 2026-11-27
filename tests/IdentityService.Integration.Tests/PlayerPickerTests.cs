@@ -99,7 +99,7 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         for (var i = 0; i < 2000; i++)
         {
-            var player = PlayerProfile.Create(Guid.CreateVersion7(), $"seed-{i:D5}");
+            var player = PlayerProfile.Create(Guid.CreateVersion7(), $"seed-{i:D5}", DateTime.UtcNow);
             player.Activate();
             db.PlayerProfiles.Add(player);
         }

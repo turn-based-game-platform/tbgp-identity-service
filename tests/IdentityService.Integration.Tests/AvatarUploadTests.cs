@@ -65,8 +65,8 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
         TestLog.Assert("a new version; the old images are gone from the storage; the old address gets the current image, checked each time");
         second.Should().NotBe(first);
         var storage = Factory.Services.GetRequiredService<IObjectStorageClient>();
-        (await storage.ObjectExistsAsync(StorageBuckets.IdentityService, AvatarSizes.Key(profileId, first, 64))).Should().BeFalse();
-        (await storage.ObjectExistsAsync(StorageBuckets.IdentityService, AvatarSizes.Key(profileId, second, 64))).Should().BeTrue();
+        (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, first, 64))).Should().BeFalse();
+        (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, second, 64))).Should().BeTrue();
         stale.StatusCode.Should().Be(HttpStatusCode.OK);
         stale.Headers.CacheControl!.NoCache.Should().BeTrue();
     }

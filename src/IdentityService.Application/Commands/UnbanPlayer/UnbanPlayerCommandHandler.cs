@@ -12,6 +12,7 @@ namespace TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 public sealed class UnbanPlayerCommandHandler(
     IPlayerProfileRepository repository,
     ICacheEvictionCollector cacheEviction,
+    TimeProvider clock,
     ILogger<UnbanPlayerCommandHandler> logger)
     : IRequestHandler<UnbanPlayerCommand, Result>
 {
@@ -23,7 +24,7 @@ public sealed class UnbanPlayerCommandHandler(
             return DomainErrors.PlayerProfile.NotFound(cmd.PlayerId);
         }
 
-        var result = profile.Unban();
+        var result = profile.Unban(clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));

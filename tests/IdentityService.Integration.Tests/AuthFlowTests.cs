@@ -25,8 +25,14 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     /// <summary>Not the default (5 minutes), so a token living this long proves the setting is read.</summary>
     private static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(7);
 
+    /// <summary>Tells this run's addresses apart: the run's database is shared with every other fixture.</summary>
+    private static readonly string Run = Guid.NewGuid().ToString("N")[..8];
+
     protected override void ConfigureSettings(IWebHostBuilder builder) =>
         builder.UseSetting("Auth:AccessTokenLifetime", AccessTokenLifetime.ToString("c"));
+
+    /// <summary>This run's own address for a name — the same one each time a test asks.</summary>
+    private static string Email(string name) => $"{name}-{Run}@example.com";
 
     [Test]
     public async Task AnAccessToken_ShouldLiveTheConfiguredLifetime()
@@ -47,9 +53,9 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Register_Confirm_Login_ShouldIssueToken()
     {
         var client = CreateClient();
-        await RegisterAndConfirmAsync(client, "alice@example.com", displayName: "Alice");
+        await RegisterAndConfirmAsync(client, Email("alice"));
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "alice@example.com");
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("alice"));
 
         token.access_token.Should().NotBeNullOrEmpty();
         token.refresh_token.Should().NotBeNullOrEmpty();
@@ -59,8 +65,8 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task RefreshToken_ShouldIssueNewAccessToken()
     {
         var client = CreateClient();
-        await RegisterAndConfirmAsync(client, "frank@example.com");
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "frank@example.com");
+        await RegisterAndConfirmAsync(client, Email("frank"));
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("frank"));
 
         var refreshResponse = await RefreshAsync(client, token.refresh_token!);
 
@@ -74,8 +80,8 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     {
         TestLog.Arrange("a signed-in player");
         var client = CreateClient();
-        await RegisterAndConfirmAsync(client, "grace@example.com");
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "grace@example.com");
+        await RegisterAndConfirmAsync(client, Email("grace"));
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("grace"));
 
         TestLog.Act("the player app revokes the refresh token, then tries to use it");
         var revokeResponse = await client.PostAsync("/connect/revoke", new FormUrlEncodedContent(
@@ -98,10 +104,10 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Admin_ThroughTheAdminApp_ShouldGetTheAdminScope()
     {
         var client = CreateClient();
-        var userId = await RegisterAndConfirmAsync(client, "henry@example.com");
+        var userId = await RegisterAndConfirmAsync(client, Email("henry"));
         await AssignAdminRoleAsync(userId);
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "henry@example.com", bff: BffClient.Admin);
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("henry"), bff: BffClient.Admin);
 
         DecodeJwtScopes(token.access_token).Should().Contain(PlatformAdminRequirement.RequiredScope);
     }
@@ -110,10 +116,10 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Admin_ThroughThePlayerApp_ShouldNotGetTheAdminScope()
     {
         var client = CreateClient();
-        var userId = await RegisterAndConfirmAsync(client, "hannah@example.com");
+        var userId = await RegisterAndConfirmAsync(client, Email("hannah"));
         await AssignAdminRoleAsync(userId);
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "hannah@example.com", bff: BffClient.User);
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("hannah"), bff: BffClient.User);
 
         DecodeJwtScopes(token.access_token).Should().NotContain(PlatformAdminRequirement.RequiredScope,
             "the player app is never granted admin rights, even for an admin");
@@ -123,9 +129,9 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Player_ThroughTheAdminApp_ShouldBeDenied()
     {
         var client = CreateClient();
-        await RegisterAndConfirmAsync(client, "ivan@example.com");
+        await RegisterAndConfirmAsync(client, Email("ivan"));
 
-        var (authorize, _) = await AuthorizeAsync(client, "ivan@example.com", BffClient.Admin);
+        var (authorize, _) = await AuthorizeAsync(client, Email("ivan"), BffClient.Admin);
 
         var location = authorize.Headers.Location!.ToString();
         location.Should().StartWith(BffClient.Admin.RedirectUri);
@@ -138,8 +144,8 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         // The only test here that calls a RequireAuthorization(PlatformPolicies.Admin) endpoint with a real Bearer
         // token over HTTP (IUserContext once read the wrong claim and every admin call answered 401).
         var client = CreateClient();
-        var adminToken = await RegisterConfirmAndGetTokenAsync(client, "admin-ban@example.com", admin: true);
-        var playerUserId = await RegisterAndConfirmAsync(client, "player-ban@example.com");
+        var adminToken = await RegisterConfirmAndGetTokenAsync(client, Email("admin-ban"), admin: true);
+        var playerUserId = await RegisterAndConfirmAsync(client, Email("player-ban"));
         var playerId = await GetProfileIdByUserIdAsync(playerUserId);
 
         var response = await client.SendAsync(
@@ -155,8 +161,8 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     {
         TestLog.Arrange("a signed-in player, then banned");
         var client = CreateClient();
-        var userId = await RegisterAndConfirmAsync(client, "judy@example.com");
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "judy@example.com");
+        var userId = await RegisterAndConfirmAsync(client, Email("judy"));
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("judy"));
         await BanAsync(userId);
 
         TestLog.Act("the player app refreshes the session's token");
@@ -171,9 +177,9 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     {
         TestLog.Arrange("an admin signed in through the admin app, then the admin role is taken away");
         var client = CreateClient();
-        var userId = await RegisterAndConfirmAsync(client, "kate@example.com");
+        var userId = await RegisterAndConfirmAsync(client, Email("kate"));
         await AssignAdminRoleAsync(userId);
-        var token = await CompleteAuthorizationCodeFlowAsync(client, "kate@example.com", bff: BffClient.Admin);
+        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("kate"), bff: BffClient.Admin);
         await RemoveAdminRoleAsync(userId);
 
         TestLog.Act("the admin app refreshes the session's token");
@@ -189,9 +195,9 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Login_WithoutConfirmation_ShouldBeRejected_AndOfferTheEmailAgain()
     {
         var client = CreateClient();
-        await RegisterAsync(client, "bob@example.com");
+        await RegisterAsync(client, Email("bob"));
 
-        var loginResponse = await PostLoginAsync(client, "bob@example.com", "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("bob"), "Password123");
 
         var page = await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.EmailNotConfirmed());
         page.Should().Contain("href=\"/register/sent\"", "the page offers to send the confirmation email again");
@@ -201,9 +207,9 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Login_WithWrongPassword_ShouldBeRejected()
     {
         var client = CreateClient();
-        await RegisterAndConfirmAsync(client, "carol@example.com");
+        await RegisterAndConfirmAsync(client, Email("carol"));
 
-        var loginResponse = await PostLoginAsync(client, "carol@example.com", "WrongPassword");
+        var loginResponse = await PostLoginAsync(client, Email("carol"), "WrongPassword");
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.InvalidCredentials());
     }
@@ -212,10 +218,10 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Login_AfterBan_ShouldBeRejected()
     {
         var client = CreateClient();
-        var userId = await RegisterAndConfirmAsync(client, "dave@example.com");
+        var userId = await RegisterAndConfirmAsync(client, Email("dave"));
         await BanAsync(userId);
 
-        var loginResponse = await PostLoginAsync(client, "dave@example.com", "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("dave"), "Password123");
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Banned());
     }
@@ -224,15 +230,15 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     public async Task Login_AfterDeactivation_ShouldBeRejected()
     {
         var client = CreateClient();
-        var userId = await RegisterAndConfirmAsync(client, "deact-login@example.com");
+        var userId = await RegisterAndConfirmAsync(client, Email("deact-login"));
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-            db.PlayerProfiles.Single(p => p.UserId == userId).Deactivate();
+            db.PlayerProfiles.Single(p => p.UserId == userId).Deactivate(DateTime.UtcNow);
             await db.SaveChangesAsync();
         }
 
-        var loginResponse = await PostLoginAsync(client, "deact-login@example.com", "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("deact-login"), "Password123");
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Deactivated());
     }
@@ -253,7 +259,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Griefing");
+        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Griefing", DateTime.UtcNow);
         await db.SaveChangesAsync();
     }
 

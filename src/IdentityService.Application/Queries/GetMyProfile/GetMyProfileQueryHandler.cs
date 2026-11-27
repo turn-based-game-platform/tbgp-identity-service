@@ -1,7 +1,9 @@
 using MediatR;
 using Platform.Shared.Caching;
+using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Caching;
 using TurnBasedGame.IdentityService.Application.Dto;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
@@ -9,26 +11,21 @@ namespace TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 public sealed class GetMyProfileQueryHandler(
     IPlayerProfileRepository repository,
     IPlatformCache cache)
-    : IRequestHandler<GetMyProfileQuery, PlayerProfileDto?>
+    : IRequestHandler<GetMyProfileQuery, Result<PlayerProfileDto>>
 {
-    public async Task<PlayerProfileDto?> Handle(GetMyProfileQuery query, CancellationToken ct)
+    public async Task<Result<PlayerProfileDto>> Handle(GetMyProfileQuery query, CancellationToken ct)
     {
-        var key = PlayerCacheKeys.ByUser(query.UserId);
+        // Read through the cache; a profile the database does not have is not cached.
+        var profile = await cache.GetOrSetAsync<PlayerProfileDto?>(
+            PlayerCacheKeys.ByUser(query.UserId),
+            async token => await repository.GetByUserIdAsync(query.UserId, token) is { } found
+                ? PlayerProfileDto.FromEntity(found)
+                : null,
+            PlayerCacheKeys.Ttl,
+            ct);
 
-        var cached = await cache.GetAsync<PlayerProfileDto>(key, ct);
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        var profile = await repository.GetByUserIdAsync(query.UserId, ct);
-        if (profile is null)
-        {
-            return null; // do not cache misses
-        }
-
-        var dto = PlayerProfileDto.FromEntity(profile);
-        await cache.SetAsync(key, dto, PlayerCacheKeys.Ttl, ct);
-        return dto;
+        return profile is null
+            ? DomainErrors.PlayerProfile.NotFoundByUserId(query.UserId)
+            : Result<PlayerProfileDto>.Success(profile);
     }
 }

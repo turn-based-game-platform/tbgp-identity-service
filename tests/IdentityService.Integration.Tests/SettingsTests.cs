@@ -1,4 +1,3 @@
-using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 
@@ -29,7 +28,8 @@ public sealed class SettingsTests
                 "Auth:Lockout",
                 "Auth:SignInLimit",
                 "Auth:RegistrationLimit",
+                "Resend:Timeout",
                 "Serilog:WriteTo:Console")
-            .Should().BeEmpty();
+            .ShouldBeNone();
     }
 }

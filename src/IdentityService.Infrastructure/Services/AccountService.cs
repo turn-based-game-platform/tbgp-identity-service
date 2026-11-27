@@ -138,7 +138,7 @@ public sealed class AccountService(
 
         // Include deactivated profiles — they are hidden by the global query filter, but the
         // login gate must still see them to reject a deactivated (or banned) account.
-        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id);
+        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(user.Id, ct);
         if (profile is { IsBanned: true })
         {
             return DomainErrors.Account.Banned();

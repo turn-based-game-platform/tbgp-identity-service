@@ -6,12 +6,19 @@ public static class DomainErrors
 {
     public static class PlayerProfile
     {
+        /// <summary>
+        /// A profile no one may reach — missing, not confirmed yet, or deactivated: one answer whatever key it was looked
+        /// up by (its own id, or the account's for the caller's own), so a caller learns nothing of an account players do
+        /// not see.
+        /// </summary>
+        public const string NotFoundCode = "PlayerProfile.NotFound";
+
         public static Error NotFound(Guid playerId) =>
-            new("PlayerProfile.NotFound", $"Player profile with ID '{playerId}' was not found.",
+            new(NotFoundCode, $"Player profile with ID '{playerId}' was not found.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.NotFound);
 
         public static Error NotFoundByUserId(Guid userId) =>
-            new("PlayerProfile.NotFoundByUserId", $"Player profile for user '{userId}' was not found.",
+            new(NotFoundCode, $"Player profile for user '{userId}' was not found.",
                 new Dictionary<string, object> { ["userId"] = userId }, DomainErrorKind.NotFound);
 
         public static Error DisplayNameEmpty() =>
@@ -57,6 +64,16 @@ public static class DomainErrors
         public static Error ConfirmationEmailCoolingDown(Guid playerId) =>
             new("PlayerProfile.ConfirmationEmailCoolingDown", $"A confirmation email for player '{playerId}' was requested moments ago.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
+    }
+
+    public static class Avatar
+    {
+        /// <summary>No image to show: the player has no avatar, or players do not see the player — one answer for both.</summary>
+        public const string NotFoundCode = "Avatar.NotFound";
+
+        public static Error NotFound(Guid playerId) =>
+            new(NotFoundCode, $"Player '{playerId}' has no avatar to show.",
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.NotFound);
     }
 
     public static class Roles

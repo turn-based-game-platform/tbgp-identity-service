@@ -21,6 +21,7 @@ on the same folder and points `Resend:ApiUrl` at it. Production talks to Resend 
 |---|---|
 | the key `stub-resend-api-key` | accepted; no key — 401 `missing_api_key`; another key — 401 on sending, 400 elsewhere (`validation_error`) |
 | the recipient `refused@stub.invalid` | 403 `validation_error` |
+| the recipient `slow@stub.invalid` | accepted after five seconds — a provider that does not answer in time |
 | the template `missing-template` | 404 `not_found` |
 | the template `rejected-template` (change, publish) | 422 `invalid_parameter` |
 | the template `provider-failure` | 500 `application_error` |

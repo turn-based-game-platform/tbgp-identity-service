@@ -1,10 +1,12 @@
 using System.Net;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NUnit.Framework;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -21,6 +23,11 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
 {
     /// <summary>What the sign-in flow carries: the authorization request, a local path on this service.</summary>
     private const string AuthorizeReturnUrl = "/connect/authorize?client_id=user-bff&scope=openid";
+
+    /// <summary>The service's clock: a test moves it past the email's cooldown instead of waiting.</summary>
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
+
+    protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
 
     // ── registration ─────────────────────────────────────────────────────────────────────────────
 
@@ -159,7 +166,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var email = UniqueEmail("resend");
         await RegisterAsync(client, email, returnUrl: AuthorizeReturnUrl);
         var first = (await QueuedConfirmationEmailsAsync(email)).Single();
-        await EndConfirmationEmailCooldownAsync(first.UserId);
+        EndTheEmailCooldown();
 
         TestLog.Act("ask for the email again");
         var response = await ResendAsync(client, email);
@@ -197,13 +204,12 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var unknown = UniqueEmail("unknown");
         var confirmed = UniqueEmail("confirmed");
-        var confirmedId = await RegisterAndConfirmAsync(client, confirmed);
-        await EndConfirmationEmailCooldownAsync(confirmedId);
+        await RegisterAndConfirmAsync(client, confirmed);
         var banned = UniqueEmail("banned");
         await RegisterAsync(client, banned);
         var bannedId = (await QueuedConfirmationEmailsAsync(banned)).Single().UserId;
         await BanAsync(bannedId);
-        await EndConfirmationEmailCooldownAsync(bannedId);
+        EndTheEmailCooldown();
 
         foreach (var (address, emailsBefore) in new[] { (unknown, 0), (confirmed, 1), (banned, 1) })
         {
@@ -290,6 +296,10 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     /// <summary>The app's address a sign-in lands on without a return address to follow (appsettings).</summary>
     private const string DefaultReturnUrl = "http://localhost:5200/";
 
+    /// <summary>Moves the service's clock past the confirmation email's cooldown.</summary>
+    private void EndTheEmailCooldown()
+        => _clock.Advance(Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.ConfirmationEmailCooldown + TimeSpan.FromSeconds(1));
+
     private static Task<HttpResponseMessage> ResendAsync(HttpClient client, string email)
         => SubmitFormAsync(client, "/register/sent", "/resend-confirmation", ("email", email), ("returnUrl", AuthorizeReturnUrl));
 
@@ -303,7 +313,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Spam");
+        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Spam", _clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync();
     }
 

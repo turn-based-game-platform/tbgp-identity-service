@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -14,10 +15,10 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 [TestFixture]
 public sealed class ResendStubContractTests
 {
-    // What a mapping may hold: a request it matches and an answer of its own — a status, headers and a JSON body. Not a
-    // proxy to elsewhere, not a webhook: the stub calls nowhere, wherever it runs.
+    // What a mapping may hold: a request it matches and an answer of its own — a status, headers, a JSON body and how
+    // long it waits before it answers. Not a proxy to elsewhere, not a webhook: the stub calls nowhere, wherever it runs.
     private static readonly string[] MappingKeys = ["Title", "Description", "Priority", "Request", "Response"];
-    private static readonly string[] ResponseKeys = ["StatusCode", "Headers", "BodyAsJson"];
+    private static readonly string[] ResponseKeys = ["StatusCode", "Headers", "BodyAsJson", "Delay"];
 
     private static IEnumerable<TestCaseData> Mappings() =>
         Directory.EnumerateFiles(ResendStub.MappingsFolder, "*.json")
@@ -47,7 +48,7 @@ public sealed class ResendStubContractTests
         if (status < 400)
         {
             ResendContract.HasOperation(title).Should().BeTrue($"the title names the contract's operation, not '{title}'");
-            ResendContract.CheckResponse(title, status, body).Should().BeEmpty();
+            ResendContract.CheckResponse(title, status, body).ShouldBeNone();
             return;
         }
 
