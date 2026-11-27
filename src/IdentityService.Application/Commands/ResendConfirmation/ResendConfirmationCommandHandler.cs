@@ -10,7 +10,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.ResendConfirmation;
 public sealed class ResendConfirmationCommandHandler(
     IAccountService accountService,
     IPlayerProfileRepository profiles,
-    IOptions<AuthOptions> options)
+    IOptions<AuthOptions> options,
+    TimeProvider clock)
     : IRequestHandler<ResendConfirmationCommand, Result>
 {
     public async Task<Result> Handle(ResendConfirmationCommand cmd, CancellationToken ct)
@@ -29,8 +30,9 @@ public sealed class ResendConfirmationCommandHandler(
         // A deactivated account has no profile here (the query filter hides it); a banned one gets nothing either.
         // The cooldown is checked before the token is renewed: within it the links already sent keep working.
         var cooldown = options.Value.ConfirmationEmailCooldown;
+        var now = clock.GetUtcNow().UtcDateTime;
         var profile = await profiles.GetByUserIdAsync(account.UserId, ct);
-        if (profile is null || profile.IsBanned || profile.IsConfirmationEmailCoolingDown(cooldown))
+        if (profile is null || profile.IsBanned || profile.IsConfirmationEmailCoolingDown(cooldown, now))
         {
             return Result.Success();
         }
@@ -42,6 +44,6 @@ public sealed class ResendConfirmationCommandHandler(
         }
 
         // To the address the account registered, not to however the request spelled it.
-        return profile.RequestEmailConfirmation(account.Email, token.Value, cmd.ReturnUrl, cooldown);
+        return profile.RequestEmailConfirmation(account.Email, token.Value, cmd.ReturnUrl, cooldown, now);
     }
 }

@@ -17,6 +17,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 [TestFixture]
 public sealed class OwnerSeedTests : IdentityIntegrationTestBase
 {
+    // The first owner's seed needs a platform no owner was ever seeded on: the run's shared database holds one.
+    protected override bool OnAnUnseededPlatform => true;
+
     [Test]
     public async Task WithoutAnOwnerAndWithoutTheSection_WhereAnOwnerIsRequired_ShouldStopTheStart()
     {
@@ -44,7 +47,7 @@ public sealed class OwnerSeedTests : IdentityIntegrationTestBase
     }
 
     [TestCase("ab", TestName = "AnOwnerNameShorterThanTheRule_ShouldStopTheStart")]
-    [TestCase("Оwner", TestName = "AnOwnerNameOutsideTheAlphabet_ShouldStopTheStart")]
+    [TestCase("Оwner", TestName = "AnOwnerNameOutsideTheAlphabet_ShouldStopTheStart")] // its first letter Cyrillic, on purpose — gitleaks:allow
     public async Task AnOwnerNameOutsideTheRule_ShouldStopTheStart(string displayName)
     {
         var seed = () => SeedAsync(Owner(UniqueEmail("owner-name"), displayName), ownerRequired: false);

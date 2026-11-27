@@ -26,7 +26,7 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
         errors.Should().ContainKey("displayName").WhoseValue.GetProperty("message").GetString().Should().Be("Display name is required.");
     }
 
-    [TestCase("Аlice", TestName = "UpdateDisplayName_WithACyrillicLetter_ShouldBeRefusedUnderTheField")]
+    [TestCase("Аlice", TestName = "UpdateDisplayName_WithACyrillicLetter_ShouldBeRefusedUnderTheField")] // its first letter Cyrillic, on purpose — gitleaks:allow
     [TestCase("Ali ce", TestName = "UpdateDisplayName_WithASpace_ShouldBeRefusedUnderTheField")]
     [TestCase("Alice🙂", TestName = "UpdateDisplayName_WithAnEmoji_ShouldBeRefusedUnderTheField")]
     public async Task UpdateDisplayName_OutsideTheRule_ShouldBeRefusedUnderTheField(string displayName)

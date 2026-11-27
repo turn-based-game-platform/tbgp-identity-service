@@ -39,11 +39,12 @@ public static class AuthEndpoints
         HttpContext httpContext,
         IAccountService accountService,
         UserManager<IdentityUser<Guid>> userManager,
-        IOptions<AuthOptions> options)
+        IOptions<AuthOptions> options,
+        CancellationToken ct)
     {
         var local = ReturnUrls.Local(returnUrl);
 
-        var result = await accountService.ValidateLoginAsync(email, password);
+        var result = await accountService.ValidateLoginAsync(email, password, ct);
         if (result.IsFailure)
         {
             // Past a wrong address or password the gate says what stops the account (the password was right).

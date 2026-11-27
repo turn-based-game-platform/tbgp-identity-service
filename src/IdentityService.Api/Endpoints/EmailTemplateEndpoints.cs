@@ -21,13 +21,20 @@ public static class EmailTemplateEndpoints
     /// <summary>The dependency name a 502 reports — never the provider's own message.</summary>
     private const string EmailProvider = "email-provider";
 
+    /// <summary>
+    /// The largest body a template's create or change takes, in bytes: an email's HTML with its styles inlined runs to
+    /// tens of KB, past the platform's default for a request.
+    /// </summary>
+    public const long TemplateBodyBytes = 256 * 1024;
+
     private static readonly TemplateValidator Validator = new();
 
     public static IEndpointRouteBuilder MapEmailTemplateEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/email-templates")
             .WithTags("Email Templates")
-            .RequireAuthorization(PlatformPolicies.Admin);
+            .RequireAuthorization(PlatformPolicies.Admin)
+            .WithMetadata(new RequestSizeLimitAttribute(TemplateBodyBytes));
 
         group.MapGet("/", ListTemplates);
         group.MapGet("/{id}", GetTemplate);

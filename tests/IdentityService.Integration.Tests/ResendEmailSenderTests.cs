@@ -1,10 +1,12 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Application.Abstractions;
@@ -21,6 +23,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 {
     private const string Link = "http://localhost/confirm-email?userId=1&token=abc";
+
+    protected override void ConfigureTestServices(IServiceCollection services) =>
+        services.AddLogging(logging => logging.AddFakeLogging().AddFilter<FakeLoggerProvider>(null, LogLevel.Information));
 
     [Test]
     public async Task TheConfirmationEmail_ShouldReachTheProvider_AsItsContractSays()
@@ -46,7 +51,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         // subject stand in for it; the subject is the template's, so an admin changes it with the template.
         body.ContainsKey("subject").Should().BeFalse();
         body["subject"] = "the template's subject";
-        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).Should().BeEmpty();
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
     }
 
     [Test]
@@ -56,6 +61,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 
         await send.Should().ThrowAsync<InvalidOperationException>();
         AnswerTo(ResendStub.RefusedRecipient).Should().Be((HttpStatusCode.Forbidden, "validation_error"), EmailProvider.Journal);
+        ProviderLines(Factory).Last().Should().Be("ProviderRefused", "the provider answered, and refused");
     }
 
     [Test]
@@ -73,6 +79,38 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         AnswerTo(email).Should().Be((HttpStatusCode.Unauthorized, "validation_error"), EmailProvider.Journal);
     }
 
+    [Test]
+    public async Task AProviderThatDoesNotAnswerInTime_ShouldFailTheSend_AtItsTimeout()
+    {
+        TestLog.Arrange("the service waiting a second for the provider, which answers the slow recipient after five");
+        await using var impatient = Factory.WithWebHostBuilder(builder => builder.UseSetting("Resend:Timeout", "00:00:01"));
+        _ = impatient.Server; // started before the clock: only the send is timed
+        var clock = Stopwatch.StartNew();
+
+        TestLog.Act("it sends the confirmation email");
+        var send = () => SendAsync(impatient, ResendStub.SlowRecipient);
+
+        TestLog.Assert("the send fails at the timeout, long before the late answer — the consumer then retries it");
+        await send.Should().ThrowAsync<TimeoutException>();
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        ProviderLines(impatient).Should().Equal(["ProviderUnavailable"], "the provider did not answer — it refused nothing");
+    }
+
+    [Test]
+    public async Task AProviderThatCannotBeReached_ShouldFailTheSend_LoggedAsNotAnswering()
+    {
+        TestLog.Arrange("the service pointed at a local address where nothing listens");
+        await using var unreachable = Factory.WithWebHostBuilder(builder => builder.UseSetting("Resend:ApiUrl", "http://localhost:9/"));
+
+        TestLog.Act("it sends the confirmation email");
+        var send = () => SendAsync(unreachable, UniqueEmail("unreachable"));
+
+        TestLog.Assert("the send fails — the consumer then retries it — and the log says the provider did not answer");
+        await send.Should().ThrowAsync<InvalidOperationException>();
+        ProviderLines(unreachable).Should().Equal(["ProviderUnavailable"], "no answer came — nothing was refused");
+    }
+
+    [TestCase("Resend:Timeout", "00:00:00", "Resend:Timeout must be positive")]
     [TestCase("Resend:ApiUrl", "", "Resend:ApiUrl must be an https address")]
     [TestCase("Resend:ApiUrl", "http://email.example", "Resend:ApiUrl must be an https address")]
     [TestCase("Resend:ApiKey", "", "Resend:ApiKey is required")]
@@ -86,6 +124,14 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 
         start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains(named));
     }
+
+    /// <summary>The lines a service wrote about the provider's failures, in order.</summary>
+    private static List<string> ProviderLines(WebApplicationFactory<Program> service) =>
+        service.Services.GetFakeLogCollector().GetSnapshot()
+            .Select(record => record.Id.Name)
+            .OfType<string>()
+            .Where(name => name is "ProviderUnavailable" or "ProviderRefused")
+            .ToList();
 
     /// <summary>The status and the error name the stub answered the last email to the address with.</summary>
     private (HttpStatusCode Status, string? Error) AnswerTo(string email)

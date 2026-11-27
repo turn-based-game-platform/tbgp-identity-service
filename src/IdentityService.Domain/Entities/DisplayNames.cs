@@ -4,7 +4,7 @@ namespace TurnBasedGame.IdentityService.Domain.Entities;
 
 /// <summary>
 /// The rule of a player's display name: Latin letters, digits, <c>_</c>, <c>-</c> and <c>.</c> only — a mixed alphabet
-/// is a forgery (a Cyrillic "а" passes for a Latin "a" in a fake "admin") — and one name whatever its case
+/// is a forgery (a Cyrillic letter shaped like a Latin "a" makes a fake "admin") — and one name whatever its case
 /// (<see cref="Normalize"/>), so "Alice" and "alice" cannot both exist.
 /// </summary>
 public static partial class DisplayNames

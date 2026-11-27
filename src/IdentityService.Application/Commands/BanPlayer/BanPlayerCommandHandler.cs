@@ -15,6 +15,7 @@ public sealed class BanPlayerCommandHandler(
     IPlayerProfileRepository repository,
     IAccountService accounts,
     ICacheEvictionCollector cacheEviction,
+    TimeProvider clock,
     ILogger<BanPlayerCommandHandler> logger)
     : IRequestHandler<BanPlayerCommand, Result>
 {
@@ -32,7 +33,7 @@ public sealed class BanPlayerCommandHandler(
             return DomainErrors.Roles.Protected(profile.Id);
         }
 
-        var result = profile.Ban(cmd.BannedByAdminId, cmd.Reason);
+        var result = profile.Ban(cmd.BannedByAdminId, cmd.Reason, clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));

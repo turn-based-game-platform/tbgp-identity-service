@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-27
+
+### Security
+
+- **A request's body is bounded:** at most 64 KB on any route (the platform's default, which was Kestrel's own, about
+  28.6 MB), past it a 413 as it is read. An avatar's upload takes the largest picture (512 KB) and its form — before,
+  a body of any size was read whole into the form before the size was checked; an email template's create or change
+  takes 256 KB of HTML. `RequestBodyLimitTests` holds which routes declare more.
+
+### Added
+
+- **A release page on GitHub for every version:** the main pipeline publishes it after the tag — the version's section of this changelog, both images it pushed (the service and the email provider's stub) by digest, and the changes since the version before. A version without a section here stops the run before anything is published.
+- **The platform's shared checks hold every project** (`Platform.Shared.Build`, a global package reference): the .NET
+  analyzers as errors, the banned APIs (the clock read directly among them), the reference checks between the layers,
+  the audit of vulnerable packages. Every pull request is read by gitleaks too: secrets and the platform's text rules,
+  over its commits.
+
+### Changed
+
+- **The probes are logged at Debug** (`Platform.Shared.*` **1.29.0**): a container's health check asks twice a minute.
+- **The time is the service's clock** (`TimeProvider`): a profile's registration, a ban, its lifting, a deactivation
+  and the confirmation email's cooldown are taken from the registered clock, not read by the profile — a test fixes the
+  time it checks.
+- **"Not found" is one answer, and it reveals nothing:** to a player, a profile that is missing, not confirmed yet or
+  deactivated answers the same 404 `PlayerProfile.NotFound` on reads and commands alike — the reads answered the generic
+  `General.NotFound`, and the caller's own routes `PlayerProfile.NotFoundByUserId`, which is gone; an avatar with
+  nothing to show is a 404 `Avatar.NotFound`, whether the player has none or players do not see the player.
+  **Breaking** for a client that read `General.NotFound` or `PlayerProfile.NotFoundByUserId` there.
+- The service's own log lines — the confirmation email sent, a refresh refused, the owner seeded — name their account
+  `TargetUserId`, as the account actions do: `UserId` is the request's caller, which the platform adds to every line.
+- A ban reason's limit, 500 characters, is one constant for the validator and the column
+  (`PlayerProfile.MaxBanReasonLength`).
+
+### Fixed
+
+- **A profile could be served from before its last change for up to five minutes:** a read that asked the database
+  just before a change committed — a ban, a new name or avatar, the admin badge — put the old profile back into the
+  cache after the change had evicted it. Both reads of a profile go through the platform's read-through, which caches
+  nothing a write replaced while it read (`Platform.Shared.*` **1.30.0**); the cache policy is tested on the run's Redis.
+- **An email provider that does not answer no longer holds a consumer for 100 seconds:** a call to it waits at most
+  `Resend:Timeout` (10 seconds, in `appsettings.json`; the SDK's client waited 100), then the send fails as a timeout,
+  logged as a provider that did not answer — not one that refused —, and the consumer retries it on its ladder. Until
+  then the consumer held its inbox's transaction and a database connection.
+- **An email provider that could not be reached was logged as one that refused:** a refused or broken connection wrote
+  "refused" at Error on every attempt; it is a provider that did not answer, a Warning, as a timeout is — the consumer
+  retries it, and the failure that is final is logged once.
+- **An aborted sign-in stops reading:** the profile's reads of the sign-in page, the authorization and the refresh did
+  not take the request's cancellation — the sign-in page did not even take it from the request.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.30.0**, past 1.29.0 and 1.28.0 (the request body limit). From 1.29.0: the caller's
+  id read by the platform (`RequireUserId`), a route closed unless it says otherwise (every route of this service already
+  declared its access — `RouteAccessTests` holds the open ones to the account pages and the probes, and every admin
+  route to the admin or the owner policy), `xmin` and the audit columns mapped by the platform (the schema is the same —
+  no migration), the bucket named by the service itself (`IdentityStorage.Bucket` — the same name). The tests take the
+  fake clock of `Microsoft.Extensions.TimeProvider.Testing` **10.11.0**.
+- **One .NET SDK, pinned by `global.json`** (10.0.404), locally, in CI and in the image: the runner image also carries
+  a newer SDK, which `dotnet` took without the file — its analyzers differ from the ones a developer runs.
+
 ## [0.5.0] - 2026-11-21
 
 ### Added
@@ -172,7 +232,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No e-mail address in the logs:** the service's log lines name an account by its id — the confirmation email by the account and by the provider's id of the email, the seeded owner by the account; a failed owner seed, a failed send and the `Account.EmailAlreadyExists` error no longer carry the address in their text. The development email sender logs only its folder (no file name, no link — the link holds a token). Every log line is a source-generated method (`[LoggerMessage]`).
 - **The service does not start without its broker and object storage settings** (`Platform.Shared.*` **1.17.0**): `RabbitMQ:Host` is required (no silent fallback to `localhost`), and so is the `ObjectStorage` section (an absolute address and both keys) — a missing or invalid value stops the start with the key's name, instead of failing at the first avatar upload.
 - **For players, an account whose e-mail is not confirmed does not exist:** `/players/{id}` answers 404 for it, as for an unknown id, and `/players/by-ids` leaves it out; it appears as soon as the e-mail is confirmed (confirming activates the profile in the same transaction). The admin routes work with every account, and each row of the admin registry carries `emailConfirmed`. The picker reads partial indexes holding only the players it shows, so accounts nobody sees never slow it down. Needs the regenerated `InitialCreate` (reset the local database once).
-- **A display name is 3 to 50 Latin letters, digits, `_`, `-` and `.`, and one account's whatever its case** — a mixed alphabet passes for another player ("аdmin" with a Cyrillic "а"), and so did "Alice" beside "alice"; a shorter name could not be found by a search (it starts at three characters). Another character is a 400 `PlayerProfile.DisplayNameInvalid` under `displayName`, a shorter name a 400 `Validation.MinimumLength` (the registration page says so), a name another account holds in any case a 409 `PlayerProfile.DisplayNameTaken` (the page too); a player may change the case of their own. **Breaking** for a client that sent other characters or a shorter name. The lists order names whatever their case, the same on every server.
+- **A display name is 3 to 50 Latin letters, digits, `_`, `-` and `.`, and one account's whatever its case** — a mixed alphabet passes for another player (an "admin" whose "a" is Cyrillic), and so did "Alice" beside "alice"; a shorter name could not be found by a search (it starts at three characters). Another character is a 400 `PlayerProfile.DisplayNameInvalid` under `displayName`, a shorter name a 400 `Validation.MinimumLength` (the registration page says so), a name another account holds in any case a 409 `PlayerProfile.DisplayNameTaken` (the page too); a player may change the case of their own. **Breaking** for a client that sent other characters or a shorter name. The lists order names whatever their case, the same on every server.
 - **The service starts only on the platform's database** (`Platform.Shared.*` **1.18.0**): UTF-8, collated by PostgreSQL's built-in `C.UTF-8` provider (PostgreSQL 17+) — otherwise it stops before its migrations, naming what differs. **Reset the local database's volume** (a cluster created with the image's default is collated by libc); the local stack creates it so (the platform host).
 - **An enum in a query is read by its name only** (`Platform.Shared.*` **1.20.0**): a `status` in `GET /admin/players` spelled otherwise than the rows spell it, or a number, is a 400 `Request.InvalidValue` under `status`, after authorization (another spelling named no field, and a number passed) — **breaking** for a client that sent a number.
 - **The account actions are logged with their target:** a ban, its lifting, a deactivation (by an admin or by the player), a reactivation, and the admin role granted or taken each write one Information line naming the player's profile and account (`PlayerId`, `TargetUserId`); who acted is the request's `UserId`, on every line. The ban reason — an admin's free text, kept on the profile and shown in the admin registry — is never logged.

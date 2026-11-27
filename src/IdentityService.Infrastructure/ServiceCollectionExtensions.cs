@@ -96,8 +96,10 @@ public static class ServiceCollectionExtensions
             .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), ResendMessage(nameof(ResendOptions.ApiKey), "is required"))
             .Validate(o => MailAddress.TryCreate(o.SenderEmail, out _), ResendMessage(nameof(ResendOptions.SenderEmail), "must be an email address"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.ConfirmationTemplateId), ResendMessage(nameof(ResendOptions.ConfirmationTemplateId), "is required"))
+            .Validate(o => o.Timeout > TimeSpan.Zero, ResendMessage(nameof(ResendOptions.Timeout), "must be positive"))
             .ValidateOnStart();
-        services.AddResend(_ => { });
+        services.AddResend(_ => { })
+            .ConfigureHttpClient((provider, client) => client.Timeout = provider.GetRequiredService<IOptions<ResendOptions>>().Value.Timeout);
         services.AddOptions<ResendClientOptions>()
             .Configure<IOptions<ResendOptions>>((client, resend) =>
             {
@@ -110,7 +112,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEmailSender, ResendEmailSender>();
 
         // The avatars: their bucket, created at start, and their images, made on Skia.
-        services.AddPlatformObjectStorage(configuration, StorageBuckets.IdentityService);
+        services.AddPlatformObjectStorage(configuration, IdentityStorage.Bucket);
         services.AddSingleton<IAvatarImages, SkiaAvatarImages>();
 
         // ASP.NET Core Identity (account system behind PlayerProfile.UserId).

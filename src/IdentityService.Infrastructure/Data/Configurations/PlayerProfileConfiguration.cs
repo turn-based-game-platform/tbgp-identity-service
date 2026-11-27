@@ -50,7 +50,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         builder.Property(x => x.IsActivated).IsRequired().HasColumnName(IsActivatedColumn);
 
         builder.Property(x => x.IsBanned).IsRequired().HasColumnName(IsBannedColumn);
-        builder.Property(x => x.BanReason).HasMaxLength(500);
+        builder.Property(x => x.BanReason).HasMaxLength(PlayerProfile.MaxBanReasonLength);
         builder.Property(x => x.BannedByAdminId);
         builder.Property(x => x.BannedAtUtc);
         builder.Property(x => x.UnbannedAtUtc);
@@ -61,14 +61,11 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         builder.Property(x => x.IsDeleted).IsRequired().HasColumnName(IsDeletedColumn);
         builder.Property(x => x.DeletedAtUtc);
 
+        // The audit columns' bounds and the `xmin` concurrency token are the platform's convention (PlatformMapping).
         builder.Property(x => x.CreatedAtUtc).IsRequired();
-        builder.Property(x => x.CreatedBy).HasMaxLength(100);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
-        builder.Property(x => x.UpdatedBy).HasMaxLength(100);
 
-        builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
-
-        // The player lists (lists.en.md). The admin registry — every account: its newest-first order, its order by
+        // The player lists. The admin registry — every account: its newest-first order, its order by
         // name (the unique index above), a search by name (trigrams, serving ILIKE '%…%'). The picker — only the
         // players it shows: its keyset by name and its search, both partial.
         // (An index's name in the model is not its name in the database: HasDatabaseName sets that one.)

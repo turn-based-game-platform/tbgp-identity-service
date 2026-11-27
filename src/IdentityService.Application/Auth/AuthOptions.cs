@@ -39,7 +39,7 @@ public sealed class AuthOptions
 
     /// <summary>
     /// How long an access token lives. Every service validates it on its own and never asks this one, so a ban or a
-    /// removed role reaches a signed-in player only when the token is renewed — it stays short (blueprint §12.2). A BFF
+    /// removed role reaches a signed-in player only when the token is renewed — it stays short. A BFF
     /// renews it a minute before it expires.
     /// </summary>
     public TimeSpan AccessTokenLifetime { get; init; } = TimeSpan.FromMinutes(5);

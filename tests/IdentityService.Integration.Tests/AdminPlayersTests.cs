@@ -95,7 +95,7 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
         var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("utf8-admin"), admin: true);
         var tag = Guid.NewGuid().ToString("N")[..8];
         var player = await RegisterPlayerAsync($"Utf{tag}");
-        const string reason = "Griefing 🙂👍🏽 — 漢字かな한글 — Привет, ñandú, عربى";
+        const string reason = "Griefing 🙂👍🏽 — 漢字かな한글 — Привет, ñandú, عربى"; // every script on purpose — gitleaks:allow
 
         TestLog.Act("the admin bans the player with a reason in several scripts, and reads the registry");
         (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{player.ProfileId}/ban", adminToken, new { reason })))

@@ -12,7 +12,8 @@ namespace TurnBasedGame.IdentityService.Application.Commands.Register;
 public sealed class RegisterCommandHandler(
     IAccountService accountService,
     IPlayerProfileRepository profileRepository,
-    IOptions<AuthOptions> options)
+    IOptions<AuthOptions> options,
+    TimeProvider clock)
     : IRequestHandler<RegisterCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(RegisterCommand cmd, CancellationToken ct)
@@ -31,7 +32,8 @@ public sealed class RegisterCommandHandler(
         }
 
         var userId = accountResult.Value;
-        var profile = PlayerProfile.Create(userId, cmd.DisplayName);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var profile = PlayerProfile.Create(userId, cmd.DisplayName, now);
 
         var tokenResult = await accountService.GenerateEmailConfirmationTokenAsync(userId, ct);
         if (tokenResult.IsSuccess)
@@ -40,7 +42,7 @@ public sealed class RegisterCommandHandler(
             // The event is dispatched via the transactional outbox and handled by a
             // consumer in this service, so registration never blocks on email delivery.
             // A new profile has no cooldown running; this email starts it.
-            profile.RequestEmailConfirmation(cmd.Email, tokenResult.Value, cmd.ReturnUrl, options.Value.ConfirmationEmailCooldown);
+            profile.RequestEmailConfirmation(cmd.Email, tokenResult.Value, cmd.ReturnUrl, options.Value.ConfirmationEmailCooldown, now);
         }
 
         await profileRepository.AddAsync(profile, ct);

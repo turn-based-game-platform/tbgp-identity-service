@@ -7,6 +7,7 @@ using Microsoft.Net.Http.Headers;
 using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Web;
 using Platform.Shared.Security;
+using TurnBasedGame.IdentityService.Application.Avatars;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivateAccount;
 using TurnBasedGame.IdentityService.Application.Commands.DeactivatePlayer;
@@ -29,6 +30,12 @@ namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 public static class IdentityEndpoints
 {
+    /// <summary>
+    /// The largest body an avatar upload takes, in bytes: the largest picture and room for the form around it (its
+    /// boundaries and part headers). Past it the upload is a 413 as it is read, before the form is buffered.
+    /// </summary>
+    public const long AvatarUploadBytes = AvatarSizes.MaxSourceBytes + (16 * 1024);
+
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/players").WithTags("Players");
@@ -37,7 +44,8 @@ public static class IdentityEndpoints
         group.MapGet("/me", GetMyProfile).RequireAuthorization();
         group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
         group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
-        group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization();
+        group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization()
+            .WithMetadata(new RequestSizeLimitAttribute(AvatarUploadBytes));
         group.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization();
         group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
         group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
@@ -55,7 +63,7 @@ public static class IdentityEndpoints
 
         app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization(PlatformPolicies.Admin);
 
-        // The owner's actions — managing the admins (D34, D43): the owner only, the role read from this service's own
+        // The owner's actions — managing the admins: the owner only, the role read from this service's own
         // account store on every call. Reached through the Admin BFF, like the other admin actions.
         app.MapPost("/admin/players/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner);
         app.MapPost("/admin/players/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner);
@@ -76,22 +84,17 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> GetMyProfile(
-        IMediator mediator, IUserContext userContext, CancellationToken ct)
+        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var result = await mediator.Send(new GetMyProfileQuery(userId), ct);
-        return result is null ? Results.NotFound() : Results.Ok(result);
+        var result = await mediator.Send(new GetMyProfileQuery(userContext.RequireUserId()), ct);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetPlayerById(
-        Guid id, IMediator mediator, CancellationToken ct)
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new GetPlayerByIdQuery(id), ct);
-        return result is null ? Results.NotFound() : Results.Ok(result);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetPlayersByIds(
@@ -114,10 +117,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> UploadAvatar(
         HttpRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
+        var userId = userContext.RequireUserId();
 
         // Reading a form from a request that is not one throws InvalidOperationException (a 500); answer it as
         // the client mistake it is — 415, through the same path as any request the framework cannot bind.
@@ -151,12 +151,13 @@ public static class IdentityEndpoints
         Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
         [FromQuery] int size = 128, [FromQuery] string? v = null)
     {
-        var avatar = await mediator.Send(new GetAvatarQuery(id, size), ct);
-        if (avatar is null)
+        var result = await mediator.Send(new GetAvatarQuery(id, size), ct);
+        if (result.IsFailure)
         {
-            return Results.NotFound();
+            return result.ToProblem(http);
         }
 
+        var avatar = result.Value;
         http.Response.RegisterForDispose(avatar);
         http.Response.Headers.CacheControl = v == avatar.Version
             ? "private, max-age=31536000, immutable"
@@ -169,12 +170,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> UpdateDisplayName(
         UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var cmd = new UpdateDisplayNameCommand(userId, request.DisplayName);
+        var cmd = new UpdateDisplayNameCommand(userContext.RequireUserId(), request.DisplayName);
         var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
@@ -182,12 +178,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> DeactivateAccount(
         IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var userId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var result = await mediator.Send(new DeactivateAccountCommand(userId), ct);
+        var result = await mediator.Send(new DeactivateAccountCommand(userContext.RequireUserId()), ct);
         return result.IsSuccess ? Results.NoContent() : result.ToProblem(http);
     }
 
@@ -208,12 +199,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> BanPlayer(
         Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        if (!Guid.TryParse(userContext.UserId, out var adminId))
-        {
-            return Results.Unauthorized();
-        }
-
-        var cmd = new BanPlayerCommand(id, adminId, request.Reason);
+        var cmd = new BanPlayerCommand(id, userContext.RequireUserId(), request.Reason);
         var result = await mediator.Send(cmd, ct);
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }

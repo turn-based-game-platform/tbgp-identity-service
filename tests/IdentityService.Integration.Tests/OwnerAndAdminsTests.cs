@@ -17,10 +17,10 @@ using TurnBasedGame.IdentityService.Infrastructure.Auth;
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
-/// The owner and the admins (D34, D43) over real HTTP: the owner seeded once from the <c>Owner</c> section, holding the
+/// The owner and the admins over real HTTP: the owner seeded once from the <c>Owner</c> section, holding the
 /// admin rights without the admin role; only the owner makes and unmakes admins; an admin never acts against an admin or
 /// the owner; the owner keeps their account. The admin actions write their business lines — the target by its ids, never
-/// the ban reason (D52, D54).
+/// the ban reason.
 /// </summary>
 [TestFixture]
 public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
@@ -97,12 +97,16 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         TestLog.Act("the owner takes the role back");
         (await OwnerActionAsync(ownerToken, profileId, "revoke-admin")).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        TestLog.Assert("the badge goes at once, the admin session's refresh is refused, the revocation is logged");
+        TestLog.Assert("the badge goes at once, the admin session's refresh is refused, both are logged");
         (await ProfileAsync(ownerToken, profileId)).GetProperty("isAdmin").GetBoolean().Should().BeFalse();
         var refresh = await RefreshAsync(CreateClient(), adminSession.refresh_token!, BffClient.Admin);
         refresh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refresh.Content.ReadFromJsonAsync<TokenErrorResponse>())!.error.Should().Be(OpenIddictConstants.Errors.InvalidGrant);
         BusinessLine("AdminRoleRevoked", profileId).Should().NotBeNull();
+        Logs().Should().Contain(r => r.Id.Name == "RefreshRejectedScopes"
+                && r.StructuredState != null
+                && r.StructuredState.Contains(new KeyValuePair<string, string?>("TargetUserId", userId.ToString())),
+            "the refused refresh names its account as the target: a request's caller is the platform's UserId on every line");
     }
 
     [Test]

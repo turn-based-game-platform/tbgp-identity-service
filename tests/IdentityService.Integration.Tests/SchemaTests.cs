@@ -1,4 +1,3 @@
-using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Domain.Entities;
@@ -14,6 +13,6 @@ public sealed class SchemaTests
     {
         using var context = new IdentityDbContextFactory().CreateDbContext([]);
 
-        SchemaChecks.ShadowProperties(context.Model, typeof(PlayerProfile).Assembly).Should().BeEmpty();
+        SchemaChecks.ShadowProperties(context.Model, typeof(PlayerProfile).Assembly).ShouldBeNone();
     }
 }

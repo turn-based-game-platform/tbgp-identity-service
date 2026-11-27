@@ -1,0 +1,8 @@
+# gitleaks: its own rules, with one exception - the pinned copy of the email provider's published OpenAPI document
+# (stubs/resend/contract/), whose examples look like keys. A real secret never enters this repository.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The email provider's published API document, its examples"
+paths = ['''^stubs/resend/contract/''']
