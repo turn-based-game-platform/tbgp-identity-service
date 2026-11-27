@@ -7,22 +7,22 @@
   <!-- The platform's shared checks hold every project of this repository: analyzers as errors, the banned APIs, the
        reference checks, the audit of vulnerable packages. -->
   <ItemGroup>
-    <GlobalPackageReference Include="Platform.Shared.Build" Version="1.32.0" />
+    <GlobalPackageReference Include="Platform.Shared.Build" Version="1.33.0" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Platform Shared -->
-    <PackageVersion Include="Platform.Shared.Kernel" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Contracts" Version="1.32.0" />
+    <PackageVersion Include="Platform.Shared.Kernel" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Contracts" Version="1.33.0" />
     <PackageVersion Include="TurnBasedGame.Contracts" Version="1.2.0" />
-    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Web" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Security" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Messaging" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Storage" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Caching" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Validation" Version="1.32.0" />
-    <PackageVersion Include="Platform.Shared.Testing" Version="1.32.0" />
+    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Web" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Security" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Messaging" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Storage" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Caching" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Validation" Version="1.33.0" />
+    <PackageVersion Include="Platform.Shared.Testing" Version="1.33.0" />
 
     <!-- ASP.NET Core -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
