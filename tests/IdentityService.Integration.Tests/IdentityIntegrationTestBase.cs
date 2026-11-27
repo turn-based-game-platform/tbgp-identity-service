@@ -18,6 +18,7 @@ using NUnit.Framework;
 using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -414,6 +415,38 @@ public abstract class IdentityIntegrationTestBase
         db.Users.Add(account);
         await db.SaveChangesAsync();
         return account.Id;
+    }
+
+    /// <summary>
+    /// Fills the players' and the accounts' tables as a live platform would — <paramref name="count"/> confirmed players,
+    /// each an account's, half of them with a display name — vacuumed and analyzed as autovacuum keeps them: with a
+    /// handful of rows any index is cheapest, and a trigram index takes new rows into a pending list until a vacuum. The
+    /// nicknames carry a tag of the call's own, so the rows are no other fixture's.
+    /// </summary>
+    protected static async Task SeedLiveVolumeAsync(IdentityDbContext db, string prefix, int count = 2000)
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        for (var i = 0; i < count; i++)
+        {
+            var account = NewBareAccount(prefix);
+            db.Users.Add(account);
+            var player = PlayerProfile.Create(account.Id, $"{prefix}-{tag}-{i:D5}", DateTime.UtcNow);
+            if (i % 2 == 0)
+            {
+                player.SetDisplayName($"Seed Player {tag} {i}").IsSuccess.Should().BeTrue();
+            }
+
+            player.Activate();
+            db.PlayerProfiles.Add(player);
+        }
+
+        await db.SaveChangesAsync();
+        foreach (var entity in new[] { typeof(PlayerProfile), typeof(IdentityUser<Guid>) })
+        {
+            // A table name cannot be a parameter; it comes from the model, not from input.
+            var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(entity)!.GetTableName();
+            await db.Database.ExecuteSqlRawAsync(analyze);
+        }
     }
 
     protected static HttpRequestMessage Bearer(HttpMethod method, string path, string accessToken, object? json = null)

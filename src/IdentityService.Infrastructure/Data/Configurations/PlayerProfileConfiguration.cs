@@ -7,6 +7,12 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Configurations;
 
 public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<PlayerProfile>
 {
+    /// <summary>One nickname whatever its case (unique), and the registry's order by it: every account.</summary>
+    public const string NicknameIndex = "ix_player_profiles_normalized_nickname";
+
+    /// <summary>The registry's newest-first order (by registration, the id closing it): every account.</summary>
+    public const string RegisteredIndex = "ix_player_profiles_registered_at_utc_id";
+
     /// <summary>The registry's search by nickname (trigrams, serving <c>ILIKE '%…%'</c>): every account.</summary>
     public const string NicknameSearchIndex = "ix_player_profiles_nickname_trgm";
 
@@ -49,7 +55,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         // One nickname whatever its case. The normalized form is a key, not text to show, so it is compared byte by byte
         // ("C"): the order of the lists is then the same on every server, whatever the database's locale.
         builder.Property(x => x.NormalizedNickname).IsRequired().HasMaxLength(Nicknames.MaxLength).UseCollation("C");
-        builder.HasIndex(x => x.NormalizedNickname).IsUnique();
+        builder.HasIndex(x => x.NormalizedNickname).IsUnique().HasDatabaseName(NicknameIndex);
 
         builder.Property(x => x.DisplayName).HasMaxLength(DisplayNames.MaxLength);
 
@@ -80,7 +86,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         // above), a search by nickname and by display name (trigrams, serving ILIKE '%…%'). The picker — only the players it
         // shows: its keyset by nickname and its searches, all partial.
         // (An index's name in the model is not its name in the database: HasDatabaseName sets that one.)
-        builder.HasIndex(x => new { x.RegisteredAtUtc, x.Id });
+        builder.HasIndex(x => new { x.RegisteredAtUtc, x.Id }).HasDatabaseName(RegisteredIndex);
         builder.HasIndex(x => x.Nickname, NicknameSearchIndex).HasDatabaseName(NicknameSearchIndex)
             .HasMethod("gin").HasOperators("gin_trgm_ops");
         builder.HasIndex(x => x.DisplayName, DisplayNameSearchIndex).HasDatabaseName(DisplayNameSearchIndex)

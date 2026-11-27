@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure.Persistence;
@@ -115,29 +114,10 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
     public async Task PickerQueries_ShouldBeServedByThePickersPartialIndexes()
     {
         // The partial indexes hold only the players the picker shows; the full ones (the registry's) would read past
-        // every hidden account too, and "no sequential scan" alone would not tell them apart. With a handful of rows any
-        // index is cheapest, so the table holds what a live one would — a couple of thousand players, half of them with
-        // a display name — vacuumed and analyzed as autovacuum keeps it (a trigram index takes new rows into a pending
-        // list until a vacuum). Each player is an account's: the database holds a player to its account.
+        // every hidden account too, and "no sequential scan" alone would not tell them apart.
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        for (var i = 0; i < 2000; i++)
-        {
-            var account = NewBareAccount("picker-seed");
-            db.Users.Add(account);
-            var player = PlayerProfile.Create(account.Id, $"seed-{i:D5}", DateTime.UtcNow);
-            if (i % 2 == 0)
-            {
-                player.SetDisplayName($"Seed Player {i}").IsSuccess.Should().BeTrue();
-            }
-
-            player.Activate();
-            db.PlayerProfiles.Add(player);
-        }
-
-        await db.SaveChangesAsync();
-        var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(typeof(PlayerProfile))!.GetTableName();
-        await db.Database.ExecuteSqlRawAsync(analyze);
+        await SeedLiveVolumeAsync(db, "picker-seed");
 
         // A search matches the nickname or the display name — two queries joined by UNION, each read by its own index.
         var search = await ListChecks.AssertIndexedAsync(

@@ -9,6 +9,7 @@ using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Data.Configurations;
 using TurnBasedGame.IdentityService.Infrastructure.Repositories;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -146,24 +147,36 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task RegistryQueries_ShouldBeServedByIndexes()
+    public async Task RegistryQueries_ShouldBeServedByTheirNamedIndexes()
     {
+        // "No sequential scan" alone would pass a walk of the whole primary key: each query names the index it reads.
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await SeedLiveVolumeAsync(db, "registry-seed");
 
-        foreach (var sort in new[] { "-registeredAt", "registeredAt", "nickname", "-nickname" })
+        var orders = new Dictionary<string, string>
         {
-            foreach (var status in new PlayerStatus?[] { null, PlayerStatus.Active, PlayerStatus.Pending, PlayerStatus.Banned, PlayerStatus.Deactivated })
+            ["-registeredAt"] = PlayerProfileConfiguration.RegisteredIndex,
+            ["registeredAt"] = PlayerProfileConfiguration.RegisteredIndex,
+            ["nickname"] = PlayerProfileConfiguration.NicknameIndex,
+            ["-nickname"] = PlayerProfileConfiguration.NicknameIndex
+        };
+        foreach (var (sort, index) in orders)
+        {
+            await ListChecks.AssertIndexedAsync(db, Page(db, null, null, sort), "player_profiles", index);
+            foreach (var status in new[] { PlayerStatus.Active, PlayerStatus.Pending, PlayerStatus.Banned, PlayerStatus.Deactivated })
             {
                 await ListChecks.AssertIndexedAsync(db, Page(db, null, status, sort), "player_profiles");
             }
         }
 
-        // A search matches the nickname, the display name or the e-mail — three queries joined by UNION, none of which
-        // may scan its table.
+        // A search matches the nickname, the display name or the e-mail — three queries joined by UNION, each read by its
+        // own trigram index.
         var search = Page(db, "abc", null, null);
-        await ListChecks.AssertIndexedAsync(db, search, "player_profiles");
-        await ListChecks.AssertIndexedAsync(db, search, "asp_net_users");
+        var plan = await ListChecks.AssertIndexedAsync(db, search, "player_profiles", PlayerProfileConfiguration.NicknameSearchIndex);
+        await ListChecks.AssertIndexedAsync(db, search, "asp_net_users", IdentityDbContext.EmailSearchIndex);
+        ListChecks.PlanUsesIndex(plan, PlayerProfileConfiguration.DisplayNameSearchIndex)
+            .Should().BeTrue($"the display names are searched by their own index:{Environment.NewLine}{plan}");
     }
 
     private static IQueryable<PlayerProfile> Page(IdentityDbContext db, string? search, PlayerStatus? status, string? sort)
