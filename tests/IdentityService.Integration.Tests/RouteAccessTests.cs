@@ -21,7 +21,7 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
         var open = RouteAccess.Of(Factory.Services).Where(route => route.Anonymous).Select(route => route.Route);
 
         open.Should().BeEquivalentTo(
-            "GET /login", "POST /login", "POST /logout",
+            "GET /login", "POST /login",
             "GET /register", "POST /register", "GET /register/sent", "POST /resend-confirmation", "GET /confirm-email",
             "GET /health", "GET /ready", "GET /version");
     }

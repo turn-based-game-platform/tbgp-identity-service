@@ -121,8 +121,10 @@ public abstract class IdentityIntegrationTestBase
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
+                builder.UseSetting("Clients:UserBff:PostLogoutRedirectUri", BffClient.User.PostLogoutRedirectUri);
                 builder.UseSetting("Clients:UserBff:ClientSecret", ClientSecret);
                 builder.UseSetting("Clients:AdminBff:RedirectUri", BffClient.Admin.RedirectUri);
+                builder.UseSetting("Clients:AdminBff:PostLogoutRedirectUri", BffClient.Admin.PostLogoutRedirectUri);
                 builder.UseSetting("Clients:AdminBff:ClientSecret", ClientSecret);
 
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
@@ -517,13 +519,15 @@ public abstract class IdentityIntegrationTestBase
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>The two BFF clients the app seeds (OpenIddictClientSeeder): the player app and the admin app.</summary>
-    protected sealed record BffClient(string ClientId, string RedirectUri, string Scope)
+    protected sealed record BffClient(string ClientId, string RedirectUri, string PostLogoutRedirectUri, string Scope)
     {
-        public static readonly BffClient User =
-            new("user-bff", "http://localhost:5200/signin-oidc", "openid profile offline_access");
+        public static readonly BffClient User = new(
+            "user-bff", "http://localhost:5200/signin-oidc", "http://localhost:5200/signout-callback-oidc",
+            "openid profile offline_access");
 
-        public static readonly BffClient Admin =
-            new("admin-bff", "http://localhost:5300/signin-oidc", $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
+        public static readonly BffClient Admin = new(
+            "admin-bff", "http://localhost:5300/signin-oidc", "http://localhost:5300/signout-callback-oidc",
+            $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
     }
 
     /// <summary>A confirmation email waiting in the outbox: its account, its link and the return address it carries.</summary>

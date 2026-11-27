@@ -12,9 +12,10 @@ using TurnBasedGame.IdentityService.Domain.Errors;
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 /// <summary>
-/// Login/logout endpoints for the Identity Service's own cookie session. The BFF
-/// redirects the browser here for the Authorization Code flow; after a successful
-/// login the browser is redirected back to the authorize endpoint (via returnUrl).
+/// The sign-in page of the Identity Service's own cookie session. The BFF redirects the browser here for the
+/// Authorization Code flow; after a successful sign-in the browser is redirected back to the authorize endpoint (via
+/// returnUrl). The session ends at the end session endpoint (<see cref="Infrastructure.Auth.EndSessionRequestHandler"/>),
+/// where a BFF's sign-out sends the browser.
 /// </summary>
 public static class AuthEndpoints
 {
@@ -25,9 +26,6 @@ public static class AuthEndpoints
             .AllowAnonymous();
 
         app.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
-        // Passed as a Delegate: a method taking only HttpContext would otherwise bind to the RequestDelegate
-        // overload, which discards the returned IResult — the redirect would never be sent (ASP0016).
-        app.MapPost("/logout", (Delegate)Logout).AllowAnonymous();
 
         return app;
     }
@@ -80,10 +78,4 @@ public static class AuthEndpoints
         {
             StatusCode = StatusCodes.Status400BadRequest
         };
-
-    private static async Task<IResult> Logout(HttpContext httpContext)
-    {
-        await httpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-        return Results.Redirect(PageLinks.Login);
-    }
 }

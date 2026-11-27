@@ -66,8 +66,10 @@ public static class ServiceCollectionExtensions
         services.AddOptions<ClientsOptions>()
             .Bind(configuration.GetSection(ClientsOptions.SectionName))
             .Validate(o => IsPublicAddress(o.UserBff.RedirectUri), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.RedirectUri), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => IsPublicAddress(o.UserBff.PostLogoutRedirectUri), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.PostLogoutRedirectUri), $"must be {PublicAddress.Requirement}"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.UserBff.ClientSecret), ClientMessage(nameof(ClientsOptions.UserBff), nameof(ClientSettings.ClientSecret), "is required"))
             .Validate(o => IsPublicAddress(o.AdminBff.RedirectUri), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.RedirectUri), $"must be {PublicAddress.Requirement}"))
+            .Validate(o => IsPublicAddress(o.AdminBff.PostLogoutRedirectUri), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.PostLogoutRedirectUri), $"must be {PublicAddress.Requirement}"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.AdminBff.ClientSecret), ClientMessage(nameof(ClientsOptions.AdminBff), nameof(ClientSettings.ClientSecret), "is required"))
             .ValidateOnStart();
 
