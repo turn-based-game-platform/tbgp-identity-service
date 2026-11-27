@@ -172,7 +172,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         return Result.Success();
     }
 
-    /// <summary>Brings the admin badge in line with the account's role; returns whether it changed.</summary>
+    /// <summary>
+    /// Brings the admin badge — whether the account holds the admin's rights — in line with its role; returns whether it
+    /// changed. Rights that go raise <see cref="AdminRightsRevokedDomainEvent"/>.
+    /// </summary>
     public bool SetAdmin(bool isAdmin)
     {
         if (IsAdmin == isAdmin)
@@ -181,6 +184,11 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         }
 
         IsAdmin = isAdmin;
+        if (!isAdmin)
+        {
+            AddDomainEvent(new AdminRightsRevokedDomainEvent(Id));
+        }
+
         return true;
     }
 
@@ -213,7 +221,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         return Result.Success();
     }
 
-    /// <summary>Deactivates (soft-deletes) the account. The login gate then rejects sign-in.</summary>
+    /// <summary>
+    /// Deactivates (soft-deletes) the account: the login gate then rejects sign-in, and
+    /// <see cref="AccountDeactivatedDomainEvent"/> ends whatever it is signed in with.
+    /// </summary>
     public Result Deactivate(DateTime nowUtc)
     {
         if (IsDeleted)
@@ -223,6 +234,7 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
 
         IsDeleted = true;
         DeletedAtUtc = nowUtc;
+        AddDomainEvent(new AccountDeactivatedDomainEvent(Id));
         return Result.Success();
     }
 

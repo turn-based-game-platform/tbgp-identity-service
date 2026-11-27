@@ -299,6 +299,33 @@ public sealed class PlayerProfileTests
         result.Errors[0].Code.Should().Be("PlayerProfile.AlreadyDeactivated");
     }
 
+    // Whatever the account is signed in with ends on this event; a second deactivation, refused, raises none.
+    [Test]
+    public void Deactivate_ShouldRaiseItsEventOnce_NamingTheAccount()
+    {
+        var profile = NewProfile();
+
+        profile.Deactivate(Now);
+        profile.Deactivate(Now.AddMinutes(1));
+
+        profile.DomainEvents.Should().ContainSingle().Which.Should().Be(new AccountDeactivatedDomainEvent(profile.Id));
+    }
+
+    // Only rights that go: a grant raises nothing, nor a revocation from an account that held none.
+    [Test]
+    public void SetAdmin_ShouldRaiseTheRevocationOnce_WhenTheRightsGo()
+    {
+        var profile = NewProfile();
+
+        profile.SetAdmin(false);
+        profile.SetAdmin(true);
+        profile.SetAdmin(true);
+        profile.SetAdmin(false);
+        profile.SetAdmin(false);
+
+        profile.DomainEvents.Should().ContainSingle().Which.Should().Be(new AdminRightsRevokedDomainEvent(profile.Id));
+    }
+
     [Test]
     public void Reactivate_ShouldClearFlag()
     {

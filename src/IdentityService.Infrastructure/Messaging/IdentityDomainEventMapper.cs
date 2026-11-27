@@ -21,6 +21,8 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
             Reason = e.Reason,
             BannedByAdminId = e.BannedByAdminId
         },
+        AccountDeactivatedDomainEvent e => new AccountDeactivatedEvent { AccountId = e.AccountId },
+        AdminRightsRevokedDomainEvent e => new AdminRightsRevokedEvent { AccountId = e.AccountId },
         EmailConfirmationRequestedDomainEvent e => new EmailConfirmationRequestedEvent
         {
             UserId = e.AccountId,
