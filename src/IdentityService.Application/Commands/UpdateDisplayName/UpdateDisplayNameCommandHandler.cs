@@ -14,23 +14,16 @@ public sealed class UpdateDisplayNameCommandHandler(
 {
     public async Task<Result> Handle(UpdateDisplayNameCommand cmd, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct);
+        var profile = await repository.GetByIdAsync(cmd.PlayerId, ct);
         if (profile is null)
         {
-            return DomainErrors.PlayerProfile.NotFoundByUserId(cmd.PlayerId);
-        }
-
-        // Another player's name, whatever its case; the player's own in another case is theirs to take.
-        if (await repository.IsDisplayNameTakenAsync(cmd.DisplayName, exceptProfileId: profile.Id, ct))
-        {
-            return DomainErrors.PlayerProfile.DisplayNameTaken(cmd.DisplayName);
+            return DomainErrors.PlayerProfile.NotFound(cmd.PlayerId);
         }
 
         var result = profile.SetDisplayName(cmd.DisplayName);
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
         }
 
         return result;

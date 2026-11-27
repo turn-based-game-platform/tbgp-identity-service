@@ -7,7 +7,7 @@
 
 # Identity Service
 
-Authentication and player profile microservice for the Turn-Based Game Platform. Handles OAuth2/OIDC via OpenIddict and manages player display names, avatars, and bans.
+Authentication and player profile microservice for the Turn-Based Game Platform. Handles OAuth2/OIDC via OpenIddict and manages players — one per account, under the account's id: their nicknames, optional display names, avatars and bans.
 
 ## Stack
 
@@ -54,7 +54,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
 | `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
-| `Owner:Email`, `Owner:Password`, `Owner:DisplayName` | The owner to seed while the platform has none — required in Production until then |
+| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in Production until then |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
 
@@ -79,22 +79,23 @@ variables. A missing or invalid value stops the start, naming the key.
 
 | Method | Route | Access |
 |---|---|---|
-| `GET` | `/players?limit=&before=&after=&sort=&q=` | Player (the picker: a cursor feed by name) |
+| `GET` | `/players?limit=&before=&after=&sort=&q=` | Player (the picker: a cursor feed by nickname; `q` — a part of the nickname or the display name) |
 | `GET` | `/players/me` | Player |
 | `GET` | `/players/{id}` | Player (404 for an unconfirmed account) |
-| `GET` | `/players/by-ids?userIds=` | Player (at most 100 ids; unconfirmed accounts left out) |
+| `GET` | `/players/by-ids?ids=` | Player (at most 100 ids; unconfirmed accounts left out) |
 | `PUT` | `/players/me/avatar` | Player |
 | `GET` | `/players/{id}/avatar?size=64\|128\|256&v=` | Player |
-| `PUT` | `/players/me/display-name` | Player |
-| `DELETE` | `/players/me` | Player (deactivate own account) |
-| `POST` | `/players/{id}/deactivate` | Admin (dual-access — stays under `/players`) |
-| `POST` | `/admin/players/{id}/ban` | Admin (`platform.admin` scope) |
-| `POST` | `/admin/players/{id}/unban` | Admin |
-| `POST` | `/admin/players/{id}/reactivate` | Admin |
-| `GET` | `/admin/players?page=&pageSize=&sort=&q=&status=` | Admin (the registry, deactivated and unconfirmed included) |
-| `POST` | `/admin/players/{id}/grant-admin` | Owner |
-| `POST` | `/admin/players/{id}/revoke-admin` | Owner |
-| `GET`/`POST`/`PATCH`/`DELETE` | `/admin/email-templates[/{id}[/publish]]` | Admin (the email provider's templates; a create or a change carries `variables`) |
+| `PUT` | `/players/me/nickname` | Player |
+| `PUT` | `/players/me/display-name` | Player (an optional name; a blank one clears it) |
+| `DELETE` | `/accounts/me` | Player (deactivate own account) |
+| `GET` | `/admin/accounts?page=&pageSize=&sort=&q=&status=` | Admin (the registry, deactivated and unconfirmed included) |
+| `POST` | `/admin/accounts/{id}/ban` | Admin (`platform.admin` scope) |
+| `POST` | `/admin/accounts/{id}/unban` | Admin |
+| `POST` | `/admin/accounts/{id}/deactivate` | Admin |
+| `POST` | `/admin/accounts/{id}/reactivate` | Admin |
+| `POST` | `/admin/accounts/{id}/grant-admin` | Owner |
+| `POST` | `/admin/accounts/{id}/revoke-admin` | Owner |
+| `GET`/`POST`/`PATCH`/`DELETE` | `/admin/email-templates[/{id}[/publish]]` | Owner (the email provider's templates; a create or a change carries `variables`) |
 | `GET` | `/health` | Public (liveness, no dependencies) |
 | `GET` | `/ready` | Public (readiness: PostgreSQL; Redis, the bus and the outbox only degrade it) |
 | `GET` | `/version` | Public (build metadata) |
@@ -111,7 +112,7 @@ variables. A missing or invalid value stops the start, naming the key.
   object storage under their version (a short hash), the previous version is removed. `GET /players/{id}/avatar` serves
   one size: at the current version (`v`, from the profile's `avatarVersion`) cached by the browser for good
   (`immutable`), otherwise checked each time.
-- **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /players/me`, admin via `/players/{id}/deactivate` + `/admin/players/{id}/reactivate`; a global query filter hides deactivated profiles.
+- **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /accounts/me`, admin via `/admin/accounts/{id}/deactivate` + `/admin/accounts/{id}/reactivate`; a global query filter hides deactivated profiles.
 - **Registration and sign-in are pages of this service,** so a password never passes through an app.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.

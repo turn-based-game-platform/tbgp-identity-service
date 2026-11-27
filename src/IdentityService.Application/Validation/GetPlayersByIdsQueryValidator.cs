@@ -7,9 +7,9 @@ public sealed class GetPlayersByIdsQueryValidator : AbstractValidator<GetPlayers
 {
     public GetPlayersByIdsQueryValidator()
     {
-        RuleFor(x => x.UserIds.Count)
-            .LessThanOrEqualTo(GetPlayersByIdsQuery.MaxUserIds)
-            .OverridePropertyName(nameof(GetPlayersByIdsQuery.UserIds))
-            .WithMessage($"At most {GetPlayersByIdsQuery.MaxUserIds} user ids at a time.");
+        RuleFor(x => x.Ids.Count)
+            .LessThanOrEqualTo(GetPlayersByIdsQuery.MaxIds)
+            .OverridePropertyName(nameof(GetPlayersByIdsQuery.Ids))
+            .WithMessage($"At most {GetPlayersByIdsQuery.MaxIds} ids at a time.");
     }
 }

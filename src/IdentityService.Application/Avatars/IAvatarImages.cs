@@ -40,8 +40,8 @@ public static class AvatarSizes
     public const int MaxSourcePixels = 1024;
 
     /// <summary>The object key of one size of an avatar.</summary>
-    public static string Key(Guid profileId, string version, int size) => $"{Folder(profileId)}{version}/{size}.webp";
+    public static string Key(Guid playerId, string version, int size) => $"{Folder(playerId)}{version}/{size}.webp";
 
-    /// <summary>The folder of a profile's avatars, every version.</summary>
-    public static string Folder(Guid profileId) => $"avatars/{profileId}/";
+    /// <summary>The folder of a player's avatars, every version.</summary>
+    public static string Folder(Guid playerId) => $"avatars/{playerId}/";
 }

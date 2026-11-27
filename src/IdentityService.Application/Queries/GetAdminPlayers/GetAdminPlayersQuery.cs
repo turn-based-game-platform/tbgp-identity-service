@@ -5,6 +5,9 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 
-/// <summary>A page of the admin registry: players whose name or e-mail contains <see cref="Q"/>, in <see cref="Status"/>.</summary>
+/// <summary>
+/// A page of the accounts' registry: accounts whose nickname, display name or e-mail contains <see cref="Q"/>, in
+/// <see cref="Status"/>.
+/// </summary>
 public sealed record GetAdminPlayersQuery(OffsetPageRequest Page, string? Q = null, PlayerStatus? Status = null)
-    : IRequest<OffsetPage<AdminPlayerDto>>;
+    : IRequest<OffsetPage<AdminAccountDto>>;

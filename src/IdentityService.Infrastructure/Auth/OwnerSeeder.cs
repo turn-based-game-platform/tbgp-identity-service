@@ -58,18 +58,18 @@ public static class OwnerSeeder
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(owner.Email) || string.IsNullOrWhiteSpace(owner.Password) || string.IsNullOrWhiteSpace(owner.DisplayName))
+        if (string.IsNullOrWhiteSpace(owner.Email) || string.IsNullOrWhiteSpace(owner.Password) || string.IsNullOrWhiteSpace(owner.Nickname))
         {
             throw new InvalidOperationException(
                 $"The '{OwnerOptions.SectionName}' section names the owner only in part: {nameof(OwnerOptions.Email)}, " +
-                $"{nameof(OwnerOptions.Password)} and {nameof(OwnerOptions.DisplayName)} are all required.");
+                $"{nameof(OwnerOptions.Password)} and {nameof(OwnerOptions.Nickname)} are all required.");
         }
 
-        if (!DisplayNames.IsValid(owner.DisplayName))
+        if (!Nicknames.IsValid(owner.Nickname))
         {
             throw new InvalidOperationException(
-                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is not a valid display name: " +
-                $"{DisplayNames.MinLength} to {DisplayNames.MaxLength} Latin letters, digits, '_', '-' and '.'.");
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.Nickname)}' is not a valid nickname: " +
+                $"{Nicknames.MinLength} to {Nicknames.MaxLength} Latin letters, digits, '_', '-' and '.'.");
         }
 
         if (await users.FindByEmailAsync(owner.Email) is not null)
@@ -79,11 +79,11 @@ public static class OwnerSeeder
         }
 
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        var normalizedName = DisplayNames.Normalize(owner.DisplayName);
-        if (await db.PlayerProfiles.IgnoreQueryFilters().AnyAsync(p => p.NormalizedDisplayName == normalizedName, ct))
+        var normalizedNickname = Nicknames.Normalize(owner.Nickname);
+        if (await db.PlayerProfiles.IgnoreQueryFilters().AnyAsync(p => p.NormalizedNickname == normalizedNickname, ct))
         {
             throw new InvalidOperationException(
-                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.DisplayName)}' is the display name of an existing account.");
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.Nickname)}' is the nickname of an existing account.");
         }
 
         // The account, its role and its profile together: the account store saves on its own, so one transaction
@@ -95,7 +95,7 @@ public static class OwnerSeeder
         Ensure(await users.AddToRoleAsync(user, AccountRoles.Owner), "give the owner the owner role");
 
         var profile = PlayerProfile.Create(
-            user.Id, owner.DisplayName, scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
+            user.Id, owner.Nickname, scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime);
         profile.Activate();
         profile.SetAdmin(true);
         db.PlayerProfiles.Add(profile);

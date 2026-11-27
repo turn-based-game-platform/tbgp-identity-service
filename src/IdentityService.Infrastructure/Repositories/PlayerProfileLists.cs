@@ -13,23 +13,23 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Repositories;
 /// </summary>
 public static class PlayerProfileLists
 {
-    /// <summary>The admin registry's orders, mapped to the profile's members (a name orders whatever its case).</summary>
+    /// <summary>The registry's orders, mapped to the profile's members (a nickname orders whatever its case).</summary>
     public static readonly ListSpec<PlayerProfile> Admin = new ListSpec<PlayerProfile>(PlayerLists.AdminSorts, p => p.Id)
         .SortBy(PlayerLists.RegisteredAt, p => p.RegisteredAtUtc)
-        .SortBy(PlayerLists.DisplayName, p => p.NormalizedDisplayName);
+        .SortBy(PlayerLists.Nickname, p => p.NormalizedNickname);
 
-    /// <summary>The player picker's order, mapped to the profile's member (a name orders whatever its case).</summary>
+    /// <summary>The player picker's order, mapped to the profile's member (a nickname orders whatever its case).</summary>
     public static readonly ListSpec<PlayerProfile> Picker = new ListSpec<PlayerProfile>(PlayerLists.PickerSorts, p => p.Id)
-        .SortBy(PlayerLists.DisplayName, p => p.NormalizedDisplayName);
+        .SortBy(PlayerLists.Nickname, p => p.NormalizedNickname);
 
     private const string LikeEscape = "\\";
 
     /// <summary>
-    /// The admin registry, deactivated players included. A search matches the name or the account's e-mail: the ids
-    /// of two queries joined by <c>UNION</c>, so each is served by its own trigram index (an <c>OR</c> across the two
-    /// tables leaves the planner nothing but a scan).
+    /// The accounts' registry, deactivated ones included. A search matches the nickname, the display name or the
+    /// account's e-mail: the ids of three queries joined by <c>UNION</c>, so each is served by its own trigram index (an
+    /// <c>OR</c> across the columns and the two tables leaves the planner nothing but a scan).
     /// </summary>
-    public static IQueryable<PlayerProfile> AdminRegistry(IdentityDbContext context, string? search, PlayerStatus? status)
+    public static IQueryable<PlayerProfile> AccountRegistry(IdentityDbContext context, string? search, PlayerStatus? status)
     {
         var all = context.PlayerProfiles.IgnoreQueryFilters().AsNoTracking();
         var profiles = all;
@@ -39,8 +39,8 @@ public static class PlayerProfileLists
             var accountsByEmail = context.Users
                 .Where(u => EF.Functions.ILike(u.NormalizedEmail!, pattern, LikeEscape))
                 .Select(u => u.Id);
-            var matching = all.Where(p => EF.Functions.ILike(p.DisplayName, pattern, LikeEscape)).Select(p => p.Id)
-                .Union(all.Where(p => accountsByEmail.Contains(p.UserId)).Select(p => p.Id));
+            var matching = Matching(all, pattern)
+                .Union(all.Where(p => accountsByEmail.Contains(p.Id)).Select(p => p.Id));
             profiles = all.Where(p => matching.Contains(p.Id));
         }
 
@@ -56,27 +56,38 @@ public static class PlayerProfileLists
     }
 
     /// <summary>
-    /// The profiles players may see — where every read a player makes starts (the admin registry does not). For
-    /// players an account that is not activated — its e-mail not confirmed — does not exist: it never signed in, and
-    /// anyone can make one under any name. The soft-delete query filter hides the deactivated. Both are conditions on
-    /// the profile's own row, so the picker's partial indexes hold only the rows it shows.
+    /// The profiles players may see — where every read a player makes starts (the registry does not). For players an
+    /// account that is not activated — its e-mail not confirmed — does not exist: it never signed in, and anyone can make
+    /// one under any name. The soft-delete query filter hides the deactivated. Both are conditions on the profile's own
+    /// row, so the picker's partial indexes hold only the rows it shows.
     /// </summary>
     public static IQueryable<PlayerProfile> Public(IdentityDbContext context)
         => context.PlayerProfiles.AsNoTracking().Where(p => p.IsActivated);
 
     /// <summary>
-    /// The player picker — a feed of players to find and invite: the players others may see (<see cref="Public"/>)
-    /// who are not banned, whose name contains <paramref name="search"/> — served by the picker's partial indexes
-    /// (<see cref="Data.Configurations.PlayerProfileConfiguration.PickerIndex"/>,
-    /// <see cref="Data.Configurations.PlayerProfileConfiguration.PickerSearchIndex"/>).
+    /// The player picker — a feed of players to find and invite: the players others may see (<see cref="Public"/>) who
+    /// are not banned, whose nickname or display name contains <paramref name="search"/> — served by the picker's partial
+    /// indexes (<see cref="Data.Configurations.PlayerProfileConfiguration.PickerIndex"/> and its two trigram ones).
     /// </summary>
     public static IQueryable<PlayerProfile> PickerFeed(IdentityDbContext context, string? search)
     {
         var players = Public(context).Where(p => !p.IsBanned);
-        return string.IsNullOrEmpty(search)
-            ? players
-            : players.Where(p => EF.Functions.ILike(p.DisplayName, Containing(search), LikeEscape));
+        if (string.IsNullOrEmpty(search))
+        {
+            return players;
+        }
+
+        var matching = Matching(players, Containing(search));
+        return players.Where(p => matching.Contains(p.Id));
     }
+
+    /// <summary>
+    /// The ids of the profiles whose nickname or display name matches <paramref name="pattern"/> — two queries joined by
+    /// <c>UNION</c>, each served by its own trigram index.
+    /// </summary>
+    private static IQueryable<Guid> Matching(IQueryable<PlayerProfile> profiles, string pattern) =>
+        profiles.Where(p => EF.Functions.ILike(p.Nickname, pattern, LikeEscape)).Select(p => p.Id)
+            .Union(profiles.Where(p => EF.Functions.ILike(p.DisplayName!, pattern, LikeEscape)).Select(p => p.Id));
 
     /// <summary>A <c>LIKE</c> pattern for "contains <paramref name="text"/>", its wildcards taken literally.</summary>
     private static string Containing(string text) => $"%{Regex.Replace(text, @"[\\%_]", @"\$0")}%";

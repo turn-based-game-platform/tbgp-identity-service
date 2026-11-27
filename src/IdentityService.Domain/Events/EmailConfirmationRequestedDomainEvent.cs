@@ -12,7 +12,7 @@ namespace TurnBasedGame.IdentityService.Domain.Events;
 /// carried through the link so confirming leads back there.
 /// </summary>
 public sealed record EmailConfirmationRequestedDomainEvent(
-    Guid UserId,
+    Guid AccountId,
     string Email,
     string Token,
     string? ReturnUrl) : IDomainEvent;

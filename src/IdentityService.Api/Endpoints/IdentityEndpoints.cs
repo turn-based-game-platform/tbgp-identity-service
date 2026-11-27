@@ -15,11 +15,11 @@ using TurnBasedGame.IdentityService.Application.Commands.ReactivatePlayer;
 using TurnBasedGame.IdentityService.Application.Commands.SetAdminRole;
 using TurnBasedGame.IdentityService.Application.Commands.UnbanPlayer;
 using TurnBasedGame.IdentityService.Application.Commands.UpdateDisplayName;
+using TurnBasedGame.IdentityService.Application.Commands.UpdateNickname;
 using TurnBasedGame.IdentityService.Application.Commands.UploadAvatar;
 using TurnBasedGame.IdentityService.Application.Dto;
 using TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetAvatar;
-using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayers;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
@@ -28,6 +28,11 @@ using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
+/// <summary>
+/// The player and the account, apart. A player is the person in the games — names, avatar, the picker — under
+/// <c>/players</c>; an account is the sign-in, the roles and the account's life — closing one's own, and the admins'
+/// and the owner's actions — under <c>/accounts</c> and <c>/admin/accounts</c>. Both name one id, the account's.
+/// </summary>
 public static class IdentityEndpoints
 {
     /// <summary>
@@ -38,35 +43,35 @@ public static class IdentityEndpoints
 
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/players").WithTags("Players");
+        var players = app.MapGroup("/players").WithTags("Players");
 
-        group.MapGet("", GetPlayers).RequireAuthorization();
-        group.MapGet("/me", GetMyProfile).RequireAuthorization();
-        group.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
-        group.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
-        group.MapPut("/me/avatar", UploadAvatar).RequireAuthorization()
+        players.MapGet("", GetPlayers).RequireAuthorization();
+        players.MapGet("/me", GetMyProfile).RequireAuthorization();
+        players.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
+        players.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
+        players.MapPut("/me/avatar", UploadAvatar).RequireAuthorization()
             .WithMetadata(new RequestSizeLimitAttribute(AvatarUploadBytes));
-        group.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization();
-        group.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
-        group.MapDelete("/me", DeactivateAccount).RequireAuthorization();
+        players.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization();
+        players.MapPut("/me/nickname", UpdateNickname).RequireAuthorization();
+        players.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
 
-        // Deactivation is dual-access (a player deactivates their own account via DELETE
-        // /players/me above; an admin deactivates any player here), so it stays under /players.
-        group.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization(PlatformPolicies.Admin);
+        // The caller's own account. The User BFF proxies /api/accounts/** — it has no /api/admin/** route, so the admin
+        // routes below are physically unreachable through it; the Admin BFF reaches /admin/**. The policies hold either way.
+        app.MapGroup("/accounts").WithTags("Accounts")
+            .MapDelete("/me", DeactivateAccount).RequireAuthorization();
 
-        // Admin-only actions live under /admin/players: the User BFF only proxies /api/players/**
-        // (it has no /api/admin/** route), so these are physically unreachable through it — only
-        // the Admin BFF reaches /admin/**. The platform.admin scope is enforced regardless.
-        app.MapPost("/admin/players/{id:guid}/ban", BanPlayer).RequireAuthorization(PlatformPolicies.Admin);
-        app.MapPost("/admin/players/{id:guid}/unban", UnbanPlayer).RequireAuthorization(PlatformPolicies.Admin);
-        app.MapPost("/admin/players/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization(PlatformPolicies.Admin);
+        var accounts = app.MapGroup("/admin/accounts").WithTags("Accounts");
 
-        app.MapGet("/admin/players", GetAdminPlayers).RequireAuthorization(PlatformPolicies.Admin);
+        accounts.MapGet("", GetAccounts).RequireAuthorization(PlatformPolicies.Admin);
+        accounts.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization(PlatformPolicies.Admin);
+        accounts.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization(PlatformPolicies.Admin);
+        accounts.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization(PlatformPolicies.Admin);
+        accounts.MapPost("/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization(PlatformPolicies.Admin);
 
-        // The owner's actions — managing the admins: the owner only, the role read from this service's own
-        // account store on every call. Reached through the Admin BFF, like the other admin actions.
-        app.MapPost("/admin/players/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner);
-        app.MapPost("/admin/players/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner);
+        // The owner's actions — managing the admins: the owner only, the role read from this service's own account store
+        // on every call.
+        accounts.MapPost("/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner);
+        accounts.MapPost("/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner);
 
         return app;
     }
@@ -83,10 +88,12 @@ public static class IdentityEndpoints
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
+    // The caller's own profile is read as any player's is, by the one id: an account that is not activated cannot
+    // sign in, so it never asks.
     private static async Task<IResult> GetMyProfile(
         IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetMyProfileQuery(userContext.RequireUserId()), ct);
+        var result = await mediator.Send(new GetPlayerByIdQuery(userContext.RequireUserId()), ct);
         return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
@@ -98,9 +105,9 @@ public static class IdentityEndpoints
     }
 
     private static async Task<IResult> GetPlayersByIds(
-        [FromQuery] Guid[] userIds, IMediator mediator, CancellationToken ct)
+        [FromQuery] Guid[] ids, IMediator mediator, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetPlayersByIdsQuery(userIds), ct);
+        var result = await mediator.Send(new GetPlayersByIdsQuery(ids), ct);
         return Results.Ok(result);
     }
 
@@ -167,11 +174,17 @@ public static class IdentityEndpoints
             avatar.Image.Content, avatar.Image.ContentType, entityTag: new EntityTagHeaderValue(avatar.Image.ETag));
     }
 
+    private static async Task<IResult> UpdateNickname(
+        UpdateNicknameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
+    {
+        var result = await mediator.Send(new UpdateNicknameCommand(userContext.RequireUserId(), request.Nickname), ct);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
+    }
+
     private static async Task<IResult> UpdateDisplayName(
         UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        var cmd = new UpdateDisplayNameCommand(userContext.RequireUserId(), request.DisplayName);
-        var result = await mediator.Send(cmd, ct);
+        var result = await mediator.Send(new UpdateDisplayNameCommand(userContext.RequireUserId(), request.DisplayName), ct);
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
@@ -211,15 +224,16 @@ public static class IdentityEndpoints
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
-    private static async Task<IResult> GetAdminPlayers(
+    private static async Task<IResult> GetAccounts(
         IMediator mediator, CancellationToken ct,
         [FromQuery] string? q = null, [FromQuery] EnumName<PlayerStatus>? status = null, [FromQuery] string? sort = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = ListLimits.DefaultPageSize)
     {
         var result = await mediator.Send(new GetAdminPlayersQuery(new OffsetPageRequest(page, pageSize, sort), q, status?.Value), ct);
-        return Results.Ok(PageResult<AdminPlayerDto>.Create(result.Items, result.TotalItems, page, pageSize));
+        return Results.Ok(PageResult<AdminAccountDto>.Create(result.Items, result.TotalItems, page, pageSize));
     }
 }
 
-public sealed record UpdateDisplayNameRequest(string DisplayName);
+public sealed record UpdateNicknameRequest(string Nickname);
+public sealed record UpdateDisplayNameRequest(string? DisplayName);
 public sealed record BanPlayerRequest(string Reason);

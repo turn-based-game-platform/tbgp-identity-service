@@ -115,7 +115,7 @@ public static class ServiceCollectionExtensions
         services.AddPlatformObjectStorage(configuration, IdentityStorage.Bucket);
         services.AddSingleton<IAvatarImages, SkiaAvatarImages>();
 
-        // ASP.NET Core Identity (account system behind PlayerProfile.UserId).
+        // ASP.NET Core Identity — the accounts; each player is its account's, under the account's id.
         services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
             {
                 options.User.RequireUniqueEmail = true;

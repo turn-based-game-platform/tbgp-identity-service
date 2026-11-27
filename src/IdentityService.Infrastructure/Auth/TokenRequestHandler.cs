@@ -40,7 +40,7 @@ public sealed class TokenRequestHandler(
 
         // Include deactivated profiles (hidden by the query filter) so refresh is rejected too.
         var aborted = context.Transaction.GetHttpRequest()?.HttpContext.RequestAborted ?? CancellationToken.None;
-        var profile = await profiles.GetByUserIdIncludingDeactivatedAsync(userId, aborted);
+        var profile = await profiles.GetForSignInAsync(userId, aborted);
         if (profile is { IsBanned: true })
         {
             IdentityLog.RefreshRejectedBanned(logger, userId);

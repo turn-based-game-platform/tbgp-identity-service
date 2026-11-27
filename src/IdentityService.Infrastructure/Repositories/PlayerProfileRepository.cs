@@ -14,20 +14,6 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         return await context.PlayerProfiles.FindAsync([id], ct);
     }
 
-    public async Task<PlayerProfile?> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
-    {
-        return await context.PlayerProfiles
-            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
-    }
-
-    public async Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
-    {
-        return await context.PlayerProfiles
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
-    }
-
     public async Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default)
     {
         return await context.PlayerProfiles
@@ -35,11 +21,12 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
             .FirstOrDefaultAsync(p => p.Id == id, ct);
     }
 
-    public async Task<PlayerProfile?> GetByUserIdIncludingDeactivatedForUpdateAsync(Guid userId, CancellationToken ct = default)
+    public async Task<PlayerProfile?> GetForSignInAsync(Guid id, CancellationToken ct = default)
     {
         return await context.PlayerProfiles
+            .AsNoTracking()
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.UserId == userId, ct);
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
     }
 
     public async Task AddAsync(PlayerProfile profile, CancellationToken ct = default)
@@ -47,12 +34,12 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         await context.PlayerProfiles.AddAsync(profile, ct);
     }
 
-    public async Task<bool> IsDisplayNameTakenAsync(string displayName, Guid? exceptProfileId = null, CancellationToken ct = default)
+    public async Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default)
     {
-        var normalized = DisplayNames.Normalize(displayName);
+        var normalized = Nicknames.Normalize(nickname);
         return await context.PlayerProfiles
             .IgnoreQueryFilters()
-            .AnyAsync(p => p.NormalizedDisplayName == normalized && p.Id != exceptProfileId, ct);
+            .AnyAsync(p => p.NormalizedNickname == normalized && p.Id != exceptId, ct);
     }
 
     public async Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default)
@@ -60,31 +47,31 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         return await PlayerProfileLists.Public(context).FirstOrDefaultAsync(p => p.Id == id, ct);
     }
 
-    public async Task<List<PlayerProfile>> GetPublicByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
+    public async Task<List<PlayerProfile>> GetPublicByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
     {
-        var ids = userIds as Guid[] ?? userIds.ToArray();
+        var wanted = ids as Guid[] ?? ids.ToArray();
         return await PlayerProfileLists.Public(context)
-            .Where(p => ids.Contains(p.UserId))
-            .OrderBy(p => p.NormalizedDisplayName)
+            .Where(p => wanted.Contains(p.Id))
+            .OrderBy(p => p.NormalizedNickname)
             .ToListAsync(ct);
     }
 
-    public async Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
+    public async Task<OffsetPage<AccountEntry>> GetAccountRegistryAsync(
         OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default)
     {
-        var profiles = await PlayerProfileLists.AdminRegistry(context, search, status)
+        var profiles = await PlayerProfileLists.AccountRegistry(context, search, status)
             .ToOffsetPageAsync(PlayerProfileLists.Admin, page, ct);
 
         // The accounts' e-mails and whether they are confirmed, for this page only (at most a page of ids).
-        var userIds = profiles.Items.Select(p => p.UserId).ToArray();
+        var ids = profiles.Items.Select(p => p.Id).ToArray();
         var accounts = await context.Users.AsNoTracking()
-            .Where(u => userIds.Contains(u.Id))
+            .Where(u => ids.Contains(u.Id))
             .Select(u => new { u.Id, u.Email, u.EmailConfirmed })
             .ToDictionaryAsync(u => u.Id, ct);
 
-        return profiles.Map(p => accounts.TryGetValue(p.UserId, out var account)
-            ? new AdminPlayerEntry(p, account.Email, account.EmailConfirmed)
-            : new AdminPlayerEntry(p, null, false));
+        return profiles.Map(p => accounts.TryGetValue(p.Id, out var account)
+            ? new AccountEntry(p, account.Email, account.EmailConfirmed)
+            : new AccountEntry(p, null, false));
     }
 
     public Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default)

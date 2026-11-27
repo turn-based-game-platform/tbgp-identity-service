@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A player is its account — one id** (breaking for a client): a profile is kept under its account's id, the `sub` of
+  its tokens — the one id every other service already named a player by; the profile's own id and its `userId` are
+  gone. `GET /players/by-ids` takes `ids`; an avatar's images live under the player's id. The database holds a profile
+  to its account and a ban to the account that gave it (foreign keys); the reads and the cache take the one id, the
+  caller's own included.
+- **A nickname and a display name** (breaking for a client): the unique name is the **nickname** — the @-name a player
+  is known by, the rule as before (`PUT /players/me/nickname`, registration's field `nickname`, `Owner:Nickname`); the
+  **display name** is new and optional — any language and spaces, at most 64 characters, kept in one Unicode form,
+  no control character or direction mark, a blank one clears it (`PUT /players/me/display-name`). The picker and the
+  registry find a player by either; the registry sorts by `nickname`.
+- **The player and the account, apart** (breaking for a client): a player's routes stay under `/players`; the
+  account's move to `/accounts` — closing one's own (`DELETE /accounts/me`) — and to `/admin/accounts` — the registry
+  and the admins' and the owner's actions, deactivation among them (it was `POST /players/{id}/deactivate`).
+
+### Fixed
+
+- **A banned player is told at once:** the ban's event named the player by the profile's own id, which no connection
+  of the notification hub is known by, so the push never reached the player; it names the account now.
+
+### Security
+
+- **The email templates are the owner's alone:** any admin could change or delete the platform's emails, the
+  confirmation one among them — stop the registrations or send a phishing text from the platform's address.
+
 ### Dependencies
 
 - Bumped `Platform.Shared.*` to **1.32.0**, past 1.31.0, whose new package (a backend-for-frontend's) this service does

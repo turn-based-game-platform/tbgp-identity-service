@@ -10,9 +10,9 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data;
 
 /// <summary>
-/// Identity + OpenIddict + product data context. Hosts ASP.NET Core Identity users/roles
-/// (the account system behind <see cref="PlayerProfile.UserId"/>) alongside the product
-/// <see cref="PlayerProfile"/> aggregate, the MassTransit transactional outbox and the Data Protection key ring.
+/// Identity + OpenIddict + product data context. Hosts ASP.NET Core Identity users/roles (the accounts, each the key of
+/// its <see cref="PlayerProfile"/>) alongside the product aggregate, the MassTransit transactional outbox and the Data
+/// Protection key ring.
 /// </summary>
 public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {

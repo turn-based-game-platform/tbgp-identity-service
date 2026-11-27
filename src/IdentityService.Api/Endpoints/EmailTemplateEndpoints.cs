@@ -2,15 +2,16 @@ using System.Net;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Kernel.Primitives;
-using Platform.Shared.Security;
 using Resend;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 /// <summary>
-/// Admin endpoints for managing Resend email templates. A thin passthrough over the
-/// Resend SDK — Resend is the source of truth (no local persistence). All endpoints
-/// require the <c>platform.admin</c> scope. A failed provider call becomes the platform
+/// The owner's endpoints for managing Resend email templates. A thin passthrough over the
+/// Resend SDK — Resend is the source of truth (no local persistence). Only the owner reaches them: a template is what
+/// the platform sends in its own name — the confirmation email among them — so an admin who could change one could
+/// stop the registrations or send a phishing text from the platform's address. A failed provider call becomes the platform
 /// problem for what went wrong: an unknown template → 404, a call the provider refuses as
 /// invalid (400 or 422 — about the admin's input, or a key it does not accept, which it also
 /// answers with 400 here and names without the key) → 422 with the provider's reason, anything
@@ -33,7 +34,7 @@ public static class EmailTemplateEndpoints
     {
         var group = app.MapGroup("/admin/email-templates")
             .WithTags("Email Templates")
-            .RequireAuthorization(PlatformPolicies.Admin)
+            .RequireAuthorization(IdentityPolicies.Owner)
             .WithMetadata(new RequestSizeLimitAttribute(TemplateBodyBytes));
 
         group.MapGet("/", ListTemplates);

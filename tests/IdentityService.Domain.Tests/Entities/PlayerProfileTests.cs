@@ -5,23 +5,29 @@ using TurnBasedGame.IdentityService.Domain.Events;
 
 namespace TurnBasedGame.IdentityService.Domain.Tests.Entities;
 
+/// <summary>
+/// The player aggregate's rules: one profile under its account's id, the nickname (Latin, unique whatever its case) and
+/// the display name (any language, kept composed and trimmed, no character that is not text), the statuses, the ban,
+/// the deactivation and the confirmation email's cooldown.
+/// </summary>
 [TestFixture]
 public sealed class PlayerProfileTests
 {
     /// <summary>The moment a profile is registered at; a later action passes its own.</summary>
     private static readonly DateTime Now = new(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
-    private static PlayerProfile NewProfile(string displayName = "Player") =>
-        PlayerProfile.Create(Guid.CreateVersion7(), displayName, Now);
+    private static PlayerProfile NewProfile(string nickname = "Player") =>
+        PlayerProfile.Create(Guid.CreateVersion7(), nickname, Now);
 
     [Test]
-    public void Create_ShouldSetFields()
+    public void Create_ShouldBeTheAccountsPlayer_UnderItsId()
     {
-        var userId = Guid.CreateVersion7();
-        var profile = PlayerProfile.Create(userId, "TestPlayer", Now);
+        var accountId = Guid.CreateVersion7();
+        var profile = PlayerProfile.Create(accountId, "TestPlayer", Now);
 
-        profile.UserId.Should().Be(userId);
-        profile.DisplayName.Should().Be("TestPlayer");
+        profile.Id.Should().Be(accountId);
+        profile.Nickname.Should().Be("TestPlayer");
+        profile.DisplayName.Should().BeNull("a display name is the player's own to give");
         profile.IsBanned.Should().BeFalse();
         profile.RegisteredAtUtc.Should().Be(Now);
     }
@@ -59,75 +65,153 @@ public sealed class PlayerProfileTests
     }
 
     [Test]
-    public void DisplayName_ShouldBeOneNameWhateverItsCase()
+    public void Nickname_ShouldBeOneWhateverItsCase()
     {
         var profile = NewProfile("Alice");
-        profile.NormalizedDisplayName.Should().Be("ALICE");
+        profile.NormalizedNickname.Should().Be("ALICE");
 
-        profile.SetDisplayName("alice.B-2_c");
+        profile.SetNickname("alice.B-2_c");
 
-        profile.DisplayName.Should().Be("alice.B-2_c", "the name is shown as the player typed it");
-        profile.NormalizedDisplayName.Should().Be("ALICE.B-2_C");
+        profile.Nickname.Should().Be("alice.B-2_c", "the nickname is shown as the player typed it");
+        profile.NormalizedNickname.Should().Be("ALICE.B-2_C");
     }
 
-    [TestCase("Аlice", TestName = "a Cyrillic letter")] // its first letter Cyrillic, on purpose — gitleaks:allow
-    [TestCase("Ali ce", TestName = "a space")]
-    [TestCase("Alice🙂", TestName = "an emoji")]
-    [TestCase("Alicé", TestName = "an accented letter")]
-    [TestCase("Alice\n", TestName = "a trailing newline")]
-    public void SetDisplayName_WithACharacterOutsideTheRule_ShouldFail(string displayName)
+    [TestCase("Аlice", TestName = "SetNickname_WithACyrillicLetter_ShouldFail")] // its first letter Cyrillic, on purpose — gitleaks:allow
+    [TestCase("Ali ce", TestName = "SetNickname_WithASpace_ShouldFail")]
+    [TestCase("Alice🙂", TestName = "SetNickname_WithAnEmoji_ShouldFail")]
+    [TestCase("Alicé", TestName = "SetNickname_WithAnAccentedLetter_ShouldFail")]
+    [TestCase("Alice\n", TestName = "SetNickname_WithATrailingNewline_ShouldFail")]
+    public void SetNickname_WithACharacterOutsideTheRule_ShouldFail(string nickname)
     {
         var profile = NewProfile("Old");
+
+        var result = profile.SetNickname(nickname);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.NicknameInvalid");
+        profile.Nickname.Should().Be("Old");
+    }
+
+    [Test]
+    public void SetNickname_ShouldUpdate()
+    {
+        var profile = NewProfile("Old");
+
+        var result = profile.SetNickname("New");
+
+        result.IsSuccess.Should().BeTrue();
+        profile.Nickname.Should().Be("New");
+    }
+
+    [Test]
+    public void SetNickname_Empty_ShouldFail()
+    {
+        var profile = NewProfile("Old");
+
+        var result = profile.SetNickname("");
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.NicknameEmpty");
+    }
+
+    [Test]
+    public void SetNickname_ShorterThanThree_ShouldFail()
+    {
+        var profile = NewProfile("Old");
+
+        var result = profile.SetNickname("ab");
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.NicknameTooShort");
+    }
+
+    [Test]
+    public void SetNickname_TooLong_ShouldFail()
+    {
+        var profile = NewProfile("Old");
+
+        var result = profile.SetNickname(new string('x', 51));
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors[0].Code.Should().Be("PlayerProfile.NicknameTooLong");
+    }
+
+    [Test]
+    public void SetDisplayName_ShouldTakeAnyLanguageAndSpaces()
+    {
+        var profile = NewProfile();
+
+        var result = profile.SetDisplayName("Иван Петров"); // Russian on purpose — gitleaks:allow
+
+        result.IsSuccess.Should().BeTrue();
+        profile.DisplayName.Should().Be("Иван Петров"); // gitleaks:allow
+    }
+
+    [Test]
+    public void SetDisplayName_ShouldKeepTheNameComposed_AndTrimmed()
+    {
+        // An "e" followed by a combining acute accent is kept as the one composed letter — one name typed two ways is
+        // one name. Both are written by their code points: a combining mark in the source would not show.
+        var profile = NewProfile();
+
+        var result = profile.SetDisplayName("  Rene" + (char)0x0301 + " Dupont  ");
+
+        result.IsSuccess.Should().BeTrue();
+        profile.DisplayName.Should().Be("Ren" + (char)0x00E9 + " Dupont");
+    }
+
+    [TestCase("", TestName = "SetDisplayName_Empty_ShouldClearIt")]
+    [TestCase("   ", TestName = "SetDisplayName_Blank_ShouldClearIt")]
+    [TestCase(null, TestName = "SetDisplayName_None_ShouldClearIt")]
+    public void SetDisplayName_WithNoName_ShouldClearIt(string? displayName)
+    {
+        var profile = NewProfile();
+        profile.SetDisplayName("Jane Doe");
 
         var result = profile.SetDisplayName(displayName);
 
+        result.IsSuccess.Should().BeTrue();
+        profile.DisplayName.Should().BeNull();
+    }
+
+    [Test]
+    public void SetDisplayName_ShouldBeAtMostSixtyFourCharacters_AsItIsKept()
+    {
+        var profile = NewProfile();
+        var longest = new string('x', 64);
+
+        profile.SetDisplayName($"  {longest}  ").IsSuccess.Should().BeTrue("the spaces around are trimmed first");
+        profile.SetDisplayName(new string('x', 63) + "e" + (char)0x0301).IsSuccess
+            .Should().BeTrue("a decomposed letter counts as the one composed letter it is kept as");
+        var tooLong = profile.SetDisplayName(longest + "x");
+
+        tooLong.IsSuccess.Should().BeFalse();
+        tooLong.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameTooLong");
+        profile.DisplayName.Should().Be(new string('x', 63) + (char)0x00E9, "a refused name changes nothing");
+    }
+
+    // The characters are given by their code points: an invisible one in the source would hide what is tested.
+    [TestCase(0x0000, TestName = "SetDisplayName_WithANullCharacter_ShouldFail")]
+    [TestCase(0x0007, TestName = "SetDisplayName_WithAControlCharacter_ShouldFail")]
+    [TestCase(0x000A, TestName = "SetDisplayName_WithALineBreak_ShouldFail")]
+    [TestCase(0x007F, TestName = "SetDisplayName_WithADelete_ShouldFail")]
+    [TestCase(0x061C, TestName = "SetDisplayName_WithAnArabicLetterMark_ShouldFail")]
+    [TestCase(0x200E, TestName = "SetDisplayName_WithALeftToRightMark_ShouldFail")]
+    [TestCase(0x200F, TestName = "SetDisplayName_WithARightToLeftMark_ShouldFail")]
+    [TestCase(0x202A, TestName = "SetDisplayName_WithALeftToRightEmbedding_ShouldFail")]
+    [TestCase(0x202E, TestName = "SetDisplayName_WithARightToLeftOverride_ShouldFail")]
+    [TestCase(0x2066, TestName = "SetDisplayName_WithALeftToRightIsolate_ShouldFail")]
+    [TestCase(0x2069, TestName = "SetDisplayName_WithAPopDirectionalIsolate_ShouldFail")]
+    public void SetDisplayName_WithACharacterThatIsNotText_ShouldFail(int codePoint)
+    {
+        var profile = NewProfile();
+        profile.SetDisplayName("Old Name");
+
+        var result = profile.SetDisplayName($"Jane{(char)codePoint}Doe");
+
         result.IsSuccess.Should().BeFalse();
         result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameInvalid");
-        profile.DisplayName.Should().Be("Old");
-    }
-
-    [Test]
-    public void SetDisplayName_ShouldUpdate()
-    {
-        var profile = NewProfile("Old");
-
-        var result = profile.SetDisplayName("New");
-
-        result.IsSuccess.Should().BeTrue();
-        profile.DisplayName.Should().Be("New");
-    }
-
-    [Test]
-    public void SetDisplayName_Empty_ShouldFail()
-    {
-        var profile = NewProfile("Old");
-
-        var result = profile.SetDisplayName("");
-
-        result.IsSuccess.Should().BeFalse();
-        result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameEmpty");
-    }
-
-    [Test]
-    public void SetDisplayName_ShorterThanThree_ShouldFail()
-    {
-        var profile = NewProfile("Old");
-
-        var result = profile.SetDisplayName("ab");
-
-        result.IsSuccess.Should().BeFalse();
-        result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameTooShort");
-    }
-
-    [Test]
-    public void SetDisplayName_TooLong_ShouldFail()
-    {
-        var profile = NewProfile("Old");
-
-        var result = profile.SetDisplayName(new string('x', 51));
-
-        result.IsSuccess.Should().BeFalse();
-        result.Errors[0].Code.Should().Be("PlayerProfile.DisplayNameTooLong");
+        profile.DisplayName.Should().Be("Old Name");
     }
 
     [Test]
@@ -252,7 +336,7 @@ public sealed class PlayerProfileTests
         second.Errors[0].Code.Should().Be("PlayerProfile.ConfirmationEmailCoolingDown");
         profile.IsConfirmationEmailCoolingDown(cooldown, Now.AddSeconds(59)).Should().BeTrue();
         profile.DomainEvents.Should().ContainSingle().Which.Should().Be(
-            new EmailConfirmationRequestedDomainEvent(profile.UserId, "player@test.com", "token-1", "/connect/authorize"));
+            new EmailConfirmationRequestedDomainEvent(profile.Id, "player@test.com", "token-1", "/connect/authorize"));
     }
 
     [Test]

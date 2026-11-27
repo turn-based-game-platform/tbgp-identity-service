@@ -16,8 +16,8 @@
         }
         <label for="email">Email</label>
         <input id="email" type="email" name="email" value="@Email" required autocomplete="email" />
-        <label for="displayName">Display name</label>
-        <input id="displayName" name="displayName" value="@DisplayName" required maxlength="50" autocomplete="nickname" />
+        <label for="nickname">Nickname</label>
+        <input id="nickname" name="nickname" value="@Nickname" required maxlength="50" autocomplete="nickname" />
         <label for="password">Password</label>
         <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password" />
         <button type="submit">Register</button>
@@ -31,7 +31,7 @@
 
     [Parameter] public string? Email { get; set; }
 
-    [Parameter] public string? DisplayName { get; set; }
+    [Parameter] public string? Nickname { get; set; }
 
     /// <summary>What was wrong with the last submission. The password is never sent back.</summary>
     [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];

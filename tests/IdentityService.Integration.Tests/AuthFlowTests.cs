@@ -145,11 +145,10 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         // token over HTTP (IUserContext once read the wrong claim and every admin call answered 401).
         var client = CreateClient();
         var adminToken = await RegisterConfirmAndGetTokenAsync(client, Email("admin-ban"), admin: true);
-        var playerUserId = await RegisterAndConfirmAsync(client, Email("player-ban"));
-        var playerId = await GetProfileIdByUserIdAsync(playerUserId);
+        var playerId = await RegisterAndConfirmAsync(client, Email("player-ban"));
 
         var response = await client.SendAsync(
-            Bearer(HttpMethod.Post, $"/admin/players/{playerId}/ban", adminToken, new { reason = "Griefing" }));
+            Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", adminToken, new { reason = "Griefing" }));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -234,7 +233,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-            db.PlayerProfiles.Single(p => p.UserId == userId).Deactivate(DateTime.UtcNow);
+            db.PlayerProfiles.Single(p => p.Id == userId).Deactivate(DateTime.UtcNow);
             await db.SaveChangesAsync();
         }
 
@@ -255,11 +254,13 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         return page;
     }
 
-    private async Task BanAsync(Guid userId)
+    /// <summary>Bans the account straight in the database, in the name of an admin account (the database holds a ban to one).</summary>
+    private async Task BanAsync(Guid accountId)
     {
+        var adminId = await CreateBareAccountAsync("banning-admin");
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Griefing", DateTime.UtcNow);
+        db.PlayerProfiles.Single(p => p.Id == accountId).Ban(adminId, "Griefing", DateTime.UtcNow);
         await db.SaveChangesAsync();
     }
 

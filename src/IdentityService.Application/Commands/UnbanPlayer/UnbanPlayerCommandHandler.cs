@@ -28,8 +28,7 @@ public sealed class UnbanPlayerCommandHandler(
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
-            AccountLog.PlayerUnbanned(logger, profile.Id, profile.UserId);
+            AccountLog.PlayerUnbanned(logger, profile.Id);
         }
 
         return result;

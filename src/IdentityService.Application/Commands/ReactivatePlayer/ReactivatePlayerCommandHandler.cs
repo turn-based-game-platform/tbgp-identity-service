@@ -28,8 +28,7 @@ public sealed class ReactivatePlayerCommandHandler(
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
-            AccountLog.PlayerReactivated(logger, profile.Id, profile.UserId);
+            AccountLog.PlayerReactivated(logger, profile.Id);
         }
 
         return result;

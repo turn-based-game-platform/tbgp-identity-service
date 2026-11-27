@@ -152,37 +152,6 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
-            name: "player_profiles",
-            columns: table => new
-            {
-                id = table.Column<Guid>(type: "uuid", nullable: false),
-                user_id = table.Column<Guid>(type: "uuid", nullable: false),
-                display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
-                normalized_display_name = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, collation: "C"),
-                avatar_version = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
-                registered_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                is_banned = table.Column<bool>(type: "boolean", nullable: false),
-                ban_reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
-                banned_by_admin_id = table.Column<Guid>(type: "uuid", nullable: true),
-                banned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                unbanned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                is_admin = table.Column<bool>(type: "boolean", nullable: false),
-                confirmation_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                is_activated = table.Column<bool>(type: "boolean", nullable: false),
-                is_deleted = table.Column<bool>(type: "boolean", nullable: false),
-                deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                created_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                created_by = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                updated_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                updated_by = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
-                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("pk_player_profiles", x => x.id);
-            });
-
-        migrationBuilder.CreateTable(
             name: "asp_net_role_claims",
             columns: table => new
             {
@@ -286,6 +255,49 @@ public partial class InitialCreate : Migration
                     principalTable: "asp_net_users",
                     principalColumn: "id",
                     onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "player_profiles",
+            columns: table => new
+            {
+                id = table.Column<Guid>(type: "uuid", nullable: false),
+                nickname = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
+                normalized_nickname = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, collation: "C"),
+                display_name = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                avatar_version = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
+                registered_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                is_banned = table.Column<bool>(type: "boolean", nullable: false),
+                ban_reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                banned_by_admin_id = table.Column<Guid>(type: "uuid", nullable: true),
+                banned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                unbanned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                is_admin = table.Column<bool>(type: "boolean", nullable: false),
+                confirmation_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                is_activated = table.Column<bool>(type: "boolean", nullable: false),
+                is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                created_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                created_by = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                updated_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                updated_by = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_player_profiles", x => x.id);
+                table.ForeignKey(
+                    name: "fk_player_profiles_asp_net_users_banned_by_admin_id",
+                    column: x => x.banned_by_admin_id,
+                    principalTable: "asp_net_users",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "fk_player_profiles_asp_net_users_id",
+                    column: x => x.id,
+                    principalTable: "asp_net_users",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -507,6 +519,11 @@ public partial class InitialCreate : Migration
             column: "created");
 
         migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_banned_by_admin_id",
+            table: "player_profiles",
+            column: "banned_by_admin_id");
+
+        migrationBuilder.CreateIndex(
             name: "ix_player_profiles_display_name_trgm",
             table: "player_profiles",
             column: "display_name")
@@ -514,21 +531,36 @@ public partial class InitialCreate : Migration
             .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
 
         migrationBuilder.CreateIndex(
-            name: "ix_player_profiles_normalized_display_name",
+            name: "ix_player_profiles_nickname_trgm",
             table: "player_profiles",
-            column: "normalized_display_name",
+            column: "nickname")
+            .Annotation("Npgsql:IndexMethod", "gin")
+            .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_normalized_nickname",
+            table: "player_profiles",
+            column: "normalized_nickname",
             unique: true);
 
         migrationBuilder.CreateIndex(
             name: "ix_player_profiles_picker",
             table: "player_profiles",
-            columns: new[] { "normalized_display_name", "id" },
+            columns: new[] { "normalized_nickname", "id" },
             filter: "is_activated AND NOT is_banned AND NOT is_deleted");
 
         migrationBuilder.CreateIndex(
-            name: "ix_player_profiles_picker_trgm",
+            name: "ix_player_profiles_picker_display_name_trgm",
             table: "player_profiles",
             column: "display_name",
+            filter: "is_activated AND NOT is_banned AND NOT is_deleted")
+            .Annotation("Npgsql:IndexMethod", "gin")
+            .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_picker_nickname_trgm",
+            table: "player_profiles",
+            column: "nickname",
             filter: "is_activated AND NOT is_banned AND NOT is_deleted")
             .Annotation("Npgsql:IndexMethod", "gin")
             .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
@@ -537,12 +569,6 @@ public partial class InitialCreate : Migration
             name: "ix_player_profiles_registered_at_utc_id",
             table: "player_profiles",
             columns: new[] { "registered_at_utc", "id" });
-
-        migrationBuilder.CreateIndex(
-            name: "ix_player_profiles_user_id",
-            table: "player_profiles",
-            column: "user_id",
-            unique: true);
     }
 
     /// <inheritdoc />
@@ -582,9 +608,6 @@ public partial class InitialCreate : Migration
             name: "asp_net_roles");
 
         migrationBuilder.DropTable(
-            name: "asp_net_users");
-
-        migrationBuilder.DropTable(
             name: "open_iddict_authorizations");
 
         migrationBuilder.DropTable(
@@ -592,6 +615,9 @@ public partial class InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "outbox_state");
+
+        migrationBuilder.DropTable(
+            name: "asp_net_users");
 
         migrationBuilder.DropTable(
             name: "open_iddict_applications");

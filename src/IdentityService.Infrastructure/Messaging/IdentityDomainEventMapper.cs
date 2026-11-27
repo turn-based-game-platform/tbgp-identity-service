@@ -23,7 +23,7 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
         },
         EmailConfirmationRequestedDomainEvent e => new EmailConfirmationRequestedEvent
         {
-            UserId = e.UserId,
+            UserId = e.AccountId,
             Email = e.Email,
             Token = e.Token,
             ReturnUrl = e.ReturnUrl

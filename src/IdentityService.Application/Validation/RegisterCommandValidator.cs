@@ -9,6 +9,6 @@ public sealed class RegisterCommandValidator : AbstractValidator<RegisterCommand
     {
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(256);
         RuleFor(x => x.Password).NotEmpty().MinimumLength(8).MaximumLength(100);
-        RuleFor(x => x.DisplayName).ValidDisplayName();
+        RuleFor(x => x.Nickname).ValidNickname();
     }
 }
