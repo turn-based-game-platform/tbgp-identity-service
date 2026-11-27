@@ -121,9 +121,7 @@ public sealed class PlayerEndpointsTests : IdentityIntegrationTestBase
         var taken = await RenameAsync(client, secondToken, name.ToLowerInvariant());
 
         TestLog.Assert("refused as taken");
-        taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await taken.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
-            .Should().Be("PlayerProfile.DisplayNameTaken");
+        await taken.ShouldBeProblemAsync(HttpStatusCode.Conflict, "PlayerProfile.DisplayNameTaken");
 
         TestLog.Act("the first player changes the case of their own name");
         var own = await RenameAsync(client, firstToken, name.ToUpperInvariant());

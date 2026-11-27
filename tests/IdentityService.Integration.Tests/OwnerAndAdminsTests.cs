@@ -142,8 +142,8 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
             var deactivate = await SendAsync(adminToken, HttpMethod.Post, $"/players/{target}/deactivate");
 
             TestLog.Assert("both refused as protected");
-            await ShouldBeRefusedAsync(ban, HttpStatusCode.Forbidden, "Roles.Protected");
-            await ShouldBeRefusedAsync(deactivate, HttpStatusCode.Forbidden, "Roles.Protected");
+            await ban.ShouldBeProblemAsync(HttpStatusCode.Forbidden, "Roles.Protected");
+            await deactivate.ShouldBeProblemAsync(HttpStatusCode.Forbidden, "Roles.Protected");
         }
     }
 
@@ -163,9 +163,9 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var grantBanned = await OwnerActionAsync(ownerToken, bannedProfileId, "grant-admin");
 
         TestLog.Assert("each refused, with its reason");
-        await ShouldBeRefusedAsync(deactivate, HttpStatusCode.Conflict, "Roles.OwnerCannotDeactivate");
-        await ShouldBeRefusedAsync(revokeOwn, HttpStatusCode.Conflict, "Roles.OwnerFixed");
-        await ShouldBeRefusedAsync(grantBanned, HttpStatusCode.Conflict, "Roles.NotEligible");
+        await deactivate.ShouldBeProblemAsync(HttpStatusCode.Conflict, "Roles.OwnerCannotDeactivate");
+        await revokeOwn.ShouldBeProblemAsync(HttpStatusCode.Conflict, "Roles.OwnerFixed");
+        await grantBanned.ShouldBeProblemAsync(HttpStatusCode.Conflict, "Roles.NotEligible");
     }
 
     [Test]
@@ -244,12 +244,6 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var response = await SendAsync(token, HttpMethod.Get, $"/players/{profileId}");
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
-
-    private static async Task ShouldBeRefusedAsync(HttpResponseMessage response, HttpStatusCode status, string errorCode)
-    {
-        response.StatusCode.Should().Be(status);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString().Should().Be(errorCode);
     }
 
     private async Task<IList<IdentityUser<Guid>>> OwnersAsync()

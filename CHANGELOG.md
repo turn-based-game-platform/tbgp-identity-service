@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.32.0**, past 1.31.0, whose new package (a backend-for-frontend's) this service does
+  not use. The tests assert an error answer — its status, its error code and its trace id — with the platform's helper
+  (`ShouldBeProblemAsync`, `ShouldAllBeProblemsAsync`) in place of copies of their own and hand-written reads of the
+  body: a status alone passes on a route that does not exist, and a list of answers is named whole.
+
 ## [0.6.0] - 2026-11-27
 
 ### Security

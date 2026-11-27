@@ -1,8 +1,8 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -67,11 +67,7 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
     }
 
     /// <summary>The 400 validation problem's errors, keyed by field.</summary>
-    private static async Task<Dictionary<string, JsonElement>> ErrorsAsync(HttpResponseMessage response)
-    {
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("General.Validation");
-        return body.GetProperty("errors").EnumerateArray().ToDictionary(e => e.GetProperty("field").GetString()!);
-    }
+    private static async Task<Dictionary<string, JsonElement>> ErrorsAsync(HttpResponseMessage response) =>
+        (await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "General.Validation"))
+            .GetProperty("errors").EnumerateArray().ToDictionary(e => e.GetProperty("field").GetString()!);
 }

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
@@ -81,8 +80,8 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
         var response = await client.SendAsync(Bearer(new HttpMethod(method), path, token, TemplateBodyWithoutVariables));
 
         TestLog.Assert("400 under variables, and the provider got nothing");
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var error = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").EnumerateArray().Single();
+        var error = (await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "General.Validation"))
+            .GetProperty("errors").EnumerateArray().Single();
         error.GetProperty("field").GetString().Should().Be("variables");
         error.GetProperty("code").GetString().Should().Be("Validation.NotNull");
         EmailProvider.Requests.Count.Should().Be(sentBefore);
@@ -95,9 +94,7 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
 
         var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/admin/email-templates/{ResendStub.MissingTemplate}", token));
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("EmailTemplate.NotFound");
+        var body = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, "EmailTemplate.NotFound");
         body.GetProperty("params").GetProperty("templateId").GetString().Should().Be(ResendStub.MissingTemplate);
     }
 
@@ -108,9 +105,7 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
 
         var response = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/email-templates/{ResendStub.RejectedTemplate}/publish", token));
 
-        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("EmailTemplate.Rejected");
+        var body = await response.ShouldBeProblemAsync(HttpStatusCode.UnprocessableEntity, "EmailTemplate.Rejected");
         body.GetProperty("params").GetProperty("reason").GetString().Should().Be("The `confirmationUrl` variable is used but not declared.");
     }
 
@@ -121,11 +116,8 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
 
         var response = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/email-templates/{ResendStub.FailingTemplate}/publish", token));
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadGateway);
-        var raw = await response.Content.ReadAsStringAsync();
-        raw.Should().NotContain("An unexpected error occurred", "the provider's own message stays in the log");
-        var body = JsonDocument.Parse(raw).RootElement;
-        body.GetProperty("errorCode").GetString().Should().Be("General.UpstreamFailure");
+        var body = await response.ShouldBeProblemAsync(HttpStatusCode.BadGateway, "General.UpstreamFailure");
+        body.GetRawText().Should().NotContain("An unexpected error occurred", "the provider's own message stays in the log");
         body.GetProperty("params").GetProperty("dependency").GetString().Should().Be("email-provider");
     }
 

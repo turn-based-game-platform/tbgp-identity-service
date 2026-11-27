@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Domain.Errors;
@@ -34,7 +33,7 @@ public sealed class NotFoundTests : IdentityIntegrationTestBase
         };
 
         TestLog.Assert("every answer is the same 404 with the profile's code");
-        (await NotAnswering(answers, DomainErrors.PlayerProfile.NotFoundCode)).ShouldBeNone();
+        await answers.ShouldAllBeProblemsAsync(HttpStatusCode.NotFound, DomainErrors.PlayerProfile.NotFoundCode);
     }
 
     [Test]
@@ -54,7 +53,7 @@ public sealed class NotFoundTests : IdentityIntegrationTestBase
         };
 
         TestLog.Assert("every answer is the same 404 with the profile's code");
-        (await NotAnswering(answers, DomainErrors.PlayerProfile.NotFoundCode)).ShouldBeNone();
+        await answers.ShouldAllBeProblemsAsync(HttpStatusCode.NotFound, DomainErrors.PlayerProfile.NotFoundCode);
     }
 
     [Test]
@@ -76,7 +75,7 @@ public sealed class NotFoundTests : IdentityIntegrationTestBase
         };
 
         TestLog.Assert("every answer is the same 404 with the avatar's code");
-        (await NotAnswering(answers, DomainErrors.Avatar.NotFoundCode)).ShouldBeNone();
+        await answers.ShouldAllBeProblemsAsync(HttpStatusCode.NotFound, DomainErrors.Avatar.NotFoundCode);
     }
 
     /// <summary>The profile id of an account registered and not confirmed — one players do not see.</summary>
@@ -85,25 +84,5 @@ public sealed class NotFoundTests : IdentityIntegrationTestBase
         var email = UniqueEmail("pending");
         await RegisterAsync(CreateClient(), email);
         return await GetProfileIdByUserIdAsync((await QueuedConfirmationEmailsAsync(email)).Single().UserId);
-    }
-
-    /// <summary>Each answer that is not a 404 with the code, named by its request.</summary>
-    private static async Task<List<string>> NotAnswering(IEnumerable<HttpResponseMessage> answers, string code)
-    {
-        var wrong = new List<string>();
-        foreach (var answer in answers)
-        {
-            var body = await answer.Content.ReadAsStringAsync();
-            var answered = body.Length > 0 && JsonElement.Parse(body) is { ValueKind: JsonValueKind.Object } json
-                && json.TryGetProperty("errorCode", out var errorCode)
-                    ? errorCode.GetString()
-                    : null;
-            if (answer.StatusCode != HttpStatusCode.NotFound || answered != code)
-            {
-                wrong.Add($"{answer.RequestMessage!.Method} {answer.RequestMessage.RequestUri!.AbsolutePath}: {(int)answer.StatusCode} {answered}");
-            }
-        }
-
-        return wrong;
     }
 }
