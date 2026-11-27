@@ -50,7 +50,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `Auth:DefaultReturnUrl` | Where a sign-in without a return address lands (the player app) |
 | `Auth:Keys:Signing`, `Auth:Keys:Encryption` | The keys that sign the tokens and encrypt the codes and refresh tokens — RSA private keys in PEM |
 | `DataProtection:Certificate`, `DataProtection:CertificateKey` | The certificate the Data Protection keys are encrypted under in the database, and its RSA private key — PEM |
-| `Clients:UserBff:RedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in and their secret, the values each BFF reads too |
+| `Clients:UserBff:RedirectUri`, `Clients:UserBff:PostLogoutRedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:PostLogoutRedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in, the return address once their sign-out ended the sign-in here, and their secret: the values each BFF reads too |
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
 | `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
@@ -70,10 +70,10 @@ variables. A missing or invalid value stops the start, naming the key.
 | `GET` | `/confirm-email?userId=&token=&returnUrl=` | Anonymous (the emailed link) |
 | `GET` | `/login` | Anonymous (renders login form) |
 | `POST` | `/login` | Anonymous (sets login cookie; limited per address; lockout) |
-| `POST` | `/logout` | Anonymous (clears login cookie) |
 | `GET` | `/connect/authorize` | OpenIddict (PKCE) |
 | `POST` | `/connect/token` | OpenIddict (code/refresh exchange) |
 | `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
+| `GET` | `/connect/endsession` | OpenIddict (RP-Initiated Logout: clears the sign-in cookie, back to the client's registered post-logout address) |
 
 ### Players
 

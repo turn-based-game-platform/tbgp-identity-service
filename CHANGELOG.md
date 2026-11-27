@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account's move to `/accounts` — closing one's own (`DELETE /accounts/me`) — and to `/admin/accounts` — the registry
   and the admins' and the owner's actions, deactivation among them (it was `POST /players/{id}/deactivate`).
 
+- **What takes an account's access away ends it at once:** a closed account — by its owner or an admin — and an
+  admin's rights taken publish events naming the account (`identity-service.account-deactivated`,
+  `identity-service.admin-rights-revoked`), as a ban already did: the BFFs end the account's sessions and the
+  notification hub its connections, instead of waiting for the next token refresh.
+- **Signing out ends the sign-in here too:** the end session endpoint (`/connect/endsession`, OpenID Connect
+  RP-Initiated Logout) clears this service's sign-in cookie and sends the browser back to the client's own post-logout
+  address (`Clients:UserBff:PostLogoutRedirectUri`, `Clients:AdminBff:PostLogoutRedirectUri`), and to no other — "sign
+  in" after "sign out" in the same browser asks for the password again. `POST /logout`, which nothing called, is gone.
+
 ### Fixed
 
 - **A banned player is told at once:** the ban's event named the player by the profile's own id, which no connection
@@ -35,8 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- Bumped `Platform.Shared.*` to **1.32.0**, past 1.31.0, whose new package (a backend-for-frontend's) this service does
-  not use. The tests assert an error answer — its status, its error code and its trace id — with the platform's helper
+- Bumped `Platform.Shared.*` to **1.33.0** (an expired token refused after 30 seconds by the other services, a line per
+  consumed message) and `TurnBasedGame.Contracts` to **1.2.0** (the account's events). Past 1.31.0, whose new package
+  (a backend-for-frontend's) this service does not use. The tests assert an error answer — its status, its error code and its trace id — with the platform's helper
   (`ShouldBeProblemAsync`, `ShouldAllBeProblemsAsync`) in place of copies of their own and hand-written reads of the
   body: a status alone passes on a route that does not exist, and a list of answers is named whole.
 
