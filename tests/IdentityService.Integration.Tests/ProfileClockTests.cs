@@ -31,42 +31,41 @@ public sealed class ProfileClockTests : IdentityIntegrationTestBase
         TestLog.Arrange("an admin, and a player registered at the clock's now");
         var admin = CreateClient();
         var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("clock-admin"), admin: true);
-        var name = UniqueDisplayName("clock");
-        var profileId = await GetProfileIdByUserIdAsync(
-            await RegisterAndConfirmAsync(CreateClient(), UniqueEmail("clock-player"), displayName: name));
-        var registered = await RowAsync(admin, adminToken, name);
+        var nickname = UniqueNickname("clock");
+        var playerId = await RegisterAndConfirmAsync(CreateClient(), UniqueEmail("clock-player"), nickname: nickname);
+        var registered = await RowAsync(admin, adminToken, nickname);
 
         TestLog.Act("a ban a minute later, its lifting a minute after it, a deactivation a minute after that");
         _clock.Advance(TimeSpan.FromMinutes(1));
-        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{profileId}/ban", adminToken, new { reason = "Griefing" })))
+        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", adminToken, new { reason = "Griefing" })))
             .EnsureSuccessStatusCode();
-        var banned = await RowAsync(admin, adminToken, name);
+        var banned = await RowAsync(admin, adminToken, nickname);
         _clock.Advance(TimeSpan.FromMinutes(1));
-        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{profileId}/unban", adminToken))).EnsureSuccessStatusCode();
+        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/unban", adminToken))).EnsureSuccessStatusCode();
         _clock.Advance(TimeSpan.FromMinutes(1));
-        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/players/{profileId}/deactivate", adminToken))).EnsureSuccessStatusCode();
-        var deactivated = await RowAsync(admin, adminToken, name);
+        (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/deactivate", adminToken))).EnsureSuccessStatusCode();
+        var deactivated = await RowAsync(admin, adminToken, nickname);
 
         TestLog.Assert("each moment is the clock's, not the machine's");
         registered.GetProperty("registeredAtUtc").GetDateTime().Should().Be(Start);
         banned.GetProperty("bannedAtUtc").GetDateTime().Should().Be(Start.AddMinutes(1));
-        (await UnbannedAtAsync(profileId)).Should().Be(Start.AddMinutes(2));
+        (await UnbannedAtAsync(playerId)).Should().Be(Start.AddMinutes(2));
         deactivated.GetProperty("deactivatedAtUtc").GetDateTime().Should().Be(Start.AddMinutes(3));
     }
 
-    /// <summary>The player's row of the admin registry, found by the player's unique name.</summary>
-    private static async Task<JsonElement> RowAsync(HttpClient admin, string adminToken, string name)
+    /// <summary>The account's row of the admin registry, found by the player's unique nickname.</summary>
+    private static async Task<JsonElement> RowAsync(HttpClient admin, string adminToken, string nickname)
     {
-        var response = await admin.SendAsync(Bearer(HttpMethod.Get, $"/admin/players?q={name}", adminToken));
+        var response = await admin.SendAsync(Bearer(HttpMethod.Get, $"/admin/accounts?q={nickname}", adminToken));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Single();
     }
 
     /// <summary>When the ban was lifted — moderation history no route shows yet.</summary>
-    private async Task<DateTime?> UnbannedAtAsync(Guid profileId)
+    private async Task<DateTime?> UnbannedAtAsync(Guid playerId)
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        return await db.PlayerProfiles.IgnoreQueryFilters().Where(p => p.Id == profileId).Select(p => p.UnbannedAtUtc).SingleAsync();
+        return await db.PlayerProfiles.IgnoreQueryFilters().Where(p => p.Id == playerId).Select(p => p.UnbannedAtUtc).SingleAsync();
     }
 }

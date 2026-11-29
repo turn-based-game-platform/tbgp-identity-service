@@ -44,6 +44,7 @@ public static class OpenIddictServiceCollectionExtensions
                 options.SetAuthorizationEndpointUris("/connect/authorize");
                 options.SetTokenEndpointUris("/connect/token");
                 options.SetRevocationEndpointUris("/connect/revoke");
+                options.SetEndSessionEndpointUris("/connect/endsession");
 
                 options.AllowAuthorizationCodeFlow()
                     .RequireProofKeyForCodeExchange()
@@ -57,6 +58,8 @@ public static class OpenIddictServiceCollectionExtensions
                     builder.UseScopedHandler<AuthorizationRequestHandler>());
                 options.AddEventHandler<OpenIddictServerEvents.HandleTokenRequestContext>(builder =>
                     builder.UseScopedHandler<TokenRequestHandler>());
+                options.AddEventHandler<OpenIddictServerEvents.HandleEndSessionRequestContext>(builder =>
+                    builder.UseScopedHandler<EndSessionRequestHandler>());
             })
             .AddValidation(options =>
             {

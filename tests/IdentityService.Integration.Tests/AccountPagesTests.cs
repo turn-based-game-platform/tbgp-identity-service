@@ -59,7 +59,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         [
             new KeyValuePair<string, string>("email", email),
             new KeyValuePair<string, string>("password", "Password123"),
-            new KeyValuePair<string, string>("displayName", "Forged")
+            new KeyValuePair<string, string>("nickname", "Forged")
         ]));
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -73,7 +73,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var email = UniqueEmail("taken");
         await RegisterAsync(client, email);
 
-        var response = await RegisterAsync(client, email, displayName: "Second");
+        var response = await RegisterAsync(client, email, nickname: UniqueNickname("second"));
 
         var page = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
@@ -82,20 +82,20 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task Register_WithANameTakenInAnotherCase_ShouldSaySoOnThePage_AndMakeNoAccount()
+    public async Task Register_WithANicknameTakenInAnotherCase_ShouldSaySoOnThePage_AndMakeNoAccount()
     {
-        TestLog.Arrange("a name someone registered (not confirmed yet — a name is held all the same)");
-        var name = UniqueDisplayName("taken");
-        await RegisterAsync(CreateClient(), UniqueEmail("name-holder"), displayName: name);
+        TestLog.Arrange("a nickname someone registered (not confirmed yet — a nickname is held all the same)");
+        var nickname = UniqueNickname("taken");
+        await RegisterAsync(CreateClient(), UniqueEmail("name-holder"), nickname: nickname);
         var email = UniqueEmail("name-late");
 
-        TestLog.Act("register another address under the name in capitals");
-        var response = await RegisterAsync(CreateClient(), email, displayName: name.ToUpperInvariant());
+        TestLog.Act("register another address under the nickname in capitals");
+        var response = await RegisterAsync(CreateClient(), email, nickname: nickname.ToUpperInvariant());
 
-        TestLog.Assert("the page says the name is taken; no account, so the address registers under another name");
+        TestLog.Assert("the page says the nickname is taken; no account, so the address registers under another one");
         var page = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
-        page.Should().Contain("display name is taken");
+        page.Should().Contain("nickname is taken");
         (await QueuedConfirmationEmailsAsync(email)).Should().BeEmpty();
         (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
     }
@@ -103,11 +103,11 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     [Test]
     public async Task Register_WithInvalidFields_ShouldShowEachProblem_AndKeepWhatWasTyped()
     {
-        var response = await RegisterAsync(CreateClient(), "not-an-email", password: "short", displayName: "");
+        var response = await RegisterAsync(CreateClient(), "not-an-email", password: "short", nickname: "");
 
         var page = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
-        CountOf("<li>", page).Should().Be(3, "the address, the password and the display name are each wrong");
+        CountOf("<li>", page).Should().Be(3, "the address, the password and the nickname are each wrong");
         page.Should().Contain("value=\"not-an-email\"", "the address is kept for the next try")
             .And.NotContain("value=\"short\"", "a password is never sent back");
     }
@@ -309,11 +309,13 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         return await scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>().FindByEmailAsync(email);
     }
 
-    private async Task BanAsync(Guid userId)
+    /// <summary>Bans the account straight in the database, in the name of an admin account (the database holds a ban to one).</summary>
+    private async Task BanAsync(Guid accountId)
     {
+        var adminId = await CreateBareAccountAsync("banning-admin");
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        db.PlayerProfiles.Single(p => p.UserId == userId).Ban(Guid.CreateVersion7(), "Spam", _clock.GetUtcNow().UtcDateTime);
+        db.PlayerProfiles.Single(p => p.Id == accountId).Ban(adminId, "Spam", _clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync();
     }
 

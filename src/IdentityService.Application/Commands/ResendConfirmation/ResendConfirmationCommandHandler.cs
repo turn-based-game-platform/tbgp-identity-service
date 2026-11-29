@@ -31,7 +31,7 @@ public sealed class ResendConfirmationCommandHandler(
         // The cooldown is checked before the token is renewed: within it the links already sent keep working.
         var cooldown = options.Value.ConfirmationEmailCooldown;
         var now = clock.GetUtcNow().UtcDateTime;
-        var profile = await profiles.GetByUserIdAsync(account.UserId, ct);
+        var profile = await profiles.GetByIdAsync(account.UserId, ct);
         if (profile is null || profile.IsBanned || profile.IsConfirmationEmailCoolingDown(cooldown, now))
         {
             return Result.Success();

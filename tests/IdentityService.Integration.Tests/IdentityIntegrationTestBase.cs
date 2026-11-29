@@ -18,6 +18,7 @@ using NUnit.Framework;
 using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
@@ -120,8 +121,10 @@ public abstract class IdentityIntegrationTestBase
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
+                builder.UseSetting("Clients:UserBff:PostLogoutRedirectUri", BffClient.User.PostLogoutRedirectUri);
                 builder.UseSetting("Clients:UserBff:ClientSecret", ClientSecret);
                 builder.UseSetting("Clients:AdminBff:RedirectUri", BffClient.Admin.RedirectUri);
+                builder.UseSetting("Clients:AdminBff:PostLogoutRedirectUri", BffClient.Admin.PostLogoutRedirectUri);
                 builder.UseSetting("Clients:AdminBff:ClientSecret", ClientSecret);
 
                 // The clients of a fixture share one address unless a test gives them their own, so the attempt
@@ -170,6 +173,24 @@ public abstract class IdentityIntegrationTestBase
     {
     }
 
+    // The run's owner. The fixtures share one database, which holds one owner: every fixture that needs the owner names
+    // this one (ConfigureTheRunsOwner) — the first of them to start seeds it, the others find it there.
+    protected static readonly string OwnerEmail = UniqueEmail("owner");
+    protected const string OwnerPassword = "Password123";
+    protected const string OwnerNickname = "platform-owner";
+
+    /// <summary>Names the run's owner in the <c>Owner</c> section, as the deployment's environment would.</summary>
+    protected static void ConfigureTheRunsOwner(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Owner:Email", OwnerEmail);
+        builder.UseSetting("Owner:Password", OwnerPassword);
+        builder.UseSetting("Owner:Nickname", OwnerNickname);
+    }
+
+    /// <summary>The run's owner's access token through the admin app, as the admin SPA would hold it.</summary>
+    protected async Task<string> OwnerTokenAsync() =>
+        (await CompleteAuthorizationCodeFlowAsync(CreateClient(), OwnerEmail, OwnerPassword, BffClient.Admin)).access_token;
+
     /// <summary>
     /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
     /// <paramref name="clientAddress"/> when given (the test server has no client address of its own).
@@ -208,16 +229,16 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>Unique email per call so tests sharing one container never collide.</summary>
     protected static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@test.com";
 
-    /// <summary>A unique display name — a name is one account's, whatever its case.</summary>
-    protected static string UniqueDisplayName(string prefix = "player") => $"{prefix}-{Guid.NewGuid():N}";
+    /// <summary>A unique nickname — a nickname is one account's, whatever its case.</summary>
+    protected static string UniqueNickname(string prefix = "player") => $"{prefix}-{Guid.NewGuid():N}";
 
     /// <summary>
-    /// Registers a player through the registration page (a unique name unless <paramref name="displayName"/> gives one)
-    /// and confirms through the link of the email it queued; returns the Identity userId.
+    /// Registers a player through the registration page (a unique nickname unless <paramref name="nickname"/> gives one)
+    /// and confirms through the link of the email it queued; returns the account's id — its player's too.
     /// </summary>
-    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string? displayName = null)
+    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string? nickname = null)
     {
-        var register = await RegisterAsync(client, email, password, displayName);
+        var register = await RegisterAsync(client, email, password, nickname);
         register.StatusCode.Should().Be(HttpStatusCode.Redirect, await register.Content.ReadAsStringAsync());
 
         var confirmation = (await QueuedConfirmationEmailsAsync(email)).Single();
@@ -228,13 +249,13 @@ public abstract class IdentityIntegrationTestBase
     }
 
     /// <summary>
-    /// Submits the registration page (with its anti-forgery token) — under a unique name unless
-    /// <paramref name="displayName"/> gives one.
+    /// Submits the registration page (with its anti-forgery token) — under a unique nickname unless
+    /// <paramref name="nickname"/> gives one.
     /// </summary>
     protected Task<HttpResponseMessage> RegisterAsync(
-        HttpClient client, string email, string password = "Password123", string? displayName = null, string? returnUrl = null)
+        HttpClient client, string email, string password = "Password123", string? nickname = null, string? returnUrl = null)
         => SubmitFormAsync(client, "/register", "/register",
-            ("email", email), ("password", password), ("displayName", displayName ?? UniqueDisplayName()), ("returnUrl", returnUrl));
+            ("email", email), ("password", password), ("nickname", nickname ?? UniqueNickname()), ("returnUrl", returnUrl));
 
     /// <summary>
     /// Opens a page as a browser would (which sets the anti-forgery cookie), then posts its form to
@@ -369,12 +390,65 @@ public abstract class IdentityIntegrationTestBase
         await userManager.RemoveFromRoleAsync(user!, AccountRoles.Admin);
     }
 
-    /// <summary>The ban/get-by-id routes key on PlayerProfile.Id, not the Identity userId.</summary>
-    protected async Task<Guid> GetProfileIdByUserIdAsync(Guid userId)
+    /// <summary>
+    /// An account with no player and no role, unsaved — for a test that writes to the database itself and needs a row the
+    /// database holds a player or a ban to (a player is its account's; a ban names the account that gave it).
+    /// </summary>
+    protected static IdentityUser<Guid> NewBareAccount(string prefix = "bare")
+    {
+        var email = UniqueEmail(prefix);
+        return new IdentityUser<Guid>
+        {
+            Id = Guid.CreateVersion7(),
+            UserName = email,
+            NormalizedUserName = email.ToUpperInvariant(),
+            Email = email,
+            NormalizedEmail = email.ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString("N")
+        };
+    }
+
+    /// <summary>Saves an account with no player and no role (<see cref="NewBareAccount"/>); returns its id.</summary>
+    protected async Task<Guid> CreateBareAccountAsync(string prefix = "bare")
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        return db.PlayerProfiles.Single(p => p.UserId == userId).Id;
+        var account = NewBareAccount(prefix);
+        db.Users.Add(account);
+        await db.SaveChangesAsync();
+        return account.Id;
+    }
+
+    /// <summary>
+    /// Fills the players' and the accounts' tables as a live platform would — <paramref name="count"/> confirmed players,
+    /// each an account's, half of them with a display name — vacuumed and analyzed as autovacuum keeps them: with a
+    /// handful of rows any index is cheapest, and a trigram index takes new rows into a pending list until a vacuum. The
+    /// nicknames carry a tag of the call's own, so the rows are no other fixture's.
+    /// </summary>
+    protected static async Task SeedLiveVolumeAsync(IdentityDbContext db, string prefix, int count = 2000)
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        for (var i = 0; i < count; i++)
+        {
+            var account = NewBareAccount(prefix);
+            db.Users.Add(account);
+            var player = PlayerProfile.Create(account.Id, $"{prefix}-{tag}-{i:D5}", DateTime.UtcNow);
+            if (i % 2 == 0)
+            {
+                player.SetDisplayName($"Seed Player {tag} {i}").IsSuccess.Should().BeTrue();
+            }
+
+            player.Activate();
+            db.PlayerProfiles.Add(player);
+        }
+
+        await db.SaveChangesAsync();
+        foreach (var entity in new[] { typeof(PlayerProfile), typeof(IdentityUser<Guid>) })
+        {
+            // A table name cannot be a parameter; it comes from the model, not from input.
+            var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(entity)!.GetTableName();
+            await db.Database.ExecuteSqlRawAsync(analyze);
+        }
     }
 
     protected static HttpRequestMessage Bearer(HttpMethod method, string path, string accessToken, object? json = null)
@@ -445,13 +519,15 @@ public abstract class IdentityIntegrationTestBase
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>The two BFF clients the app seeds (OpenIddictClientSeeder): the player app and the admin app.</summary>
-    protected sealed record BffClient(string ClientId, string RedirectUri, string Scope)
+    protected sealed record BffClient(string ClientId, string RedirectUri, string PostLogoutRedirectUri, string Scope)
     {
-        public static readonly BffClient User =
-            new("user-bff", "http://localhost:5200/signin-oidc", "openid profile offline_access");
+        public static readonly BffClient User = new(
+            "user-bff", "http://localhost:5200/signin-oidc", "http://localhost:5200/signout-callback-oidc",
+            "openid profile offline_access");
 
-        public static readonly BffClient Admin =
-            new("admin-bff", "http://localhost:5300/signin-oidc", $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
+        public static readonly BffClient Admin = new(
+            "admin-bff", "http://localhost:5300/signin-oidc", "http://localhost:5300/signout-callback-oidc",
+            $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
     }
 
     /// <summary>A confirmation email waiting in the outbox: its account, its link and the return address it carries.</summary>

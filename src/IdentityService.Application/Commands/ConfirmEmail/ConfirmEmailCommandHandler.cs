@@ -21,10 +21,10 @@ public sealed class ConfirmEmailCommandHandler(IAccountService accountService, I
             return confirmed;
         }
 
-        var profile = await profiles.GetByUserIdIncludingDeactivatedForUpdateAsync(cmd.UserId, ct);
+        var profile = await profiles.GetByIdIncludingDeactivatedAsync(cmd.UserId, ct);
         if (profile is null)
         {
-            return DomainErrors.PlayerProfile.NotFoundByUserId(cmd.UserId);
+            return DomainErrors.PlayerProfile.NotFound(cmd.UserId);
         }
 
         profile.Activate();

@@ -18,29 +18,34 @@ public sealed class ClientSeedingTests : IdentityIntegrationTestBase
     [Test]
     public async Task AClientAlreadyInTheDatabase_ShouldBeBroughtUpToItsSettings_AtTheNextStart()
     {
-        TestLog.Arrange("the player app's client, seeded with the first settings; then a new address and secret in the settings");
+        TestLog.Arrange("the player app's client, seeded with the first settings; then new addresses and secret in the settings");
         const string newRedirect = "https://play.example/signin-oidc";
+        const string newPostLogoutRedirect = "https://play.example/signout-callback-oidc";
         const string newSecret = "a-new-secret";
         using var restarted = Factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Clients:UserBff:RedirectUri", newRedirect);
+            builder.UseSetting("Clients:UserBff:PostLogoutRedirectUri", newPostLogoutRedirect);
             builder.UseSetting("Clients:UserBff:ClientSecret", newSecret);
         });
 
         TestLog.Act("the service starts again");
         _ = restarted.Server;
 
-        TestLog.Assert("the client in the database has the new address and the new secret, the old ones no longer");
+        TestLog.Assert("the client in the database has the new addresses and the new secret, the old ones no longer");
         using var scope = restarted.Services.CreateScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         var client = await manager.FindByClientIdAsync(OpenIddictClientSeeder.UserBffClientId);
         (await manager.GetRedirectUrisAsync(client!)).Should().Equal(newRedirect);
+        (await manager.GetPostLogoutRedirectUrisAsync(client!)).Should().Equal(newPostLogoutRedirect);
         (await manager.ValidateClientSecretAsync(client!, newSecret)).Should().BeTrue();
         (await manager.ValidateClientSecretAsync(client!, "dev-secret-change-me")).Should().BeFalse();
     }
 
     [TestCase("Clients:UserBff:RedirectUri", "http://play.example/signin-oidc", "Clients:UserBff:RedirectUri must be an https address")]
     [TestCase("Clients:AdminBff:RedirectUri", "", "Clients:AdminBff:RedirectUri must be an https address")]
+    [TestCase("Clients:UserBff:PostLogoutRedirectUri", "http://play.example/signout-callback-oidc", "Clients:UserBff:PostLogoutRedirectUri must be an https address")]
+    [TestCase("Clients:AdminBff:PostLogoutRedirectUri", "", "Clients:AdminBff:PostLogoutRedirectUri must be an https address")]
     [TestCase("Clients:UserBff:ClientSecret", "", "Clients:UserBff:ClientSecret is required")]
     [TestCase("Clients:AdminBff:ClientSecret", "", "Clients:AdminBff:ClientSecret is required")]
     public void AnInvalidClientSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)

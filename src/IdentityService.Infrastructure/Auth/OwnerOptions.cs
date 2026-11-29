@@ -14,9 +14,10 @@ public sealed class OwnerOptions
 
     public string? Password { get; init; }
 
-    public string? DisplayName { get; init; }
+    /// <summary>The owner's nickname — the @-name players know them by.</summary>
+    public string? Nickname { get; init; }
 
     /// <summary>Whether the section names an owner at all — then it must name one completely.</summary>
     public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(Email) || !string.IsNullOrWhiteSpace(Password) || !string.IsNullOrWhiteSpace(DisplayName);
+        !string.IsNullOrWhiteSpace(Email) || !string.IsNullOrWhiteSpace(Password) || !string.IsNullOrWhiteSpace(Nickname);
 }

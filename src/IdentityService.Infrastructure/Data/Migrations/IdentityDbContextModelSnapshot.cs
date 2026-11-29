@@ -826,9 +826,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnName("deleted_at_utc");
 
                     b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("display_name");
 
                     b.Property<bool>("IsActivated")
@@ -847,11 +846,17 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
 
-                    b.Property<string>("NormalizedDisplayName")
+                    b.Property<string>("Nickname")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
-                        .HasColumnName("normalized_display_name")
+                        .HasColumnName("nickname");
+
+                    b.Property<string>("NormalizedNickname")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("normalized_nickname")
                         .UseCollation("C");
 
                     b.Property<DateTime>("RegisteredAtUtc")
@@ -871,10 +876,6 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("updated_by");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -884,13 +885,12 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_player_profiles");
 
-                    b.HasIndex("NormalizedDisplayName")
-                        .IsUnique()
-                        .HasDatabaseName("ix_player_profiles_normalized_display_name");
+                    b.HasIndex("BannedByAdminId")
+                        .HasDatabaseName("ix_player_profiles_banned_by_admin_id");
 
-                    b.HasIndex("UserId")
+                    b.HasIndex("NormalizedNickname")
                         .IsUnique()
-                        .HasDatabaseName("ix_player_profiles_user_id");
+                        .HasDatabaseName("ix_player_profiles_normalized_nickname");
 
                     b.HasIndex("RegisteredAtUtc", "Id")
                         .HasDatabaseName("ix_player_profiles_registered_at_utc_id");
@@ -901,16 +901,29 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_display_name_trgm"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_display_name_trgm"), new[] { "gin_trgm_ops" });
 
-                    b.HasIndex(new[] { "NormalizedDisplayName", "Id" }, "ix_player_profiles_picker")
+                    b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_nickname_trgm")
+                        .HasDatabaseName("ix_player_profiles_nickname_trgm");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_nickname_trgm"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_nickname_trgm"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex(new[] { "NormalizedNickname", "Id" }, "ix_player_profiles_picker")
                         .HasDatabaseName("ix_player_profiles_picker")
                         .HasFilter("is_activated AND NOT is_banned AND NOT is_deleted");
 
-                    b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_picker_trgm")
-                        .HasDatabaseName("ix_player_profiles_picker_trgm")
+                    b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_picker_display_name_trgm")
+                        .HasDatabaseName("ix_player_profiles_picker_display_name_trgm")
                         .HasFilter("is_activated AND NOT is_banned AND NOT is_deleted");
 
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_picker_trgm"), "gin");
-                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_picker_trgm"), new[] { "gin_trgm_ops" });
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_picker_display_name_trgm"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "DisplayName" }, "ix_player_profiles_picker_display_name_trgm"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_picker_nickname_trgm")
+                        .HasDatabaseName("ix_player_profiles_picker_nickname_trgm")
+                        .HasFilter("is_activated AND NOT is_banned AND NOT is_deleted");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_picker_nickname_trgm"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_picker_nickname_trgm"), new[] { "gin_trgm_ops" });
 
                     b.ToTable("player_profiles", (string)null);
                 });
@@ -1011,6 +1024,22 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("Authorization");
+                });
+
+            modelBuilder.Entity("TurnBasedGame.IdentityService.Domain.Entities.PlayerProfile", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("BannedByAdminId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_player_profiles_asp_net_users_banned_by_admin_id");
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithOne()
+                        .HasForeignKey("TurnBasedGame.IdentityService.Domain.Entities.PlayerProfile", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_player_profiles_asp_net_users_id");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication<System.Guid>", b =>

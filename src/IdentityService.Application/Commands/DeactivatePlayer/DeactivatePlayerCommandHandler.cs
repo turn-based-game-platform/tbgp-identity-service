@@ -28,7 +28,7 @@ public sealed class DeactivatePlayerCommandHandler(
         }
 
         // An admin never deactivates an admin or the owner; the owner takes the admin role away first.
-        if ((await accounts.GetRoleAsync(profile.UserId, ct)).HoldsAdminRights())
+        if ((await accounts.GetRoleAsync(profile.Id, ct)).HoldsAdminRights())
         {
             return DomainErrors.Roles.Protected(profile.Id);
         }
@@ -37,8 +37,7 @@ public sealed class DeactivatePlayerCommandHandler(
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
-            AccountLog.PlayerDeactivated(logger, profile.Id, profile.UserId);
+            AccountLog.PlayerDeactivated(logger, profile.Id);
         }
 
         return result;

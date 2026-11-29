@@ -5,11 +5,11 @@ using TurnBasedGame.IdentityService.Application.Dto;
 namespace TurnBasedGame.IdentityService.Application.Queries.GetPlayersByIds;
 
 /// <summary>
-/// Resolves the public profiles of a set of user ids — the authors in a chat, the players of a game — at most
-/// <see cref="MaxUserIds"/> at a time (a list bounded without paging).
+/// Resolves the public profiles of a set of player ids — the authors in a chat, the players of a game — at most
+/// <see cref="MaxIds"/> at a time (a list bounded without paging).
 /// </summary>
-public sealed record GetPlayersByIdsQuery(IReadOnlyCollection<Guid> UserIds) : IRequest<List<PlayerProfileDto>>
+public sealed record GetPlayersByIdsQuery(IReadOnlyCollection<Guid> Ids) : IRequest<List<PlayerProfileDto>>
 {
     /// <summary>The most ids one request may resolve — the size of a list page.</summary>
-    public const int MaxUserIds = ListLimits.MaxLimit;
+    public const int MaxIds = ListLimits.MaxLimit;
 }

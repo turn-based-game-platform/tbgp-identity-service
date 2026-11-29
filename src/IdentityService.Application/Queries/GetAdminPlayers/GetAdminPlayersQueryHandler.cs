@@ -6,11 +6,11 @@ using TurnBasedGame.IdentityService.Domain.Repositories;
 namespace TurnBasedGame.IdentityService.Application.Queries.GetAdminPlayers;
 
 public sealed class GetAdminPlayersQueryHandler(IPlayerProfileRepository repository)
-    : IRequestHandler<GetAdminPlayersQuery, OffsetPage<AdminPlayerDto>>
+    : IRequestHandler<GetAdminPlayersQuery, OffsetPage<AdminAccountDto>>
 {
-    public async Task<OffsetPage<AdminPlayerDto>> Handle(GetAdminPlayersQuery query, CancellationToken ct)
+    public async Task<OffsetPage<AdminAccountDto>> Handle(GetAdminPlayersQuery query, CancellationToken ct)
     {
-        var page = await repository.GetAdminRegistryAsync(query.Page, query.Q, query.Status, ct);
-        return page.Map(AdminPlayerDto.FromEntry);
+        var page = await repository.GetAccountRegistryAsync(query.Page, query.Q, query.Status, ct);
+        return page.Map(AdminAccountDto.FromEntry);
     }
 }

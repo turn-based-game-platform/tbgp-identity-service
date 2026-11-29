@@ -10,12 +10,15 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data;
 
 /// <summary>
-/// Identity + OpenIddict + product data context. Hosts ASP.NET Core Identity users/roles
-/// (the account system behind <see cref="PlayerProfile.UserId"/>) alongside the product
-/// <see cref="PlayerProfile"/> aggregate, the MassTransit transactional outbox and the Data Protection key ring.
+/// Identity + OpenIddict + product data context. Hosts ASP.NET Core Identity users/roles (the accounts, each the key of
+/// its <see cref="PlayerProfile"/>) alongside the product aggregate, the MassTransit transactional outbox and the Data
+/// Protection key ring.
 /// </summary>
 public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {
+    /// <summary>The registry's search by e-mail (trigrams, serving <c>ILIKE '%…%'</c>): every account.</summary>
+    public const string EmailSearchIndex = "ix_asp_net_users_normalized_email_trgm";
+
     public DbSet<PlayerProfile> PlayerProfiles => Set<PlayerProfile>();
 
     /// <summary>The Data Protection keys, each encrypted under the key ring's certificate (<see cref="Auth.KeyRing"/>).</summary>
@@ -44,8 +47,8 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
         // the accounts' e-mails too (Identity's own index on it is a btree, for exact lookups).
         builder.HasPostgresExtension("pg_trgm");
         builder.Entity<IdentityUser<Guid>>()
-            .HasIndex(u => u.NormalizedEmail, "ix_asp_net_users_normalized_email_trgm")
-            .HasDatabaseName("ix_asp_net_users_normalized_email_trgm")
+            .HasIndex(u => u.NormalizedEmail, EmailSearchIndex)
+            .HasDatabaseName(EmailSearchIndex)
             .HasMethod("gin").HasOperators("gin_trgm_ops");
 
         NameFrameworkTablesInSnakeCase(builder);

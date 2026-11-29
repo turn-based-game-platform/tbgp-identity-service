@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+### Changed
+
+- **A player is its account — one id** (breaking for a client): a profile is kept under its account's id, the `sub` of
+  its tokens — the one id every other service already named a player by; the profile's own id and its `userId` are
+  gone. `GET /players/by-ids` takes `ids`; an avatar's images live under the player's id. The database holds a profile
+  to its account and a ban to the account that gave it (foreign keys); the reads and the cache take the one id, the
+  caller's own included.
+- **A nickname and a display name** (breaking for a client): the unique name is the **nickname** — the @-name a player
+  is known by, the rule as before (`PUT /players/me/nickname`, registration's field `nickname`, `Owner:Nickname`); the
+  **display name** is new and optional — any language and spaces, at most 64 characters, kept in one Unicode form,
+  no control character or direction mark, a blank one clears it (`PUT /players/me/display-name`). The picker and the
+  registry find a player by either; the registry sorts by `nickname`.
+- **The player and the account, apart** (breaking for a client): a player's routes stay under `/players`; the
+  account's move to `/accounts` — closing one's own (`DELETE /accounts/me`) — and to `/admin/accounts` — the registry
+  and the admins' and the owner's actions, deactivation among them (it was `POST /players/{id}/deactivate`).
+
+- **What takes an account's access away ends it at once:** a closed account — by its owner or an admin — and an
+  admin's rights taken publish events naming the account (`identity-service.account-deactivated`,
+  `identity-service.admin-rights-revoked`), as a ban already did: the BFFs end the account's sessions and the
+  notification hub its connections, instead of waiting for the next token refresh.
+- **Signing out ends the sign-in here too:** the end session endpoint (`/connect/endsession`, OpenID Connect
+  RP-Initiated Logout) clears this service's sign-in cookie and sends the browser back to the client's own post-logout
+  address (`Clients:UserBff:PostLogoutRedirectUri`, `Clients:AdminBff:PostLogoutRedirectUri`), and to no other — "sign
+  in" after "sign out" in the same browser asks for the password again. `POST /logout`, which nothing called, is gone.
+
+### Fixed
+
+- **A banned player is told at once:** the ban's event named the player by the profile's own id, which no connection
+  of the notification hub is known by, so the push never reached the player; it names the account now.
+
+### Security
+
+- **The email templates are the owner's alone:** any admin could change or delete the platform's emails, the
+  confirmation one among them — stop the registrations or send a phishing text from the platform's address.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.33.0** (an expired token refused after 30 seconds by the other services, a line per
+  consumed message) and `TurnBasedGame.Contracts` to **1.2.0** (the account's events). Past 1.31.0, whose new package
+  (a backend-for-frontend's) this service does not use. The tests assert an error answer — its status, its error code and its trace id — with the platform's helper
+  (`ShouldBeProblemAsync`, `ShouldAllBeProblemsAsync`) in place of copies of their own and hand-written reads of the
+  body: a status alone passes on a route that does not exist, and a list of answers is named whole.
+
 ## [0.6.0] - 2026-11-27
 
 ### Security

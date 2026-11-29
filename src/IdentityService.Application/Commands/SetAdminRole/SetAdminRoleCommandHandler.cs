@@ -32,7 +32,7 @@ public sealed class SetAdminRoleCommandHandler(
             return DomainErrors.PlayerProfile.NotFound(cmd.PlayerId);
         }
 
-        var role = await accounts.GetRoleAsync(profile.UserId, ct);
+        var role = await accounts.GetRoleAsync(profile.Id, ct);
         if (role == AccountRole.Owner)
         {
             return DomainErrors.Roles.OwnerFixed(profile.Id);
@@ -46,21 +46,20 @@ public sealed class SetAdminRoleCommandHandler(
         // A grant to an admin or a revocation from a player changes nothing, and logs nothing.
         if ((role == AccountRole.Admin) != cmd.IsAdmin)
         {
-            await accounts.SetAdminAsync(profile.UserId, cmd.IsAdmin, ct);
+            await accounts.SetAdminAsync(profile.Id, cmd.IsAdmin, ct);
             if (cmd.IsAdmin)
             {
-                AccountLog.AdminRoleGranted(logger, profile.Id, profile.UserId);
+                AccountLog.AdminRoleGranted(logger, profile.Id);
             }
             else
             {
-                AccountLog.AdminRoleRevoked(logger, profile.Id, profile.UserId);
+                AccountLog.AdminRoleRevoked(logger, profile.Id);
             }
         }
 
         if (profile.SetAdmin(cmd.IsAdmin))
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
         }
 
         return Result.Success();

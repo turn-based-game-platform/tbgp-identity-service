@@ -90,7 +90,6 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         using var response = await client.SendAsync(Bearer(HttpMethod.Get, $"/players/{profileId}/avatar?size=100", token));
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await SingleErrorAsync(response)).GetProperty("field").GetString().Should().Be("size");
     }
 
@@ -102,7 +101,6 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, form);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var error = await SingleErrorAsync(response);
         error.GetProperty("field").GetString().Should().Be("file");
         error.GetProperty("code").GetString().Should().Be("Validation.NotEmpty");
@@ -115,7 +113,6 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, Form("<svg onload=alert(1)>"u8.ToArray(), "image/png"));
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var error = await SingleErrorAsync(response);
         error.GetProperty("field").GetString().Should().Be("file");
         error.GetProperty("message").GetString().Should().Be("Avatar must be a JPEG, PNG or WebP image.");
@@ -129,7 +126,6 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, Form(wide, "image/png"));
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await SingleErrorAsync(response)).GetProperty("message").GetString()
             .Should().Be($"Avatar must be at most {AvatarSizes.MaxSourcePixels}x{AvatarSizes.MaxSourcePixels} pixels.");
     }
@@ -141,7 +137,6 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, Form(new byte[AvatarSizes.MaxSourceBytes + 1], "image/jpeg"));
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await SingleErrorAsync(response)).GetProperty("message").GetString().Should().Be("Avatar must not exceed 512 KB.");
     }
 
@@ -152,9 +147,7 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, JsonContent.Create(new { file = "x" }));
 
-        response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("General.UnsupportedMediaType");
+        await response.ShouldBeProblemAsync(HttpStatusCode.UnsupportedMediaType, "General.UnsupportedMediaType");
     }
 
     private async Task<(HttpClient Client, string Token)> SignedInPlayerAsync()
@@ -189,12 +182,9 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
         return new MultipartFormDataContent { { file, "file", "avatar" } };
     }
 
-    private static async Task<JsonElement> SingleErrorAsync(HttpResponseMessage response)
-    {
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("General.Validation");
-        return body.GetProperty("errors").EnumerateArray().Single();
-    }
+    private static async Task<JsonElement> SingleErrorAsync(HttpResponseMessage response) =>
+        (await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "General.Validation"))
+            .GetProperty("errors").EnumerateArray().Single();
 
     private static byte[] Jpeg(int width, int height, SKColor color) => Encode(width, height, color, SKEncodedImageFormat.Jpeg);
 

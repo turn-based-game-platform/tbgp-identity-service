@@ -18,11 +18,11 @@ public sealed class RegisterCommandHandler(
 {
     public async Task<Result<Guid>> Handle(RegisterCommand cmd, CancellationToken ct)
     {
-        // A taken name is said before an account is made; two registrations racing for one name end at the unique
-        // index (409) all the same.
-        if (await profileRepository.IsDisplayNameTakenAsync(cmd.DisplayName, ct: ct))
+        // A taken nickname is said before an account is made; two registrations racing for one end at the unique index
+        // (409) all the same.
+        if (await profileRepository.IsNicknameTakenAsync(cmd.Nickname, ct: ct))
         {
-            return Result<Guid>.Failure(DomainErrors.PlayerProfile.DisplayNameTaken(cmd.DisplayName));
+            return Result<Guid>.Failure(DomainErrors.PlayerProfile.NicknameTaken(cmd.Nickname));
         }
 
         var accountResult = await accountService.RegisterAsync(cmd.Email, cmd.Password, ct);
@@ -31,11 +31,11 @@ public sealed class RegisterCommandHandler(
             return Result<Guid>.Failure(accountResult.Errors);
         }
 
-        var userId = accountResult.Value;
+        var accountId = accountResult.Value;
         var now = clock.GetUtcNow().UtcDateTime;
-        var profile = PlayerProfile.Create(userId, cmd.DisplayName, now);
+        var profile = PlayerProfile.Create(accountId, cmd.Nickname, now);
 
-        var tokenResult = await accountService.GenerateEmailConfirmationTokenAsync(userId, ct);
+        var tokenResult = await accountService.GenerateEmailConfirmationTokenAsync(accountId, ct);
         if (tokenResult.IsSuccess)
         {
             // Decoupled delivery: raise a domain event instead of sending synchronously.
@@ -47,6 +47,6 @@ public sealed class RegisterCommandHandler(
 
         await profileRepository.AddAsync(profile, ct);
 
-        return Result<Guid>.Success(userId);
+        return Result<Guid>.Success(accountId);
     }
 }
