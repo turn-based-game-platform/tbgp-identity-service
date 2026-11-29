@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
 ### Changed
 
 - **A player is its account — one id** (breaking for a client): a profile is kept under its account's id, the `sub` of
