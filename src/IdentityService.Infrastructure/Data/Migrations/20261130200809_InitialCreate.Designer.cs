@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261127173908_InitialCreate")]
+    [Migration("20261130200809_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -861,6 +861,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("normalized_nickname")
                         .UseCollation("C");
+
+                    b.Property<DateTime?>("PasswordResetEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_reset_email_requested_at_utc");
 
                     b.Property<DateTime>("RegisteredAtUtc")
                         .HasColumnType("timestamp with time zone")

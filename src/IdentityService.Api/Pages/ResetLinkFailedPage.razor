@@ -1,0 +1,13 @@
+@* A reset link that sets nothing — forged, expired, used, or the account's sign-in changed since: one page for all. *@
+<AuthLayout Title="This link does not work">
+    <p class="alert" role="alert">
+        The link to set a new password is invalid, has expired or was used already.
+    </p>
+    <p><a href="@PageLinks.ToForgotPassword(ReturnUrl)">Ask for a new link</a></p>
+    <p><a href="@PageLinks.ToLogin(ReturnUrl)">Back to sign in</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>Where the reset leads back to: a local path, already checked (<see cref="ReturnUrls"/>).</summary>
+    [Parameter] public string? ReturnUrl { get; set; }
+}

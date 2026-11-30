@@ -31,6 +31,14 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
             Token = e.Token,
             ReturnUrl = e.ReturnUrl
         },
+        PasswordResetRequestedDomainEvent e => new PasswordResetRequestedEvent
+        {
+            UserId = e.AccountId,
+            Email = e.Email,
+            Token = e.Token,
+            ReturnUrl = e.ReturnUrl
+        },
+        PasswordResetDomainEvent e => new PasswordResetNoticeRequestedEvent { UserId = e.AccountId, Email = e.Email },
         _ => null
     };
 }

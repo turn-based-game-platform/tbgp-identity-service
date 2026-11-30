@@ -859,6 +859,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnName("normalized_nickname")
                         .UseCollation("C");
 
+                    b.Property<DateTime?>("PasswordResetEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_reset_email_requested_at_utc");
+
                     b.Property<DateTime>("RegisteredAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registered_at_utc");

@@ -73,6 +73,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
 
         builder.Property(x => x.IsAdmin).IsRequired();
         builder.Property(x => x.ConfirmationEmailRequestedAtUtc);
+        builder.Property(x => x.PasswordResetEmailRequestedAtUtc);
 
         builder.Property(x => x.IsDeleted).IsRequired().HasColumnName(IsDeletedColumn);
         builder.Property(x => x.DeletedAtUtc);

@@ -32,6 +32,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A forgotten password is reset by an emailed link:** "Forgot your password?" on the sign-in page asks for an address
+  and answers the same whatever it is; a confirmed account gets a link to its own page of a new password (with "Suggest a
+  password"), at most one email per account every half hour (`Auth:PasswordResetEmailCooldown` — the emails are a
+  provider's limited budget; a link sent before keeps working meanwhile). The link lives an hour
+  (`Auth:PasswordResetTokenLifetime`, a token provider of its own) and works once; a wrong one says nothing of the
+  account. The new password keeps the rule and is not the current one. The reset ends every sign-in of the account at once
+  — this service's own, the apps' tokens, their sessions and hub connections — lifts a lockout, leads on to the sign-in
+  and tells the account by a second email. The two emails are templates of their own (`Resend:Templates`:
+  `PasswordReset`, `PasswordResetNotice`); a new column of the player (the schema regenerated, as before the first
+  release).
 - **A player changes the password** on a page of this service, `/account/password`, signed in here (the sign-in's
   cookie, never an app's token; without it the browser is led to the sign-in and back): the current password, then a
   new one by the password rule and not the current one, with "Suggest a password". A wrong current password counts

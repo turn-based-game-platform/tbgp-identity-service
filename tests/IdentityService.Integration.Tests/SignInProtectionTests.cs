@@ -13,9 +13,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 /// <summary>
 /// The guards against guessing passwords and flooding: the account lockout (answered as a wrong password, so it
 /// reveals nothing), counted by the sign-in and the password change alike, the attempt limits per client address (429
-/// with <c>Retry-After</c> and a page — sign-in together with the password change, registration together with requests
-/// for the confirmation email again), and an unknown address costing a password hash like a known one. This fixture runs
-/// small limits; each test connects from its own address, so their attempts never add up.
+/// with <c>Retry-After</c> and a page — sign-in together with the password change and reset, registration together with
+/// requests for the confirmation email again and for a reset link), and an unknown address costing a password hash like a
+/// known one. This fixture runs small limits; each test connects from its own address, so their attempts never add up.
 /// </summary>
 [TestFixture]
 public sealed class SignInProtectionTests : IdentityIntegrationTestBase
@@ -136,6 +136,40 @@ public sealed class SignInProtectionTests : IdentityIntegrationTestBase
 
         var response = await RegisterAsync(client, UniqueEmail("third"));
 
+        await ShouldBeTooManyAttemptsAsync(response);
+    }
+
+    [Test]
+    public async Task ForgotPassword_ShouldShareTheRegistrationsLimit()
+    {
+        // Each sends an email to an address the visitor names: the same flood, the same limit.
+        var client = CreateClient(NextAddress());
+        (await RegisterAsync(client, UniqueEmail("first"))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await ForgotPasswordAsync(client, UniqueEmail("forgot"))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        var response = await ForgotPasswordAsync(client, UniqueEmail("forgot-again"));
+
+        await ShouldBeTooManyAttemptsAsync(response);
+    }
+
+    [Test]
+    public async Task ResetPassword_ShouldShareTheSignInLimit()
+    {
+        TestLog.Arrange($"a reset link, and {SignInLimit} refused passwords posted to it from one address");
+        var client = CreateClient(NextAddress());
+        var email = UniqueEmail("reset-limit");
+        await RegisterAndConfirmAsync(client, email);
+        (await ForgotPasswordAsync(client, email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasswordResetsAsync(email)).Single().Link;
+        for (var attempt = 0; attempt < SignInLimit; attempt++)
+        {
+            (await ResetPasswordAsync(client, link, Password)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        TestLog.Act("one more");
+        var response = await ResetPasswordAsync(client, link, NewPassword);
+
+        TestLog.Assert("429 with Retry-After and a page");
         await ShouldBeTooManyAttemptsAsync(response);
     }
 

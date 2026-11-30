@@ -1,14 +1,17 @@
 namespace TurnBasedGame.IdentityService.Application.Abstractions;
 
 /// <summary>
-/// Abstraction over outbound email delivery. Keeps the Application layer free of any
-/// SMTP/provider specifics. A real provider (Brevo HTTP API) is wired in Infrastructure
-/// without touching Application/Domain code.
+/// The emails this service sends, one method each: what an email carries is the caller's, how it is made and sent — the
+/// provider and its templates — is the implementation's (Infrastructure). A failed send throws, so its consumer retries it.
 /// </summary>
 public interface IEmailSender
 {
-    /// <summary>
-    /// Sends an email confirmation message carrying the given confirmation URL.
-    /// </summary>
+    /// <summary>The email confirmation message, carrying the given confirmation URL.</summary>
     Task SendConfirmationAsync(string email, string confirmationUrl, CancellationToken ct = default);
+
+    /// <summary>The password reset message, carrying the link that sets a new password.</summary>
+    Task SendPasswordResetAsync(string email, string resetUrl, CancellationToken ct = default);
+
+    /// <summary>The message that tells an account its password was reset, carrying where to start again if it was not its owner.</summary>
+    Task SendPasswordResetNoticeAsync(string email, string forgotPasswordUrl, CancellationToken ct = default);
 }

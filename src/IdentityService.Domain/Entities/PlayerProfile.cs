@@ -48,6 +48,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? ConfirmationEmailRequestedAtUtc { get; private set; }
 
     /// <summary>
+    /// When the last password reset email was requested for this account. At most one goes out within the cooldown
+    /// (<see cref="RequestPasswordReset"/>): anyone who knows an address could otherwise flood it.
+    /// </summary>
+    public DateTime? PasswordResetEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
     /// Whether the account is activated — until then other players do not see it at all (anyone can register an
     /// account under any name). The account system owns the fact (a confirmed e-mail); this copy, set once by
     /// <see cref="Activate"/> in the same transaction, lets a player list filter and index on the profile's own row.
@@ -170,6 +176,34 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         ConfirmationEmailRequestedAtUtc = nowUtc;
         AddDomainEvent(new EmailConfirmationRequestedDomainEvent(Id, email, token, returnUrl));
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Requests a password reset email for this account — refused within the cooldown, so the links already sent keep
+    /// working and the mailbox is not flooded. Raises <see cref="PasswordResetRequestedDomainEvent"/>, delivered through
+    /// the outbox; the request time is the state change it is saved with.
+    /// </summary>
+    public Result RequestPasswordReset(string email, string token, string? returnUrl, TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (PasswordResetEmailRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return DomainErrors.PlayerProfile.PasswordResetEmailCoolingDown(Id);
+        }
+
+        PasswordResetEmailRequestedAtUtc = nowUtc;
+        AddDomainEvent(new PasswordResetRequestedDomainEvent(Id, email, token, returnUrl));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Records that the account's password was reset by an emailed link: the account is told so at
+    /// <paramref name="email"/> (<see cref="PasswordResetDomainEvent"/>), and whatever it was signed in with elsewhere ends
+    /// (<see cref="CredentialsChanged"/>).
+    /// </summary>
+    public void PasswordReset(string email)
+    {
+        AddDomainEvent(new PasswordResetDomainEvent(Id, email));
+        CredentialsChanged();
     }
 
     /// <summary>

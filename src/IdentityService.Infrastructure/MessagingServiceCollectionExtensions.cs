@@ -9,10 +9,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure;
 public static class MessagingServiceCollectionExtensions
 {
     /// <summary>
-    /// Configures MassTransit with RabbitMQ and the EF Core transactional outbox
-    /// (Bus Outbox). Publishes <c>UserBannedEvent</c> via <c>IPublishEndpoint</c> and
-    /// self-consumes <c>EmailConfirmationRequestedEvent</c> to send the confirmation
-    /// email asynchronously (decoupled from registration). The broker is <c>RabbitMQ:Host</c>, required.
+    /// Configures MassTransit with RabbitMQ and the EF Core transactional outbox (Bus Outbox): the domain events go out
+    /// through it, and the service consumes its own email requests — the confirmation, the password reset and its notice
+    /// — to send them apart from the request that asked. The broker is <c>RabbitMQ:Host</c>, required.
     /// </summary>
     public static IServiceCollection AddIdentityMessaging(
         this IServiceCollection services,
@@ -20,7 +19,12 @@ public static class MessagingServiceCollectionExtensions
     {
         services.AddPlatformMassTransit<IdentityDbContext>(
             configuration,
-            cfg => cfg.AddConsumer<EmailConfirmationRequestedConsumer>());
+            cfg =>
+            {
+                cfg.AddConsumer<EmailConfirmationRequestedConsumer>();
+                cfg.AddConsumer<PasswordResetRequestedConsumer>();
+                cfg.AddConsumer<PasswordResetNoticeConsumer>();
+            });
 
         return services;
     }

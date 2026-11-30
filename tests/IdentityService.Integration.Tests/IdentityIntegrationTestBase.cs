@@ -281,7 +281,7 @@ public abstract class IdentityIntegrationTestBase
     /// The confirmation emails queued for an address, oldest first, as their outbox messages (no broker runs here,
     /// so they stay in the outbox). Each carries the link the email will hold, relative to this service.
     /// </summary>
-    protected async Task<IReadOnlyList<QueuedConfirmation>> QueuedConfirmationEmailsAsync(string email)
+    protected async Task<IReadOnlyList<QueuedLink>> QueuedConfirmationEmailsAsync(string email)
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
@@ -295,7 +295,7 @@ public abstract class IdentityIntegrationTestBase
         return bodies
             .Select(body => JsonDocument.Parse(body).RootElement.GetProperty("message").Deserialize<EmailConfirmationRequestedEvent>(options)!)
             .Where(message => message.Email == email)
-            .Select(message => new QueuedConfirmation(message.UserId, ConfirmationLink.For(string.Empty, message), message.ReturnUrl))
+            .Select(message => new QueuedLink(message.UserId, ConfirmationLink.For(string.Empty, message), message.ReturnUrl))
             .ToList();
     }
 
@@ -483,6 +483,30 @@ public abstract class IdentityIntegrationTestBase
         => SubmitFormAsync(client, "/account/password", "/account/password",
             ("currentPassword", currentPassword), ("newPassword", newPassword));
 
+    /// <summary>Submits the "forgot your password" page (with its anti-forgery token).</summary>
+    protected static Task<HttpResponseMessage> ForgotPasswordAsync(HttpClient client, string email, string? returnUrl = null)
+        => SubmitFormAsync(client, "/forgot-password", "/forgot-password", ("email", email), ("returnUrl", returnUrl));
+
+    /// <summary>
+    /// Opens an emailed reset link as a browser would, then submits its page with <paramref name="newPassword"/> — the
+    /// account, the token and the return address as the link carries them.
+    /// </summary>
+    protected static Task<HttpResponseMessage> ResetPasswordAsync(HttpClient client, string link, string newPassword)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri("http://localhost"), link).Query);
+        return SubmitFormAsync(client, link, "/reset-password",
+            ("userId", query["userId"]), ("token", query["token"]), ("returnUrl", query["returnUrl"]), ("newPassword", newPassword));
+    }
+
+    /// <summary>
+    /// The password reset emails queued for an address, oldest first, as their outbox messages — each with the link it
+    /// will hold, relative to this service.
+    /// </summary>
+    protected async Task<IReadOnlyList<QueuedLink>> QueuedPasswordResetsAsync(string email) =>
+        [.. (await OutboxEventsAsync<PasswordResetRequestedEvent>())
+            .Where(message => message.Email == email)
+            .Select(message => new QueuedLink(message.UserId, ResetLink.For(string.Empty, message), message.ReturnUrl))];
+
     /// <summary>The events of a type as they wait in the outbox (no broker runs here).</summary>
     protected async Task<List<TEvent>> OutboxEventsAsync<TEvent>()
         where TEvent : IntegrationEvent
@@ -491,6 +515,7 @@ public abstract class IdentityIntegrationTestBase
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var bodies = await db.Set<OutboxMessage>()
             .Where(m => m.MessageType.Contains(typeof(TEvent).Name))
+            .OrderBy(m => m.SequenceNumber)
             .Select(m => m.Body)
             .ToListAsync();
 
@@ -557,8 +582,8 @@ public abstract class IdentityIntegrationTestBase
             $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
     }
 
-    /// <summary>A confirmation email waiting in the outbox: its account, its link and the return address it carries.</summary>
-    protected sealed record QueuedConfirmation(Guid UserId, string Link, string? ReturnUrl);
+    /// <summary>An email with a link waiting in the outbox: its account, its link and the return address it carries.</summary>
+    protected sealed record QueuedLink(Guid UserId, string Link, string? ReturnUrl);
 
     protected sealed record TokenResponse(string access_token, string? refresh_token);
 

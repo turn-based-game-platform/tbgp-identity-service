@@ -93,6 +93,7 @@ try
 
     app.MapAuthEndpoints();
     app.MapRegistrationEndpoints();
+    app.MapPasswordResetEndpoints();
     app.MapAccountEndpoints();
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();

@@ -31,11 +31,20 @@ public sealed class AuthOptions
     public TimeSpan ConfirmationEmailCooldown { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// How long a confirmation link stays valid. It is the lifespan of ASP.NET Identity's data-protection token
-    /// provider, so it would apply to every token of that provider — email confirmation is the only one this
-    /// service issues.
+    /// How long a confirmation link stays valid. It is the lifespan of ASP.NET Identity's default data-protection token
+    /// provider, so it would apply to every token of that provider — the confirmation's is the only one it issues here
+    /// (the password reset has a provider of its own, <see cref="PasswordResetTokenLifetime"/>).
     /// </summary>
     public TimeSpan EmailConfirmationTokenLifetime { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>At most one password reset email per account within this period: anyone who knows an address could ask.</summary>
+    public TimeSpan PasswordResetEmailCooldown { get; init; }
+
+    /// <summary>
+    /// How long a password reset link stays valid — the lifespan of its own token provider, shorter than a confirmation
+    /// link's: the link opens the account. A reset kills it earlier (it changes the account's security stamp).
+    /// </summary>
+    public TimeSpan PasswordResetTokenLifetime { get; init; }
 
     /// <summary>
     /// How long an access token lives. Every service validates it on its own and never asks this one, so a ban or a
@@ -57,10 +66,16 @@ public sealed class AuthOptions
     /// </summary>
     public LockoutLimit Lockout { get; init; } = new();
 
-    /// <summary>Sign-in attempts per client address — the main guard against guessing passwords.</summary>
+    /// <summary>
+    /// Attempts at a password per client address — signing in, changing it and setting it by a reset link, together: the
+    /// main guard against guessing passwords.
+    /// </summary>
     public AttemptLimit SignInLimit { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) };
 
-    /// <summary>Registrations and requests for the confirmation email again, together, per client address.</summary>
+    /// <summary>
+    /// Registrations and requests for the confirmation email again and for a reset link, together, per client address:
+    /// each sends an email to an address the visitor names.
+    /// </summary>
     public AttemptLimit RegistrationLimit { get; init; } = new() { PermitLimit = 5, Window = TimeSpan.FromMinutes(15) };
 }
 

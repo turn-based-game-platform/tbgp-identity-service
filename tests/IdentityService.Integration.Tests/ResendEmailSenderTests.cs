@@ -54,6 +54,31 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
     }
 
+    [TestCase("password-reset", "resetUrl")]
+    [TestCase("password-reset-notice", "forgotPasswordUrl")]
+    public async Task AResetEmail_ShouldReachTheProvider_ByItsTemplate_AsItsContractSays(string template, string variable)
+    {
+        TestLog.Arrange("a player's address");
+        var email = UniqueEmail(template);
+
+        TestLog.Act($"the service sends the email of the template {template}");
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+            await (template == "password-reset" ? sender.SendPasswordResetAsync(email, Link) : sender.SendPasswordResetNoticeAsync(email, Link));
+        }
+
+        TestLog.Assert("the provider got one email by that template, its link in its one variable, as the contract says");
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["template"]!["id"]!.GetValue<string>().Should().Be(template);
+        body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal(variable);
+        body["template"]!["variables"]![variable]!.GetValue<string>().Should().Be(Link);
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
+    }
+
     [Test]
     public async Task AnEmailTheProviderRefuses_ShouldFailTheSend()
     {
@@ -116,6 +141,8 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("Resend:ApiKey", "", "Resend:ApiKey is required")]
     [TestCase("Resend:SenderEmail", "not-an-address", "Resend:SenderEmail must be an email address")]
     [TestCase("Resend:Templates:Confirmation", "", "Resend:Templates:Confirmation is required")]
+    [TestCase("Resend:Templates:PasswordReset", "", "Resend:Templates:PasswordReset is required")]
+    [TestCase("Resend:Templates:PasswordResetNotice", "", "Resend:Templates:PasswordResetNotice is required")]
     public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));

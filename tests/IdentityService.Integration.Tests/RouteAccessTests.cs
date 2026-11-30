@@ -23,6 +23,7 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
         open.Should().BeEquivalentTo(
             "GET /login", "POST /login",
             "GET /register", "POST /register", "GET /register/sent", "POST /resend-confirmation", "GET /confirm-email",
+            "GET /forgot-password", "POST /forgot-password", "GET /forgot-password/sent", "GET /reset-password", "POST /reset-password",
             "GET /health", "GET /ready", "GET /version");
     }
 

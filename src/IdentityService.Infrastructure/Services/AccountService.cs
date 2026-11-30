@@ -159,6 +159,53 @@ public sealed class AccountService(
         return Result<Guid>.Success(user.Id);
     }
 
+    public async Task<ConfirmedAccount?> FindConfirmedAccountAsync(string email, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        return user is { EmailConfirmed: true, Email: { } registered }
+            ? new ConfirmedAccount(user.Id, registered)
+            : null;
+    }
+
+    public async Task<string> GeneratePasswordResetTokenAsync(Guid userId, CancellationToken ct = default) =>
+        await userManager.GeneratePasswordResetTokenAsync(await FindAccountAsync(userId));
+
+    public async Task<bool> IsPasswordResetTokenValidAsync(Guid userId, string token, CancellationToken ct = default) =>
+        await userManager.FindByIdAsync(userId.ToString()) is { } user
+        && await userManager.VerifyUserTokenAsync(
+            user, userManager.Options.Tokens.PasswordResetTokenProvider, UserManager<IdentityUser<Guid>>.ResetPasswordTokenPurpose, token);
+
+    public async Task<Result> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default)
+    {
+        // The token first: before it holds, nothing about the account is said — not even whether a password is its own.
+        if (!await IsPasswordResetTokenValidAsync(userId, token, ct))
+        {
+            return DomainErrors.Account.InvalidResetLink();
+        }
+
+        var user = await FindAccountAsync(userId);
+        if (await userManager.CheckPasswordAsync(user, newPassword))
+        {
+            return DomainErrors.Account.PasswordUnchanged();
+        }
+
+        // Identity checks the token again, then keeps the new password under a new security stamp.
+        var result = await userManager.ResetPasswordAsync(user, token, newPassword);
+        if (result.Errors.Any(e => e.Code == userManager.ErrorDescriber.InvalidToken().Code))
+        {
+            return DomainErrors.Account.InvalidResetLink();
+        }
+
+        if (!result.Succeeded)
+        {
+            return Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
+        }
+
+        await userManager.ResetAccessFailedCountAsync(user);
+        await userManager.SetLockoutEndDateAsync(user, null);
+        return Result.Success();
+    }
+
     public async Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default) =>
         (await FindAccountAsync(userId)).Email
         ?? throw new InvalidOperationException($"The account {userId} of a player profile has no e-mail address.");

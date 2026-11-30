@@ -166,6 +166,18 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<ConfirmedAccount?> FindConfirmedAccountAsync(string email, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<string> GeneratePasswordResetTokenAsync(Guid userId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> IsPasswordResetTokenValidAsync(Guid userId, string token, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default)
             => throw new NotSupportedException();
 

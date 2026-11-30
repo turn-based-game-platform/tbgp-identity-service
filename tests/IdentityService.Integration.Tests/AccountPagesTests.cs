@@ -343,6 +343,9 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     [TestCase("/register")]
     [TestCase("/register/sent")]
     [TestCase("/confirm-email")]
+    [TestCase("/forgot-password")]
+    [TestCase("/forgot-password/sent")]
+    [TestCase("/reset-password")]
     public async Task Pages_ShouldEncodeTheReturnAddress(string page)
     {
         const string markup = "/\"><script>alert(1)</script>";

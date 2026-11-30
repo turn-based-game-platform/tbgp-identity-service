@@ -20,8 +20,8 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed) =>
-            new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true }))
+        app.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed, bool? reset) =>
+            new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true, Reset = reset == true }))
             .AllowAnonymous();
 
         app.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);

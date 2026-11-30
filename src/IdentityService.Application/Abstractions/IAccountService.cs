@@ -44,6 +44,25 @@ public interface IAccountService
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
 
+    /// <summary>The account behind an address whose e-mail is confirmed, if there is one.</summary>
+    Task<ConfirmedAccount?> FindConfirmedAccountAsync(string email, CancellationToken ct = default);
+
+    /// <summary>
+    /// A password reset token for the account — it lives its own lifetime, and dies with the account's security stamp
+    /// (a reset changes it), so a link works once.
+    /// </summary>
+    Task<string> GeneratePasswordResetTokenAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>Whether the token resets this account's password now: it exists, it is not expired, the stamp is the same.</summary>
+    Task<bool> IsPasswordResetTokenValidAsync(Guid userId, string token, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sets the account's password by a reset token, under a new security stamp — every sign-in of the account here ends,
+    /// and the token with it — and lifts a lockout: owning the mailbox proved the account. The new password may not be the
+    /// current one; a token that does not reset this account's password is <c>Account.InvalidResetLink</c>, checked first.
+    /// </summary>
+    Task<Result> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default);
+
     /// <summary>The account's e-mail address; the account must exist.</summary>
     Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default);
 
@@ -69,3 +88,6 @@ public interface IAccountService
 
 /// <summary>An account waiting for its email confirmation, with the address it registered.</summary>
 public sealed record UnconfirmedAccount(Guid UserId, string Email);
+
+/// <summary>An account whose e-mail is confirmed, with that address.</summary>
+public sealed record ConfirmedAccount(Guid UserId, string Email);

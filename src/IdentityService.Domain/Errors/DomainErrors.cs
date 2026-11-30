@@ -71,6 +71,10 @@ public static class DomainErrors
         public static Error ConfirmationEmailCoolingDown(Guid playerId) =>
             new("PlayerProfile.ConfirmationEmailCoolingDown", $"A confirmation email for player '{playerId}' was requested moments ago.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
+
+        public static Error PasswordResetEmailCoolingDown(Guid playerId) =>
+            new("PlayerProfile.PasswordResetEmailCoolingDown", $"A password reset email for player '{playerId}' was requested moments ago.",
+                new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
     }
 
     public static class Avatar
@@ -120,6 +124,16 @@ public static class DomainErrors
         public const string PasswordUnchangedCode = "Account.PasswordUnchanged";
 
         public const string PasswordUnchangedMessage = "The new password must differ from the current one.";
+
+        public static Error PasswordUnchanged() =>
+            new(PasswordUnchangedCode, PasswordUnchangedMessage, kind: DomainErrorKind.Validation);
+
+        /// <summary>
+        /// A password reset link that sets nothing — forged, expired, used, or the account's sign-in changed since: one
+        /// answer, which says nothing of the account behind it.
+        /// </summary>
+        public static Error InvalidResetLink() =>
+            new("Account.InvalidResetLink", "The link is invalid, expired or already used.", kind: DomainErrorKind.Validation);
 
         // A locked account is answered so too, as the sign-in answers it as a wrong password.
         public static Error CurrentPasswordWrong() =>

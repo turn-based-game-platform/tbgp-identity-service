@@ -7,9 +7,9 @@ using TurnBasedGame.IdentityService.Infrastructure.Logging;
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
 /// <summary>
-/// Resend transactional email sender backed by the official Resend .NET SDK. Sends the
-/// confirmation email using the Resend template <see cref="EmailTemplates.Confirmation"/> names and passes the
-/// confirmation URL as the <c>confirmationUrl</c> template variable.
+/// Resend transactional email sender backed by the official Resend .NET SDK. Each email is a Resend template named in
+/// <see cref="EmailTemplates"/>, filled with its variables: the confirmation email's <c>confirmationUrl</c>, the password
+/// reset's <c>resetUrl</c>, the reset notice's <c>forgotPasswordUrl</c>.
 /// </summary>
 public sealed class ResendEmailSender(
     IResend resend,
@@ -18,7 +18,16 @@ public sealed class ResendEmailSender(
 {
     private readonly ResendOptions _options = options.Value;
 
-    public async Task SendConfirmationAsync(string email, string confirmationUrl, CancellationToken ct = default)
+    public Task SendConfirmationAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
+        SendTemplateAsync(_options.Templates.Confirmation, email, "confirmationUrl", confirmationUrl, ct);
+
+    public Task SendPasswordResetAsync(string email, string resetUrl, CancellationToken ct = default) =>
+        SendTemplateAsync(_options.Templates.PasswordReset, email, "resetUrl", resetUrl, ct);
+
+    public Task SendPasswordResetNoticeAsync(string email, string forgotPasswordUrl, CancellationToken ct = default) =>
+        SendTemplateAsync(_options.Templates.PasswordResetNotice, email, "forgotPasswordUrl", forgotPasswordUrl, ct);
+
+    private async Task SendTemplateAsync(string template, string email, string variable, string value, CancellationToken ct)
     {
         var message = new EmailMessage
         {
@@ -30,30 +39,27 @@ public sealed class ResendEmailSender(
             To = [email],
             Template = new EmailMessageTemplate
             {
-                TemplateId = _options.Templates.Confirmation,
-                Variables = new Dictionary<string, object>
-                {
-                    ["confirmationUrl"] = confirmationUrl
-                }
+                TemplateId = template,
+                Variables = new Dictionary<string, object> { [variable] = value }
             }
         };
 
-        var response = await SendAsync(message, ct);
+        var response = await SendAsync(template, message, ct);
 
         if (!response.Success)
         {
             // A connection refused or broken brings no answer at all: the provider did not answer, it refused nothing.
             if (NoAnswer(response.Exception))
             {
-                IdentityLog.ProviderUnavailable(logger, response.Exception!.Message);
-                throw new InvalidOperationException("Resend could not be reached for the confirmation email.", response.Exception);
+                IdentityLog.ProviderUnavailable(logger, template, response.Exception!.Message);
+                throw new InvalidOperationException($"Resend could not be reached for the email {template}.", response.Exception);
             }
 
-            IdentityLog.ProviderRefused(logger, response.Exception?.Message);
-            throw new InvalidOperationException("Resend failed to send the confirmation email.", response.Exception);
+            IdentityLog.ProviderRefused(logger, template, response.Exception?.Message);
+            throw new InvalidOperationException($"Resend failed to send the email {template}.", response.Exception);
         }
 
-        IdentityLog.ProviderAccepted(logger, response.Content);
+        IdentityLog.ProviderAccepted(logger, template, response.Content);
     }
 
     /// <summary>Whether a failed call got no answer — a transport failure, which carries no HTTP status.</summary>
@@ -72,7 +78,7 @@ public sealed class ResendEmailSender(
 
     // The SDK reports a failed call in its response, but lets its client's timeout through as a cancellation: told
     // apart from a cancelled request, it is a provider that did not answer, and the send fails as such (retried).
-    private async Task<ResendResponse<Guid>> SendAsync(EmailMessage message, CancellationToken ct)
+    private async Task<ResendResponse<Guid>> SendAsync(string template, EmailMessage message, CancellationToken ct)
     {
         try
         {
@@ -80,8 +86,8 @@ public sealed class ResendEmailSender(
         }
         catch (TaskCanceledException cancelled) when (cancelled.InnerException is TimeoutException timeout && !ct.IsCancellationRequested)
         {
-            IdentityLog.ProviderUnavailable(logger, timeout.Message);
-            throw new TimeoutException($"Resend did not answer the confirmation email within {_options.Timeout}.", cancelled);
+            IdentityLog.ProviderUnavailable(logger, template, timeout.Message);
+            throw new TimeoutException($"Resend did not answer the email {template} within {_options.Timeout}.", cancelled);
         }
     }
 }

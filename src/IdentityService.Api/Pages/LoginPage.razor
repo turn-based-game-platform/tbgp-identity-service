@@ -3,6 +3,10 @@
     {
         <p class="notice" role="status">Your email is confirmed. Sign in to continue.</p>
     }
+    @if (Reset)
+    {
+        <p class="notice" role="status">Your password is reset. Sign in with the new one.</p>
+    }
     @if (Error is not null)
     {
         <p class="alert" role="alert">@Error</p>
@@ -23,6 +27,7 @@
         <input id="password" type="password" name="password" required autocomplete="current-password" />
         <button type="submit">Sign in</button>
     </form>
+    <p><a href="@PageLinks.ToForgotPassword(ReturnUrl)">Forgot your password?</a></p>
     <p>No account yet? <a href="@PageLinks.ToRegister(ReturnUrl)">Register</a></p>
 </AuthLayout>
 
@@ -39,4 +44,7 @@
 
     /// <summary>The player has just confirmed their email.</summary>
     [Parameter] public bool Confirmed { get; set; }
+
+    /// <summary>The player has just set a new password by an emailed link.</summary>
+    [Parameter] public bool Reset { get; set; }
 }
