@@ -41,7 +41,7 @@ public partial class InitialCreate : Migration
                 password_hash = table.Column<string>(type: "text", nullable: true),
                 security_stamp = table.Column<string>(type: "text", nullable: true),
                 concurrency_stamp = table.Column<string>(type: "text", nullable: true),
-                phone_number = table.Column<string>(type: "text", nullable: true),
+                phone_number = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
                 phone_number_confirmed = table.Column<bool>(type: "boolean", nullable: false),
                 two_factor_enabled = table.Column<bool>(type: "boolean", nullable: false),
                 lockout_end = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
@@ -197,8 +197,8 @@ public partial class InitialCreate : Migration
             name: "asp_net_user_logins",
             columns: table => new
             {
-                login_provider = table.Column<string>(type: "text", nullable: false),
-                provider_key = table.Column<string>(type: "text", nullable: false),
+                login_provider = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                provider_key = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                 provider_display_name = table.Column<string>(type: "text", nullable: true),
                 user_id = table.Column<Guid>(type: "uuid", nullable: false)
             },
@@ -207,6 +207,25 @@ public partial class InitialCreate : Migration
                 table.PrimaryKey("pk_asp_net_user_logins", x => new { x.login_provider, x.provider_key });
                 table.ForeignKey(
                     name: "fk_asp_net_user_logins_asp_net_users_user_id",
+                    column: x => x.user_id,
+                    principalTable: "asp_net_users",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "asp_net_user_passkeys",
+            columns: table => new
+            {
+                credential_id = table.Column<byte[]>(type: "bytea", maxLength: 1024, nullable: false),
+                user_id = table.Column<Guid>(type: "uuid", nullable: false),
+                data = table.Column<string>(type: "jsonb", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_asp_net_user_passkeys", x => x.credential_id);
+                table.ForeignKey(
+                    name: "fk_asp_net_user_passkeys_asp_net_users_user_id",
                     column: x => x.user_id,
                     principalTable: "asp_net_users",
                     principalColumn: "id",
@@ -242,8 +261,8 @@ public partial class InitialCreate : Migration
             columns: table => new
             {
                 user_id = table.Column<Guid>(type: "uuid", nullable: false),
-                login_provider = table.Column<string>(type: "text", nullable: false),
-                name = table.Column<string>(type: "text", nullable: false),
+                login_provider = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                name = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                 value = table.Column<string>(type: "text", nullable: true)
             },
             constraints: table =>
@@ -276,6 +295,8 @@ public partial class InitialCreate : Migration
                 confirmation_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 password_reset_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 email_change_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                passkey_change_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                passkey_change_request_id = table.Column<Guid>(type: "uuid", nullable: true),
                 is_activated = table.Column<bool>(type: "boolean", nullable: false),
                 is_deleted = table.Column<bool>(type: "boolean", nullable: false),
                 deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -420,6 +441,11 @@ public partial class InitialCreate : Migration
         migrationBuilder.CreateIndex(
             name: "ix_asp_net_user_logins_user_id",
             table: "asp_net_user_logins",
+            column: "user_id");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_asp_net_user_passkeys_user_id",
+            table: "asp_net_user_passkeys",
             column: "user_id");
 
         migrationBuilder.CreateIndex(
@@ -585,6 +611,9 @@ public partial class InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "asp_net_user_logins");
+
+        migrationBuilder.DropTable(
+            name: "asp_net_user_passkeys");
 
         migrationBuilder.DropTable(
             name: "asp_net_user_roles");

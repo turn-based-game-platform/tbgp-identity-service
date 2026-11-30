@@ -1,0 +1,114 @@
+using System.Buffers.Binary;
+using System.Buffers.Text;
+using System.Formats.Cbor;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace TurnBasedGame.IdentityService.Integration.Tests;
+
+/// <summary>
+/// A passkey authenticator in software — the device's and the browser's part of a WebAuthn ceremony, played by the test:
+/// it makes an ES256 key for the options the service gives (attestation "none", the person verified) and answers as
+/// <c>navigator.credentials.create()</c> would, serialized as a browser serializes it. The service's part is real.
+/// </summary>
+public sealed class SoftwareAuthenticator : IDisposable
+{
+    private const byte UserPresent = 0x01;
+    private const byte UserVerified = 0x04;
+    private const byte AttestedCredentialData = 0x40;
+
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    /// <summary>The key's credential id.</summary>
+    public byte[] CredentialId { get; } = RandomNumberGenerator.GetBytes(16);
+
+    /// <summary>The key's id as the service names it — base64url.</summary>
+    public string Id => Base64Url.EncodeToString(CredentialId);
+
+    /// <summary>
+    /// What <c>navigator.credentials.create()</c> returns for <paramref name="optionsJson"/> (the service's creation
+    /// options), as JSON, made on a page of <paramref name="origin"/>.
+    /// </summary>
+    public string Create(string optionsJson, string origin)
+    {
+        var options = JsonNode.Parse(optionsJson)!;
+        var clientData = ClientData("webauthn.create", options["challenge"]!.GetValue<string>(), origin);
+        var authenticatorData = AuthenticatorData(options["rp"]!["id"]!.GetValue<string>(), attested: true);
+
+        // The attestation object, its keys in CTAP2's canonical order: "fmt", "attStmt", "authData".
+        var attestation = new CborWriter(CborConformanceMode.Lax);
+        attestation.WriteStartMap(3);
+        attestation.WriteTextString("fmt");
+        attestation.WriteTextString("none");
+        attestation.WriteTextString("attStmt");
+        attestation.WriteStartMap(0);
+        attestation.WriteEndMap();
+        attestation.WriteTextString("authData");
+        attestation.WriteByteString(authenticatorData);
+        attestation.WriteEndMap();
+
+        return JsonSerializer.Serialize(new
+        {
+            id = Id,
+            rawId = Id,
+            type = "public-key",
+            response = new
+            {
+                clientDataJSON = Base64Url.EncodeToString(clientData),
+                attestationObject = Base64Url.EncodeToString(attestation.Encode()),
+                transports = new[] { "internal" }
+            },
+            clientExtensionResults = new { },
+            authenticatorAttachment = "platform"
+        });
+    }
+
+    public void Dispose() => _key.Dispose();
+
+    private static byte[] ClientData(string type, string challenge, string origin) =>
+        JsonSerializer.SerializeToUtf8Bytes(new { type, challenge, origin, crossOrigin = false });
+
+    /// <summary>The authenticator data: the RP id's hash, the flags, the sign count and, for a new key, the key itself.</summary>
+    private byte[] AuthenticatorData(string rpId, bool attested)
+    {
+        using var data = new MemoryStream();
+        data.Write(SHA256.HashData(Encoding.UTF8.GetBytes(rpId)));
+        data.WriteByte((byte)(UserPresent | UserVerified | (attested ? AttestedCredentialData : 0)));
+        Span<byte> signCount = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(signCount, 0);
+        data.Write(signCount);
+        if (attested)
+        {
+            data.Write(new byte[16]); // the AAGUID: none — the device stays unnamed
+            Span<byte> idLength = stackalloc byte[2];
+            BinaryPrimitives.WriteUInt16BigEndian(idLength, (ushort)CredentialId.Length);
+            data.Write(idLength);
+            data.Write(CredentialId);
+            data.Write(PublicKey());
+        }
+
+        return data.ToArray();
+    }
+
+    /// <summary>The public key as COSE: EC2, ES256, P-256 — its keys in CTAP2's canonical order.</summary>
+    private byte[] PublicKey()
+    {
+        var point = _key.ExportParameters(includePrivateParameters: false).Q;
+        var cose = new CborWriter(CborConformanceMode.Lax);
+        cose.WriteStartMap(5);
+        cose.WriteInt32(1);
+        cose.WriteInt32(2);
+        cose.WriteInt32(3);
+        cose.WriteInt32(-7);
+        cose.WriteInt32(-1);
+        cose.WriteInt32(1);
+        cose.WriteInt32(-2);
+        cose.WriteByteString(point.X!);
+        cose.WriteInt32(-3);
+        cose.WriteByteString(point.Y!);
+        cose.WriteEndMap();
+        return cose.Encode();
+    }
+}

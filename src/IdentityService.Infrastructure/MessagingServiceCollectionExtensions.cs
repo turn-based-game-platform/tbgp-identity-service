@@ -11,7 +11,8 @@ public static class MessagingServiceCollectionExtensions
     /// <summary>
     /// Configures MassTransit with RabbitMQ and the EF Core transactional outbox (Bus Outbox): the domain events go out
     /// through it, and the service consumes its own email requests — the confirmation, the password reset and its notice,
-    /// the e-mail change's link and its notice — to send them apart from the request that asked. The broker is
+    /// the e-mail change's link and its notice, the links changing the passkeys — to send them apart from the request
+    /// that asked. The broker is
     /// <c>RabbitMQ:Host</c>, required.
     /// </summary>
     public static IServiceCollection AddIdentityMessaging(
@@ -27,6 +28,8 @@ public static class MessagingServiceCollectionExtensions
                 cfg.AddConsumer<PasswordResetNoticeConsumer>();
                 cfg.AddConsumer<EmailChangeRequestedConsumer>();
                 cfg.AddConsumer<EmailChangeNoticeConsumer>();
+                cfg.AddConsumer<PasskeyAdditionRequestedConsumer>();
+                cfg.AddConsumer<PasskeyRemovalRequestedConsumer>();
             });
 
         return services;

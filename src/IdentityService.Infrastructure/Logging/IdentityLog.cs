@@ -25,6 +25,9 @@ internal static partial class IdentityLog
     [LoggerMessage(Level = LogLevel.Information, Message = "E-mail change notice sent for user {TargetUserId}")]
     public static partial void EmailChangeNoticeSent(ILogger logger, Guid targetUserId);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Passkey change link sent for user {TargetUserId}")]
+    public static partial void PasskeyChangeEmailSent(ILogger logger, Guid targetUserId);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "The email provider accepted the email {Template} {ProviderEmailId}")]
     public static partial void ProviderAccepted(ILogger logger, string template, Guid providerEmailId);
 

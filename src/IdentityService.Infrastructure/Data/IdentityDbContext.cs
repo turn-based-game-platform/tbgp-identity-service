@@ -24,6 +24,13 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
     /// <summary>The Data Protection keys, each encrypted under the key ring's certificate (<see cref="Auth.KeyRing"/>).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    /// <summary>
+    /// The version of Identity's schema this context holds — the one with the passkeys' table. Identity reads it from the
+    /// application's options (<c>IdentityOptions.Stores</c>), so whatever builds the model gives it there: the service's
+    /// registration and the design-time factory alike.
+    /// </summary>
+    public static readonly Version IdentitySchema = IdentitySchemaVersions.Version3;
+
     public IdentityDbContext(DbContextOptions<IdentityDbContext> options) : base(options) { }
 
     protected override void OnModelCreating(ModelBuilder builder)

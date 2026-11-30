@@ -95,6 +95,7 @@ try
     app.MapRegistrationEndpoints();
     app.MapPasswordResetEndpoints();
     app.MapAccountEndpoints();
+    app.MapSecurityEndpoints();
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();
     app.MapPlatformVersion("identity-service");

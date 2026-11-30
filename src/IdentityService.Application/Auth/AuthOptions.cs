@@ -43,6 +43,12 @@ public sealed class AuthOptions
     /// </summary>
     public TimeSpan EmailChangeEmailCooldown { get; init; }
 
+    /// <summary>
+    /// At most one link changing an account's passkeys within this period — the emails go to the account's own address, so
+    /// it stays short: only a flood is held back.
+    /// </summary>
+    public TimeSpan PasskeyChangeEmailCooldown { get; init; }
+
     /// <summary>At most one password reset email per account within this period: anyone who knows an address could ask.</summary>
     public TimeSpan PasswordResetEmailCooldown { get; init; }
 

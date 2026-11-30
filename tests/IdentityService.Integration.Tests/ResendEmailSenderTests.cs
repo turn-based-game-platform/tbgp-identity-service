@@ -58,6 +58,8 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("password-reset-notice", "forgotPasswordUrl")]
     [TestCase("email-change-confirmation", "confirmationUrl")]
     [TestCase("email-change-notice", "newEmail")]
+    [TestCase("passkey-addition", "confirmationUrl")]
+    [TestCase("passkey-removal", "confirmationUrl")]
     public async Task AnAccountsEmail_ShouldReachTheProvider_ByItsTemplate_AsItsContractSays(string template, string variable)
     {
         TestLog.Arrange("a player's address");
@@ -72,7 +74,9 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
                 "password-reset" => sender.SendPasswordResetAsync(email, Link),
                 "password-reset-notice" => sender.SendPasswordResetNoticeAsync(email, Link),
                 "email-change-confirmation" => sender.SendEmailChangeAsync(email, Link),
-                _ => sender.SendEmailChangeNoticeAsync(email, Link)
+                "email-change-notice" => sender.SendEmailChangeNoticeAsync(email, Link),
+                "passkey-addition" => sender.SendPasskeyAdditionAsync(email, Link),
+                _ => sender.SendPasskeyRemovalAsync(email, Link)
             });
         }
 
@@ -153,6 +157,8 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("Resend:Templates:PasswordResetNotice", "", "Resend:Templates:PasswordResetNotice is required")]
     [TestCase("Resend:Templates:EmailChange", "", "Resend:Templates:EmailChange is required")]
     [TestCase("Resend:Templates:EmailChangeNotice", "", "Resend:Templates:EmailChangeNotice is required")]
+    [TestCase("Resend:Templates:PasskeyAddition", "", "Resend:Templates:PasskeyAddition is required")]
+    [TestCase("Resend:Templates:PasskeyRemoval", "", "Resend:Templates:PasskeyRemoval is required")]
     public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));

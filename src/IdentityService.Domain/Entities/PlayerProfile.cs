@@ -60,6 +60,18 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? EmailChangeEmailRequestedAtUtc { get; private set; }
 
     /// <summary>
+    /// When the account last asked to change its passkeys — at most one email within the cooldown
+    /// (<see cref="RequestPasskeyAddition"/>, <see cref="RequestPasskeyRemoval"/>).
+    /// </summary>
+    public DateTime? PasskeyChangeRequestedAtUtc { get; private set; }
+
+    /// <summary>
+    /// The change of the passkeys asked and not done yet — the one an emailed link may carry out: a new request replaces it
+    /// (the earlier link stops working), and carrying it out ends it (the link works once).
+    /// </summary>
+    public Guid? PasskeyChangeRequestId { get; private set; }
+
+    /// <summary>
     /// Whether the account is activated — until then other players do not see it at all (anyone can register an
     /// account under any name). The account system owns the fact (a confirmed e-mail); this copy, set once by
     /// <see cref="Activate"/> in the same transaction, lets a player list filter and index on the profile's own row.
@@ -243,6 +255,62 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     {
         AddDomainEvent(new EmailChangedDomainEvent(Id, previousEmail, EmailAddresses.Masked(newEmail)));
         CredentialsChanged();
+    }
+
+    /// <summary>
+    /// Asks to add a passkey: the request <paramref name="requestId"/> becomes the one a link may carry out, and the link
+    /// goes to the account's address (<see cref="PasskeyAdditionRequestedDomainEvent"/>) — refused within the cooldown.
+    /// </summary>
+    public Result RequestPasskeyAddition(Guid requestId, string email, string token, TimeSpan cooldown, DateTime nowUtc)
+    {
+        var started = StartPasskeyChange(requestId, cooldown, nowUtc);
+        if (started.IsSuccess)
+        {
+            AddDomainEvent(new PasskeyAdditionRequestedDomainEvent(Id, email, token));
+        }
+
+        return started;
+    }
+
+    /// <summary>
+    /// Asks to remove the passkey <paramref name="passkeyId"/>: the request <paramref name="requestId"/> becomes the one a
+    /// link may carry out, and the link goes to the account's address (<see cref="PasskeyRemovalRequestedDomainEvent"/>) —
+    /// refused within the cooldown.
+    /// </summary>
+    public Result RequestPasskeyRemoval(Guid requestId, string email, string passkeyId, string token, TimeSpan cooldown, DateTime nowUtc)
+    {
+        var started = StartPasskeyChange(requestId, cooldown, nowUtc);
+        if (started.IsSuccess)
+        {
+            AddDomainEvent(new PasskeyRemovalRequestedDomainEvent(Id, email, passkeyId, token));
+        }
+
+        return started;
+    }
+
+    /// <summary>Records that the asked passkey was added: the request is carried out, its link works no more.</summary>
+    public void PasskeyAdded() => PasskeyChangeRequestId = null;
+
+    /// <summary>
+    /// Records that the asked passkey was removed: the request is carried out, and whatever the account was signed in with
+    /// elsewhere ends (<see cref="CredentialsChanged"/>) — the key may have been someone else's.
+    /// </summary>
+    public void PasskeyRemoved()
+    {
+        PasskeyChangeRequestId = null;
+        CredentialsChanged();
+    }
+
+    private Result StartPasskeyChange(Guid requestId, TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (PasskeyChangeRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return DomainErrors.Account.PasskeyChangeCoolingDown();
+        }
+
+        PasskeyChangeRequestedAtUtc = nowUtc;
+        PasskeyChangeRequestId = requestId;
+        return Result.Success();
     }
 
     private Result StartEmailChange(TimeSpan cooldown, DateTime nowUtc)

@@ -20,6 +20,24 @@ public static class PageLinks
     /// <summary>The page the emailed link to a new address opens, for the person signed in here with that account.</summary>
     public const string ConfirmEmailChange = "/account/email/confirm";
 
+    /// <summary>The page of one's own passkeys, for the person signed in here.</summary>
+    public const string AccountSecurity = "/account/security";
+
+    /// <summary>Asks for the link that adds a passkey (a form of the security page).</summary>
+    public const string AskToAddPasskey = "/account/security/passkeys/ask-to-add";
+
+    /// <summary>Asks for the link that removes a passkey (a form of the security page).</summary>
+    public const string AskToRemovePasskey = "/account/security/passkeys/ask-to-remove";
+
+    /// <summary>The page the emailed link to add a passkey opens: the key is made there.</summary>
+    public const string AddPasskey = "/account/security/passkeys/add";
+
+    /// <summary>The options of a new key, for the add page's script.</summary>
+    public const string PasskeyCreationOptions = "/account/security/passkeys/creation-options";
+
+    /// <summary>The page the emailed link to remove a passkey opens.</summary>
+    public const string RemovePasskey = "/account/security/passkeys/remove";
+
     public const string ForgotPassword = "/forgot-password";
     public const string ForgotPasswordSent = "/forgot-password/sent";
 
@@ -48,6 +66,10 @@ public static class PageLinks
 
     public static string ToChangeEmail(bool sent = false, bool changed = false) =>
         With(ChangeEmail, ("sent", sent ? "true" : null), ("changed", changed ? "true" : null));
+
+    /// <summary>The security page, telling what just happened (<see cref="SecurityNotice"/>), if anything.</summary>
+    public static string ToAccountSecurity(SecurityNotice? notice = null) =>
+        With(AccountSecurity, ("notice", notice?.ToString()));
 
     private static string With(string path, params (string Name, string? Value)[] query)
     {

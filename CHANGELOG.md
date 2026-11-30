@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Passkeys on the account's security page** (`/account/security`, signed in here): the account's keys with their names
+  and when each was added, at most 20. Adding a key and removing one are each confirmed by a link emailed to the account's
+  address (`Resend:Templates`: `PasskeyAddition`, `PasskeyRemoval`), which works signed in to the same account: the
+  adding link's page has the device make the key (the platform's built-in WebAuthn ceremony, from the account pages'
+  script), the removing link's page removes it by its button. One request at a time — a new one stops the earlier link,
+  a done one its own — and one such email a minute (`Auth:PasskeyChangeEmailCooldown`). A key is made findable by the
+  device itself, the person verified on it, and no attestation is asked; the account keeps its public key, id, name,
+  dates, sign count and flags — never the raw registration, which may name the device. Removing a key ends every other
+  sign-in of the account at once, as a password change does; adding one leaves them. The account system's schema gains
+  its passkeys' table and the player two columns (the schema regenerated, as before the first release).
 - **A player changes the e-mail address** on a page of this service, `/account/email`, signed in here: the current
   password, then the new address, to which a link goes — another account's address is answered alike and gets nothing,
   and an account gets one such link every half hour, whatever the address (`Auth:EmailChangeEmailCooldown`: the emails

@@ -4,7 +4,7 @@ namespace TurnBasedGame.IdentityService.Application.Logging;
 
 /// <summary>
 /// The business events of an account, for operations (source-generated, <c>[LoggerMessage]</c>): a ban, its lifting, a
-/// deactivation, a reactivation, the admin role granted or taken, a password changed or reset, an e-mail address changed. A line names its target by the account's id (a
+/// deactivation, a reactivation, the admin role granted or taken, a password changed or reset, an e-mail address changed, a passkey added or removed. A line names its target by the account's id (a
 /// player's id is its account's); who acted is the request's own <c>UserId</c>, which the platform's log enricher adds
 /// to every line of a request — so the target is never named <c>UserId</c>; that the command went through is the
 /// platform's own line (<c>LoggingBehavior</c>). The ban reason is an admin's free text, kept on the profile and shown
@@ -43,4 +43,10 @@ public static partial class AccountLog
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} changed its e-mail address")]
     public static partial void EmailChanged(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} added a passkey")]
+    public static partial void PasskeyAdded(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} removed a passkey")]
+    public static partial void PasskeyRemoved(ILogger logger, Guid targetUserId);
 }

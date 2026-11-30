@@ -73,6 +73,10 @@ variables. A missing or invalid value stops the start, naming the key.
 | `GET`/`POST` | `/account/password` | Signed in here (page: the sign-in cookie, never an app's token; POST limited with the sign-in; lockout) |
 | `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST limited with the sign-in; lockout) |
 | `GET`/`POST` | `/account/email/confirm?email=&token=` | Signed in here, to the link's account (the emailed link: the button changes the address; POST limited with the sign-in) |
+| `GET` | `/account/security` | Signed in here (page: the account's passkeys) |
+| `POST` | `/account/security/passkeys/ask-to-add`, `/ask-to-remove` | Signed in here (an emailed link to the account's address; limited with `/register`) |
+| `GET`/`POST` | `/account/security/passkeys/add?token=`, `/remove?id=&token=` | Signed in here, to the link's account (the emailed links' pages; limited with the sign-in) |
+| `POST` | `/account/security/passkeys/creation-options` | Signed in here (a new key's options for the add page's script) |
 | `GET`/`POST` | `/forgot-password` | Anonymous (page; the same answer for any address; POST limited with `/register`) |
 | `GET` | `/forgot-password/sent` | Anonymous (page: "check your email") |
 | `GET`/`POST` | `/reset-password?userId=&token=&returnUrl=` | Anonymous (the emailed link: a new password; POST limited with the sign-in) |
@@ -131,7 +135,11 @@ variables. A missing or invalid value stops the start, naming the key.
   link goes to the new address — another account's address is answered alike and gets nothing, one link per account in
   half an hour (`Auth:EmailChangeEmailCooldown`) — and the address changes when the link's page is confirmed, signed in
   to the same account; the change ends every other sign-in the same way and tells the previous address, the new one
-  masked. An account's name is its id, never its address, so the address lives in one place.
+  masked. An account's name is its id, never its address, so the address lives in one place. Passkeys (ASP.NET Core
+  Identity's own WebAuthn) are kept on `/account/security`, at most 20: adding and removing one are each confirmed by a
+  link emailed to the account's address, working signed in to the same account; the device makes a findable key, the
+  person verified, no attestation asked, and the raw registration is not kept; removing a key ends the account's other
+  sign-ins.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display

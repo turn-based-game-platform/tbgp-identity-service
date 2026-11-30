@@ -46,6 +46,14 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
             Email = e.PreviousEmail,
             MaskedNewEmail = e.MaskedNewEmail
         },
+        PasskeyAdditionRequestedDomainEvent e => new PasskeyAdditionRequestedEvent { UserId = e.AccountId, Email = e.Email, Token = e.Token },
+        PasskeyRemovalRequestedDomainEvent e => new PasskeyRemovalRequestedEvent
+        {
+            UserId = e.AccountId,
+            Email = e.Email,
+            PasskeyId = e.PasskeyId,
+            Token = e.Token
+        },
         _ => null
     };
 }

@@ -62,7 +62,10 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
 
         pages.Select(route => route.Route).Should().BeEquivalentTo(
             "GET /account/password", "POST /account/password",
-            "GET /account/email", "POST /account/email", "GET /account/email/confirm", "POST /account/email/confirm");
+            "GET /account/email", "POST /account/email", "GET /account/email/confirm", "POST /account/email/confirm",
+            "GET /account/security", "POST /account/security/passkeys/ask-to-add", "POST /account/security/passkeys/ask-to-remove",
+            "GET /account/security/passkeys/add", "POST /account/security/passkeys/add", "POST /account/security/passkeys/creation-options",
+            "GET /account/security/passkeys/remove", "POST /account/security/passkeys/remove");
         pages.Where(route => route.Anonymous || !route.Policies.Contains(IdentityPolicies.SignedInHere))
             .Select(route => route.Route)
             .ShouldBeNone();

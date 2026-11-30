@@ -104,7 +104,7 @@ public abstract class IdentityIntegrationTestBase
                 // Where a sign-in without a return address lands (the player app), and this service's own public address —
                 // the test server's, local and plain http: the deployment's environment.
                 builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
-                builder.UseSetting("Auth:PublicAddress", "http://localhost");
+                builder.UseSetting("Auth:PublicAddress", Origin);
 
                 // The keys of the tokens, made for this run in memory.
                 builder.UseSetting("Auth:Keys:Signing", SigningKey);
@@ -271,10 +271,63 @@ public abstract class IdentityIntegrationTestBase
         pageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var token = ExtractAntiforgeryToken(await pageResponse.Content.ReadAsStringAsync());
 
-        return await client.PostAsync(action, new FormUrlEncodedContent(
-            fields.Where(f => f.Value is not null)
-                .Select(f => new KeyValuePair<string, string>(f.Name, f.Value!))
-                .Append(new KeyValuePair<string, string>("__RequestVerificationToken", token))));
+        // A browser names the page's origin on every form it posts; a passkey's ceremony checks it.
+        using var post = new HttpRequestMessage(HttpMethod.Post, action)
+        {
+            Content = new FormUrlEncodedContent(
+                fields.Where(f => f.Value is not null)
+                    .Select(f => new KeyValuePair<string, string>(f.Name, f.Value!))
+                    .Append(new KeyValuePair<string, string>("__RequestVerificationToken", token))),
+            Headers = { { "Origin", Origin } }
+        };
+        return await client.SendAsync(post);
+    }
+
+    /// <summary>The origin of this service's pages in the tests — its public address.</summary>
+    protected const string Origin = "http://localhost";
+
+    /// <summary>
+    /// Adds a passkey to the account <paramref name="client"/> is signed in here with, as a person would: asks for the
+    /// link, opens the emailed link, has <paramref name="device"/> make the key for the options the page fetches, and posts
+    /// it. Returns the last response — a redirect to the security page when the key was added.
+    /// </summary>
+    protected async Task<HttpResponseMessage> AddPasskeyAsync(
+        HttpClient client, string email, SoftwareAuthenticator device, string? name = null, string origin = Origin)
+    {
+        (await SubmitFormAsync(client, "/account/security", "/account/security/passkeys/ask-to-add"))
+            .StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return await AddPasskeyByLinkAsync(client, (await QueuedPasskeyAdditionsAsync(email))[^1], device, name, origin);
+    }
+
+    /// <summary>Opens an emailed link to add a passkey, has <paramref name="device"/> make the key, and posts it.</summary>
+    protected static async Task<HttpResponseMessage> AddPasskeyByLinkAsync(
+        HttpClient client, string link, SoftwareAuthenticator device, string? name = null, string origin = Origin)
+    {
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query)["token"];
+        var options = await SubmitFormAsync(client, link, "/account/security/passkeys/creation-options", ("token", token));
+        options.StatusCode.Should().Be(HttpStatusCode.OK, await options.Content.ReadAsStringAsync());
+        var credential = device.Create(await options.Content.ReadAsStringAsync(), origin);
+        return await SubmitFormAsync(client, link, "/account/security/passkeys/add",
+            ("token", token), ("name", name), ("credentialJson", credential));
+    }
+
+    /// <summary>The links to add a passkey emailed to an address, oldest first — each relative to this service.</summary>
+    protected async Task<IReadOnlyList<string>> QueuedPasskeyAdditionsAsync(string email) =>
+        [.. (await OutboxEventsAsync<PasskeyAdditionRequestedEvent>())
+            .Where(message => message.Email == email)
+            .Select(message => PasskeyChangeLink.ToAdd(string.Empty, message))];
+
+    /// <summary>The links to remove a passkey emailed to an address, oldest first — each relative to this service.</summary>
+    protected async Task<IReadOnlyList<string>> QueuedPasskeyRemovalsAsync(string email) =>
+        [.. (await OutboxEventsAsync<PasskeyRemovalRequestedEvent>())
+            .Where(message => message.Email == email)
+            .Select(message => PasskeyChangeLink.ToRemove(string.Empty, message))];
+
+    /// <summary>Opens an emailed link to remove a passkey as a browser would, then presses its button.</summary>
+    protected static Task<HttpResponseMessage> RemovePasskeyByLinkAsync(HttpClient client, string link)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+        return SubmitFormAsync(client, link, "/account/security/passkeys/remove", ("id", query["id"]), ("token", query["token"]));
     }
 
     /// <summary>

@@ -150,6 +150,33 @@ public static class DomainErrors
                 $"A link to confirm a new address was sent less than {cooldown.TotalMinutes:0} minutes ago; ask for another once they have passed.",
                 new Dictionary<string, object> { ["cooldownMinutes"] = (int)cooldown.TotalMinutes }, DomainErrorKind.Conflict);
 
+        public const string PasskeyChangeCoolingDownMessage = "A link to change your passkeys was sent moments ago; ask again a little later.";
+
+        public static Error PasskeyChangeCoolingDown() =>
+            new("Account.PasskeyChangeCoolingDown", PasskeyChangeCoolingDownMessage, kind: DomainErrorKind.Conflict);
+
+        public const string TooManyPasskeysMessage = "The account keeps as many passkeys as it may; remove one to add another.";
+
+        public static Error TooManyPasskeys() =>
+            new("Account.TooManyPasskeys", TooManyPasskeysMessage,
+                new Dictionary<string, object> { ["maxPasskeys"] = Entities.Passkeys.MaxPerAccount }, DomainErrorKind.Conflict);
+
+        public static Error PasskeyNotFound() =>
+            new("Account.PasskeyNotFound", "The account has no such passkey.", kind: DomainErrorKind.NotFound);
+
+        public const string PasskeyNotCreatedMessage = "The passkey could not be added; try again.";
+
+        // What the browser sent was not a key this ceremony made — refused, cancelled or forged: one answer, the link kept.
+        public static Error PasskeyNotCreated() =>
+            new("Account.PasskeyNotCreated", PasskeyNotCreatedMessage, kind: DomainErrorKind.Validation);
+
+        /// <summary>
+        /// A link changing the passkeys that changes nothing — forged, expired, used, replaced by a newer request, or another
+        /// account's: one answer for all.
+        /// </summary>
+        public static Error InvalidPasskeyLink() =>
+            new("Account.InvalidPasskeyLink", "The link is invalid, expired or already used.", kind: DomainErrorKind.Validation);
+
         /// <summary>
         /// A link changing the e-mail address that changes nothing — forged, expired, used, the account's sign-in changed
         /// since, another account's, or the address taken meanwhile: one answer for all.

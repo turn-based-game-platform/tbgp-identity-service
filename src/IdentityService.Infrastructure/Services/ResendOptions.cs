@@ -49,4 +49,10 @@ public sealed class EmailTemplates
 
     /// <summary>The email telling an account's previous address it was changed; its one variable is <c>newEmail</c>, masked.</summary>
     public string EmailChangeNotice { get; init; } = string.Empty;
+
+    /// <summary>The email whose link adds a passkey to the account; its one variable is <c>confirmationUrl</c>.</summary>
+    public string PasskeyAddition { get; init; } = string.Empty;
+
+    /// <summary>The email whose link removes one of the account's passkeys; its one variable is <c>confirmationUrl</c>.</summary>
+    public string PasskeyRemoval { get; init; } = string.Empty;
 }

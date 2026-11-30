@@ -43,6 +43,7 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IAccountPasskeys, AccountPasskeys>();
 
         services.AddOptions<AuthOptions>()
             .Bind(configuration.GetSection(AuthOptions.SectionName))
@@ -73,6 +74,9 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.EmailChangeEmailCooldown > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.EmailChangeEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.PasskeyChangeEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasskeyChangeEmailCooldown)} must be positive.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
@@ -119,6 +123,8 @@ public static class ServiceCollectionExtensions
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasswordResetNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasswordResetNotice)}", "is required"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChange), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChange)}", "is required"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChangeNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChangeNotice)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasskeyAddition), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasskeyAddition)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasskeyRemoval), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasskeyRemoval)}", "is required"))
             .Validate(o => o.Timeout > TimeSpan.Zero, ResendMessage(nameof(ResendOptions.Timeout), "must be positive"))
             .ValidateOnStart();
         services.AddResend(_ => { })
@@ -148,10 +154,26 @@ public static class ServiceCollectionExtensions
                 options.Password.RequireUppercase = false;
                 options.Password.RequireLowercase = false;
                 options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
+
+                // The schema with the passkeys' table, which the context's model is built by.
+                options.Stores.SchemaVersion = IdentityDbContext.IdentitySchema;
             })
             .AddEntityFrameworkStores<IdentityDbContext>()
+            .AddUserStore<AccountStore>()
             .AddDefaultTokenProviders()
             .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.ProviderName);
+
+        // Passkeys — decisions of security, not an operator's: bound to this service's public host; the person verified on
+        // the device; a key the browser can find by itself, so a sign-in asks for no address (which would tell whether an
+        // address has keys); no attestation asked — nothing of the device is wanted.
+        services.AddOptions<IdentityPasskeyOptions>()
+            .Configure<IOptions<AuthOptions>>((passkeys, auth) =>
+            {
+                passkeys.ServerDomain = new Uri(auth.Value.PublicAddress).Host;
+                passkeys.UserVerificationRequirement = "required";
+                passkeys.ResidentKeyRequirement = "required";
+                passkeys.AttestationConveyancePreference = "none";
+            });
 
         // The sign-in here carries the account's security stamp and is checked against it at every use — the cookie is
         // read only when an app asks for a sign-in — so a changed password, reset or e-mail address ends every other

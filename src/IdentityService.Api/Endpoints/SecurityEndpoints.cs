@@ -1,0 +1,213 @@
+using FluentValidation;
+using MediatR;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Platform.Shared.Kernel.Primitives;
+using Platform.Shared.Security;
+using Platform.Shared.Web;
+using TurnBasedGame.IdentityService.Api.Pages;
+using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
+using TurnBasedGame.IdentityService.Application.Commands.AddPasskey;
+using TurnBasedGame.IdentityService.Application.Commands.RemovePasskey;
+using TurnBasedGame.IdentityService.Application.Commands.RequestPasskeyAddition;
+using TurnBasedGame.IdentityService.Application.Commands.RequestPasskeyRemoval;
+using TurnBasedGame.IdentityService.Application.Queries.GetPasskeyLink;
+using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
+
+namespace TurnBasedGame.IdentityService.Api.Endpoints;
+
+/// <summary>
+/// The security page of one's own account — its passkeys — for the person signed in here
+/// (<see cref="IdentityPolicies.SignedInHere"/>). A key is added or removed only by a link emailed to the account's address,
+/// which works signed in to the same account; the page that adds one has the device make it.
+/// </summary>
+public static class SecurityEndpoints
+{
+    public static IEndpointRouteBuilder MapSecurityEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet(PageLinks.AccountSecurity, OpenSecurityPage).RequireAuthorization(IdentityPolicies.SignedInHere);
+
+        // Each sends an email to the account's own address; the cooldown is the account's, the limit the address's.
+        app.MapPost(PageLinks.AskToAddPasskey, AskToAdd)
+            .RequireAuthorization(IdentityPolicies.SignedInHere)
+            .RequireRateLimiting(AttemptLimits.Registration);
+        app.MapPost(PageLinks.AskToRemovePasskey, AskToRemove)
+            .RequireAuthorization(IdentityPolicies.SignedInHere)
+            .RequireRateLimiting(AttemptLimits.Registration);
+
+        // The links' pages and what they post change what the account signs in with: the sign-in's limit.
+        app.MapGet(PageLinks.AddPasskey, OpenAddLink).RequireAuthorization(IdentityPolicies.SignedInHere);
+        app.MapPost(PageLinks.PasskeyCreationOptions, CreationOptions)
+            .RequireAuthorization(IdentityPolicies.SignedInHere)
+            .RequireRateLimiting(AttemptLimits.SignIn);
+        app.MapPost(PageLinks.AddPasskey, Add)
+            .RequireAuthorization(IdentityPolicies.SignedInHere)
+            .RequireRateLimiting(AttemptLimits.SignIn);
+        app.MapGet(PageLinks.RemovePasskey, OpenRemoveLink).RequireAuthorization(IdentityPolicies.SignedInHere);
+        app.MapPost(PageLinks.RemovePasskey, Remove)
+            .RequireAuthorization(IdentityPolicies.SignedInHere)
+            .RequireRateLimiting(AttemptLimits.SignIn);
+
+        return app;
+    }
+
+    private static async Task<IResult> OpenSecurityPage(
+        [FromQuery] EnumName<SecurityNotice>? notice, IUserContext caller, IAccountPasskeys passkeys, IOptions<AuthOptions> options,
+        CancellationToken ct) =>
+        SecurityPage(await passkeys.ListAsync(caller.RequireUserId(), ct), options, notice?.Value, []);
+
+    private static async Task<IResult> AskToAdd(
+        IUserContext caller, IMediator mediator, IAccountPasskeys passkeys, IOptions<AuthOptions> options, CancellationToken ct)
+    {
+        var accountId = caller.RequireUserId();
+        var result = await mediator.Send(new RequestPasskeyAdditionCommand(accountId), ct);
+        return result.IsSuccess
+            ? Results.Redirect(PageLinks.ToAccountSecurity(SecurityNotice.AdditionLinkSent))
+            : SecurityPage(await passkeys.ListAsync(accountId, ct), options, null, Messages(result), StatusCodes.Status400BadRequest);
+    }
+
+    private static async Task<IResult> AskToRemove(
+        [FromForm] string? id,
+        IUserContext caller,
+        IValidator<RequestPasskeyRemovalCommand> validator,
+        IMediator mediator,
+        IAccountPasskeys passkeys,
+        IOptions<AuthOptions> options,
+        CancellationToken ct)
+    {
+        var accountId = caller.RequireUserId();
+        var command = new RequestPasskeyRemovalCommand(accountId, id ?? string.Empty);
+        var validation = await validator.ValidateAsync(command, ct);
+        var errors = validation.IsValid
+            ? Messages(await mediator.Send(command, ct))
+            : [.. validation.Errors.Select(e => e.ErrorMessage)];
+        return errors.Count == 0
+            ? Results.Redirect(PageLinks.ToAccountSecurity(SecurityNotice.RemovalLinkSent))
+            : SecurityPage(await passkeys.ListAsync(accountId, ct), options, null, errors, StatusCodes.Status400BadRequest);
+    }
+
+    private static async Task<IResult> OpenAddLink(string? token, IUserContext caller, IMediator mediator, CancellationToken ct) =>
+        await LinkHoldsAsync(mediator, caller.RequireUserId(), token, passkeyId: null, ct) is not null
+            ? AddPage(token!, [])
+            : LinkFailed();
+
+    private static async Task<IResult> CreationOptions(
+        [FromForm] string? token, IUserContext caller, IMediator mediator, IAccountPasskeys passkeys, HttpContext http, CancellationToken ct)
+    {
+        var accountId = caller.RequireUserId();
+        return await LinkHoldsAsync(mediator, accountId, token, passkeyId: null, ct) is not null
+            ? TypedResults.Content(await passkeys.MakeCreationOptionsAsync(accountId, ct), "application/json")
+            : Result.Failure(DomainErrors.Account.InvalidPasskeyLink()).ToProblem(http);
+    }
+
+    private static async Task<IResult> Add(
+        [FromForm] string? token,
+        [FromForm] string? name,
+        [FromForm] string? credentialJson,
+        IUserContext caller,
+        IValidator<AddPasskeyCommand> validator,
+        IMediator mediator,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return LinkFailed();
+        }
+
+        var command = new AddPasskeyCommand(caller.RequireUserId(), token, name, credentialJson ?? string.Empty);
+        var validation = await validator.ValidateAsync(command, ct);
+        if (!validation.IsValid)
+        {
+            return AddPage(token, [.. validation.Errors.Select(e => e.ErrorMessage)], StatusCodes.Status400BadRequest);
+        }
+
+        var result = await mediator.Send(command, ct);
+        if (result.IsSuccess)
+        {
+            return Results.Redirect(PageLinks.ToAccountSecurity(SecurityNotice.Added));
+        }
+
+        return result.Errors.Any(e => e.Code == DomainErrors.Account.InvalidPasskeyLink().Code)
+            ? LinkFailed()
+            : AddPage(token, Messages(result), StatusCodes.Status400BadRequest);
+    }
+
+    private static async Task<IResult> OpenRemoveLink(
+        string? id, string? token, IUserContext caller, IMediator mediator, CancellationToken ct) =>
+        !string.IsNullOrEmpty(id) && await LinkHoldsAsync(mediator, caller.RequireUserId(), token, id, ct) is { } holds
+            ? new RazorComponentResult<RemovePasskeyPage>(new { Id = id, holds.Name, Token = token })
+            : LinkFailed();
+
+    private static async Task<IResult> Remove(
+        [FromForm] string? id,
+        [FromForm] string? token,
+        IUserContext caller,
+        IMediator mediator,
+        UserManager<IdentityUser<Guid>> users,
+        SignInManager<IdentityUser<Guid>> signIns,
+        CancellationToken ct)
+    {
+        var accountId = caller.RequireUserId();
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(token))
+        {
+            return LinkFailed();
+        }
+
+        // Whatever refuses it — the token, the request replaced, the key gone already — the link is what does not work.
+        if ((await mediator.Send(new RemovePasskeyCommand(accountId, id, token), ct)).IsFailure)
+        {
+            return LinkFailed();
+        }
+
+        // The removal ended every sign-in of the account here, this browser's too: it is issued anew under the new stamp.
+        var account = await users.FindByIdAsync(accountId.ToString())
+            ?? throw new InvalidOperationException($"The account {accountId} that removed a passkey does not exist.");
+        await signIns.RefreshSignInAsync(account);
+
+        return Results.Redirect(PageLinks.ToAccountSecurity(SecurityNotice.Removed));
+    }
+
+    /// <summary>
+    /// What a link changing the passkeys carries out, if it still holds: for an addition a key-less answer, for a removal the
+    /// key; null when it does not hold.
+    /// </summary>
+    private static async Task<LinkHolds?> LinkHoldsAsync(
+        IMediator mediator, Guid accountId, string? token, string? passkeyId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        var result = await mediator.Send(new GetPasskeyLinkQuery(accountId, token, passkeyId), ct);
+        return result.IsSuccess ? new LinkHolds(result.Value?.Name) : null;
+    }
+
+    private sealed record LinkHolds(string? Name);
+
+    private static List<string> Messages(Result result) => [.. result.Errors.Select(e => e.Message)];
+
+    private static RazorComponentResult SecurityPage(
+        IReadOnlyList<AccountPasskey> keys, IOptions<AuthOptions> options, SecurityNotice? notice, IReadOnlyList<string> errors,
+        int statusCode = StatusCodes.Status200OK) =>
+        new RazorComponentResult<AccountSecurityPage>(new { Keys = keys, Notice = notice, Errors = errors, AppUrl = options.Value.DefaultReturnUrl })
+        {
+            StatusCode = statusCode
+        };
+
+    private static RazorComponentResult AddPage(string token, IReadOnlyList<string> errors, int statusCode = StatusCodes.Status200OK) =>
+        new RazorComponentResult<AddPasskeyPage>(new { Token = token, Errors = errors })
+        {
+            StatusCode = statusCode
+        };
+
+    private static RazorComponentResult LinkFailed() =>
+        new RazorComponentResult<PasskeyLinkFailedPage>
+        {
+            StatusCode = StatusCodes.Status400BadRequest
+        };
+}
