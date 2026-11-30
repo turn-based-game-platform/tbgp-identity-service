@@ -70,6 +70,9 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.PasswordResetEmailCooldown > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasswordResetEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.EmailChangeEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.EmailChangeEmailCooldown)} must be positive.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
@@ -88,8 +91,8 @@ public static class ServiceCollectionExtensions
         services.AddOptions<OwnerOptions>()
             .Bind(configuration.GetSection(OwnerOptions.SectionName));
 
-        // A link's lifetime is the lifespan of the provider that issues its token: the confirmation's — Identity's default
-        // provider — and the password reset's own, shorter.
+        // A link's lifetime is the lifespan of the provider that issues its token: Identity's default provider confirms an
+        // address — a new account's or a new one of an account — and the password reset has its own, shorter.
         services.AddOptions<DataProtectionTokenProviderOptions>()
             .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
         services.AddOptions<PasswordResetTokenProviderOptions>()
@@ -114,6 +117,8 @@ public static class ServiceCollectionExtensions
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.Confirmation), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.Confirmation)}", "is required"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasswordReset), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasswordReset)}", "is required"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasswordResetNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasswordResetNotice)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChange), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChange)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChangeNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChangeNotice)}", "is required"))
             .Validate(o => o.Timeout > TimeSpan.Zero, ResendMessage(nameof(ResendOptions.Timeout), "must be positive"))
             .ValidateOnStart();
         services.AddResend(_ => { })

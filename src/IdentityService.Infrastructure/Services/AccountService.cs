@@ -7,6 +7,7 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
@@ -15,6 +16,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 /// </summary>
 public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
+    IdentityDbContext db,
     IPlayerProfileRepository profiles,
     IOpenIddictTokenManager tokens) : IAccountService
 {
@@ -128,10 +130,7 @@ public sealed class AccountService(
             return DomainErrors.Account.InvalidCredentials();
         }
 
-        if (await userManager.GetAccessFailedCountAsync(user) > 0)
-        {
-            await userManager.ResetAccessFailedCountAsync(user);
-        }
+        await ForgiveFailedAttemptsAsync(user);
 
         // Include deactivated profiles — they are hidden by the global query filter, but the
         // login gate must still see them to reject a deactivated (or banned) account.
@@ -226,12 +225,56 @@ public sealed class AccountService(
             return Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
         }
 
-        if (await userManager.GetAccessFailedCountAsync(user) > 0)
+        await ForgiveFailedAttemptsAsync(user);
+        return Result.Success();
+    }
+
+    public async Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default)
+    {
+        var user = await FindAccountAsync(userId);
+        if (await userManager.IsLockedOutAsync(user))
         {
-            await userManager.ResetAccessFailedCountAsync(user);
+            return DomainErrors.Account.CurrentPasswordWrong();
         }
 
+        if (!await userManager.CheckPasswordAsync(user, password))
+        {
+            await userManager.AccessFailedAsync(user);
+            return DomainErrors.Account.CurrentPasswordWrong();
+        }
+
+        await ForgiveFailedAttemptsAsync(user);
         return Result.Success();
+    }
+
+    public async Task<Guid?> FindAccountIdByEmailAsync(string email, CancellationToken ct = default) =>
+        (await userManager.FindByEmailAsync(email))?.Id;
+
+    public async Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default) =>
+        await userManager.GenerateChangeEmailTokenAsync(await FindAccountAsync(userId), newEmail);
+
+    public async Task<bool> IsEmailChangeTokenValidAsync(Guid userId, string newEmail, string token, CancellationToken ct = default) =>
+        await userManager.FindByIdAsync(userId.ToString()) is { } user
+        && await userManager.VerifyUserTokenAsync(
+            user, userManager.Options.Tokens.ChangeEmailTokenProvider, UserManager<IdentityUser<Guid>>.GetChangeEmailTokenPurpose(newEmail), token);
+
+    public async Task<Result> ChangeEmailAsync(Guid userId, string newEmail, string token, CancellationToken ct = default)
+    {
+        // Identity checks the token, then keeps the address confirmed under a new security stamp; its uniqueness check
+        // refuses an address another account took since the link was sent.
+        var user = await FindAccountAsync(userId);
+        var result = await userManager.ChangeEmailAsync(user, newEmail, token);
+        if (result.Succeeded)
+        {
+            return Result.Success();
+        }
+
+        // Identity sets the address before it checks it, and the command saves whatever it tracks, a refusal too: the
+        // account goes back to what the database holds.
+        await db.Entry(user).ReloadAsync(ct);
+        return result.Errors.Any(e => e.Code == userManager.ErrorDescriber.InvalidToken().Code || e.Code == userManager.ErrorDescriber.DuplicateEmail(newEmail).Code)
+            ? DomainErrors.Account.InvalidEmailChangeLink()
+            : Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
     }
 
     // In the command's transaction: the tokens and the account live in one database.
@@ -270,6 +313,15 @@ public sealed class AccountService(
     {
         var id = GuidV7.NewGuid();
         return new IdentityUser<Guid> { Id = id, UserName = id.ToString(), Email = email, EmailConfirmed = false };
+    }
+
+    /// <summary>The right password given: the wrong ones before it no longer count towards the lockout.</summary>
+    private async Task ForgiveFailedAttemptsAsync(IdentityUser<Guid> user)
+    {
+        if (await userManager.GetAccessFailedCountAsync(user) > 0)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
+        }
     }
 
     // A profile always has its account; a missing one is a broken invariant, not a client's mistake.

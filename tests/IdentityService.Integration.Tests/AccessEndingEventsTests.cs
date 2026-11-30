@@ -79,4 +79,23 @@ public sealed class AccessEndingEventsTests : IdentityIntegrationTestBase
         changed.StatusCode.Should().Be(HttpStatusCode.Redirect, await changed.Content.ReadAsStringAsync());
         (await OutboxEventsAsync<AccountCredentialsChangedEvent>()).Should().ContainSingle(e => e.AccountId == accountId);
     }
+
+    [Test]
+    public async Task ChangingTheEmail_ShouldPublishThatTheAccountsCredentialsChanged()
+    {
+        TestLog.Arrange("a player signed in here who asked for a new address");
+        var client = CreateClient();
+        var email = UniqueEmail("changes-email");
+        var accountId = await RegisterAndConfirmAsync(client, email);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var newEmail = UniqueEmail("changed-email");
+        (await ChangeEmailAsync(client, newEmail)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("the player follows the link to the new address");
+        var changed = await ConfirmEmailChangeAsync(client, (await QueuedEmailChangesAsync(newEmail)).Single());
+
+        TestLog.Assert("one event naming the account");
+        changed.StatusCode.Should().Be(HttpStatusCode.Redirect, await changed.Content.ReadAsStringAsync());
+        (await OutboxEventsAsync<AccountCredentialsChangedEvent>()).Should().ContainSingle(e => e.AccountId == accountId);
+    }
 }

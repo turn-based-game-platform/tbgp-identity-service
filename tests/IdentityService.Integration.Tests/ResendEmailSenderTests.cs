@@ -56,7 +56,9 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
 
     [TestCase("password-reset", "resetUrl")]
     [TestCase("password-reset-notice", "forgotPasswordUrl")]
-    public async Task AResetEmail_ShouldReachTheProvider_ByItsTemplate_AsItsContractSays(string template, string variable)
+    [TestCase("email-change-confirmation", "confirmationUrl")]
+    [TestCase("email-change-notice", "newEmail")]
+    public async Task AnAccountsEmail_ShouldReachTheProvider_ByItsTemplate_AsItsContractSays(string template, string variable)
     {
         TestLog.Arrange("a player's address");
         var email = UniqueEmail(template);
@@ -65,7 +67,13 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         using (var scope = Factory.Services.CreateScope())
         {
             var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
-            await (template == "password-reset" ? sender.SendPasswordResetAsync(email, Link) : sender.SendPasswordResetNoticeAsync(email, Link));
+            await (template switch
+            {
+                "password-reset" => sender.SendPasswordResetAsync(email, Link),
+                "password-reset-notice" => sender.SendPasswordResetNoticeAsync(email, Link),
+                "email-change-confirmation" => sender.SendEmailChangeAsync(email, Link),
+                _ => sender.SendEmailChangeNoticeAsync(email, Link)
+            });
         }
 
         TestLog.Assert("the provider got one email by that template, its link in its one variable, as the contract says");
@@ -143,6 +151,8 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("Resend:Templates:Confirmation", "", "Resend:Templates:Confirmation is required")]
     [TestCase("Resend:Templates:PasswordReset", "", "Resend:Templates:PasswordReset is required")]
     [TestCase("Resend:Templates:PasswordResetNotice", "", "Resend:Templates:PasswordResetNotice is required")]
+    [TestCase("Resend:Templates:EmailChange", "", "Resend:Templates:EmailChange is required")]
+    [TestCase("Resend:Templates:EmailChangeNotice", "", "Resend:Templates:EmailChangeNotice is required")]
     public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));

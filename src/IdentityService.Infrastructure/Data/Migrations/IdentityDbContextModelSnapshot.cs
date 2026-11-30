@@ -830,6 +830,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("display_name");
 
+                    b.Property<DateTime?>("EmailChangeEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_change_email_requested_at_utc");
+
                     b.Property<bool>("IsActivated")
                         .HasColumnType("boolean")
                         .HasColumnName("is_activated");

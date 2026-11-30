@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **An account's name in the account system is its id,** never changing — no longer a copy of its e-mail address: the
   sign-in finds the account by its address (unique among the accounts), and the tokens' `name` is the address, as before.
-  The address, which an account will be able to change, is kept in one place.
+  The address, which an account now changes on its page, is kept in one place.
 - **The emails' templates are the service's own setting:** their aliases (`Resend:Templates`, `appsettings.json`) are
   the same in every environment, not a deployment's — `Resend:ConfirmationTemplateId` left the environment (an
   environment that still gives it changes nothing).
@@ -40,6 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A player changes the e-mail address** on a page of this service, `/account/email`, signed in here: the current
+  password, then the new address, to which a link goes — another account's address is answered alike and gets nothing,
+  and an account gets one such link every half hour, whatever the address (`Auth:EmailChangeEmailCooldown`: the emails
+  are a provider's limited budget). The address changes when the link's page is confirmed by its button, signed in to
+  the same account — the owner of a mistyped address, a mail scanner or a leaked link changes nothing; the link lives as
+  a confirmation link does and works once. A wrong current password counts towards the lockout, and both pages share
+  the sign-in's limit per address. The change ends every other sign-in of the account at once, as a password change
+  does, keeps this browser's, and tells the previous address by email, naming the new one masked
+  (`n•••@example.com`). The two emails are templates of their own (`Resend:Templates`: `EmailChange`,
+  `EmailChangeNotice`); a new column of the player (the schema regenerated, as before the first release).
 - **A forgotten password is reset by an emailed link:** "Forgot your password?" on the sign-in page asks for an address
   and answers the same whatever it is; a confirmed account gets a link to its own page of a new password (with "Suggest a
   password"), at most one email per account every half hour (`Auth:PasswordResetEmailCooldown` — the emails are a

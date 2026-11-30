@@ -43,4 +43,10 @@ public sealed class EmailTemplates
 
     /// <summary>The email telling an account its password was reset; its one variable is <c>forgotPasswordUrl</c>.</summary>
     public string PasswordResetNotice { get; init; } = string.Empty;
+
+    /// <summary>The email to a new address of an account; its one variable is <c>confirmationUrl</c>.</summary>
+    public string EmailChange { get; init; } = string.Empty;
+
+    /// <summary>The email telling an account's previous address it was changed; its one variable is <c>newEmail</c>, masked.</summary>
+    public string EmailChangeNotice { get; init; } = string.Empty;
 }

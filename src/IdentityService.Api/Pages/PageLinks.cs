@@ -14,6 +14,12 @@ public static class PageLinks
     /// <summary>The page of one's own password, for the person signed in here.</summary>
     public const string ChangePassword = "/account/password";
 
+    /// <summary>The page of one's own e-mail address, for the person signed in here.</summary>
+    public const string ChangeEmail = "/account/email";
+
+    /// <summary>The page the emailed link to a new address opens, for the person signed in here with that account.</summary>
+    public const string ConfirmEmailChange = "/account/email/confirm";
+
     public const string ForgotPassword = "/forgot-password";
     public const string ForgotPasswordSent = "/forgot-password/sent";
 
@@ -39,6 +45,9 @@ public static class PageLinks
         With(RegisterSent, ("resent", resent ? "true" : null), (ReturnUrlParameter, returnUrl));
 
     public static string ToChangePassword(bool changed = false) => With(ChangePassword, ("changed", changed ? "true" : null));
+
+    public static string ToChangeEmail(bool sent = false, bool changed = false) =>
+        With(ChangeEmail, ("sent", sent ? "true" : null), ("changed", changed ? "true" : null));
 
     private static string With(string path, params (string Name, string? Value)[] query)
     {

@@ -14,4 +14,10 @@ public interface IEmailSender
 
     /// <summary>The message that tells an account its password was reset, carrying where to start again if it was not its owner.</summary>
     Task SendPasswordResetNoticeAsync(string email, string forgotPasswordUrl, CancellationToken ct = default);
+
+    /// <summary>The message to a new address of an account, carrying the link that makes it the account's.</summary>
+    Task SendEmailChangeAsync(string email, string confirmationUrl, CancellationToken ct = default);
+
+    /// <summary>The message that tells an account's previous address it was changed, naming the new one as given (masked).</summary>
+    Task SendEmailChangeNoticeAsync(string email, string newEmail, CancellationToken ct = default);
 }

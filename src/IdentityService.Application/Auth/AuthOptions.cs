@@ -31,11 +31,17 @@ public sealed class AuthOptions
     public TimeSpan ConfirmationEmailCooldown { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// How long a confirmation link stays valid. It is the lifespan of ASP.NET Identity's default data-protection token
-    /// provider, so it would apply to every token of that provider — the confirmation's is the only one it issues here
-    /// (the password reset has a provider of its own, <see cref="PasswordResetTokenLifetime"/>).
+    /// How long a link confirming an e-mail address stays valid — a new account's, and a new address of an account. It is
+    /// the lifespan of ASP.NET Identity's default data-protection token provider, which issues both tokens (the password
+    /// reset has a provider of its own, <see cref="PasswordResetTokenLifetime"/>).
     /// </summary>
     public TimeSpan EmailConfirmationTokenLifetime { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// At most one link to a new e-mail address per account within this period, whatever the address — each is an email,
+    /// from a budget the provider keeps small.
+    /// </summary>
+    public TimeSpan EmailChangeEmailCooldown { get; init; }
 
     /// <summary>At most one password reset email per account within this period: anyone who knows an address could ask.</summary>
     public TimeSpan PasswordResetEmailCooldown { get; init; }
@@ -67,8 +73,8 @@ public sealed class AuthOptions
     public LockoutLimit Lockout { get; init; } = new();
 
     /// <summary>
-    /// Attempts at a password per client address — signing in, changing it and setting it by a reset link, together: the
-    /// main guard against guessing passwords.
+    /// Attempts at a password per client address — signing in, changing it, setting it by a reset link, asking to change
+    /// the e-mail address (which takes it) and changing it by its link, together: the main guard against guessing passwords.
     /// </summary>
     public AttemptLimit SignInLimit { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) };
 

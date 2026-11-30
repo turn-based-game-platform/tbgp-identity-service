@@ -73,6 +73,31 @@ public interface IAccountService
     /// </summary>
     Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct = default);
 
+    /// <summary>
+    /// Checks the account's current password as <see cref="ChangePasswordAsync"/> does: a wrong one counts towards the
+    /// lockout, as at the sign-in, and a locked account is answered as a wrong one (<c>Account.CurrentPasswordWrong</c>).
+    /// </summary>
+    Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default);
+
+    /// <summary>The account whose e-mail address this is, confirmed or not — an address is one account's at most.</summary>
+    Task<Guid?> FindAccountIdByEmailAsync(string email, CancellationToken ct = default);
+
+    /// <summary>
+    /// A token that changes the account's e-mail address to <paramref name="newEmail"/> — bound to that address and to the
+    /// account's security stamp (a change of either kills it), living a confirmation link's lifetime.
+    /// </summary>
+    Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default);
+
+    /// <summary>Whether the token changes this account's address to <paramref name="newEmail"/> now.</summary>
+    Task<bool> IsEmailChangeTokenValidAsync(Guid userId, string newEmail, string token, CancellationToken ct = default);
+
+    /// <summary>
+    /// Changes the account's e-mail address to <paramref name="newEmail"/> by its token — confirmed, under a new security
+    /// stamp, so every sign-in of the account here ends, and every other link with them. A token that does not change this
+    /// account's address to it, or an address another account took meanwhile, is <c>Account.InvalidEmailChangeLink</c>.
+    /// </summary>
+    Task<Result> ChangeEmailAsync(Guid userId, string newEmail, string token, CancellationToken ct = default);
+
     /// <summary>Revokes every token issued to the account: an app's refresh token is refused from then on.</summary>
     Task RevokeTokensAsync(Guid userId, CancellationToken ct = default);
 

@@ -4,7 +4,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 /// <summary>
 /// The service's own log lines, source-generated (<c>[LoggerMessage]</c>). A line names accounts by their id, never by
-/// their e-mail, and never carries content — a confirmation or a reset link holds a token. Support finds an email by the account id
+/// their e-mail, and never carries content — a link of an email holds a token. Support finds an email by the account id
 /// (this log) and the provider's id of the email (the provider's dashboard shows the address). The account a line is
 /// about is its <c>TargetUserId</c>: <c>UserId</c> is the request's caller, which the platform adds to every line.
 /// </summary>
@@ -18,6 +18,12 @@ internal static partial class IdentityLog
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Password reset notice sent for user {TargetUserId}")]
     public static partial void PasswordResetNoticeSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "E-mail change link sent for user {TargetUserId}")]
+    public static partial void EmailChangeEmailSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "E-mail change notice sent for user {TargetUserId}")]
+    public static partial void EmailChangeNoticeSent(ILogger logger, Guid targetUserId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The email provider accepted the email {Template} {ProviderEmailId}")]
     public static partial void ProviderAccepted(ILogger logger, string template, Guid providerEmailId);

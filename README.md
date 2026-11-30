@@ -71,6 +71,8 @@ variables. A missing or invalid value stops the start, naming the key.
 | `GET` | `/login` | Anonymous (renders login form) |
 | `POST` | `/login` | Anonymous (sets login cookie; limited per address; lockout) |
 | `GET`/`POST` | `/account/password` | Signed in here (page: the sign-in cookie, never an app's token; POST limited with the sign-in; lockout) |
+| `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST limited with the sign-in; lockout) |
+| `GET`/`POST` | `/account/email/confirm?email=&token=` | Signed in here, to the link's account (the emailed link: the button changes the address; POST limited with the sign-in) |
 | `GET`/`POST` | `/forgot-password` | Anonymous (page; the same answer for any address; POST limited with `/register`) |
 | `GET` | `/forgot-password/sent` | Anonymous (page: "check your email") |
 | `GET`/`POST` | `/reset-password?userId=&token=&returnUrl=` | Anonymous (the emailed link: a new password; POST limited with the sign-in) |
@@ -125,7 +127,11 @@ variables. A missing or invalid value stops the start, naming the key.
   ends their sessions and hub connections), while the browser that made it stays signed in. A forgotten password is
   reset by an emailed link (`/forgot-password`): one answer for any address, a link living an hour
   (`Auth:PasswordResetTokenLifetime`) and working once; the reset ends every sign-in the same way, lifts a lockout and
-  tells the account by a second email.
+  tells the account by a second email. The e-mail address changes on `/account/email`: the current password asked, a
+  link goes to the new address — another account's address is answered alike and gets nothing, one link per account in
+  half an hour (`Auth:EmailChangeEmailCooldown`) — and the address changes when the link's page is confirmed, signed in
+  to the same account; the change ends every other sign-in the same way and tells the previous address, the new one
+  masked. An account's name is its id, never its address, so the address lives in one place.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display

@@ -9,7 +9,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 /// <summary>
 /// Resend transactional email sender backed by the official Resend .NET SDK. Each email is a Resend template named in
 /// <see cref="EmailTemplates"/>, filled with its variables: the confirmation email's <c>confirmationUrl</c>, the password
-/// reset's <c>resetUrl</c>, the reset notice's <c>forgotPasswordUrl</c>.
+/// reset's <c>resetUrl</c>, the reset notice's <c>forgotPasswordUrl</c>, the e-mail change's <c>confirmationUrl</c>, its
+/// notice's <c>newEmail</c>.
 /// </summary>
 public sealed class ResendEmailSender(
     IResend resend,
@@ -26,6 +27,12 @@ public sealed class ResendEmailSender(
 
     public Task SendPasswordResetNoticeAsync(string email, string forgotPasswordUrl, CancellationToken ct = default) =>
         SendTemplateAsync(_options.Templates.PasswordResetNotice, email, "forgotPasswordUrl", forgotPasswordUrl, ct);
+
+    public Task SendEmailChangeAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
+        SendTemplateAsync(_options.Templates.EmailChange, email, "confirmationUrl", confirmationUrl, ct);
+
+    public Task SendEmailChangeNoticeAsync(string email, string newEmail, CancellationToken ct = default) =>
+        SendTemplateAsync(_options.Templates.EmailChangeNotice, email, "newEmail", newEmail, ct);
 
     private async Task SendTemplateAsync(string template, string email, string variable, string value, CancellationToken ct)
     {

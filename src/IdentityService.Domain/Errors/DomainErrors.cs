@@ -139,6 +139,24 @@ public static class DomainErrors
         public static Error CurrentPasswordWrong() =>
             new("Account.CurrentPasswordWrong", "The current password is wrong.", kind: DomainErrorKind.Validation);
 
+        public const string EmailUnchangedMessage = "The new address is the one the account signs in with already.";
+
+        public static Error EmailUnchanged() =>
+            new("Account.EmailUnchanged", EmailUnchangedMessage, kind: DomainErrorKind.Validation);
+
+        // The account's own state, told to its owner: whatever the address asked, the cooldown is the account's.
+        public static Error EmailChangeCoolingDown(TimeSpan cooldown) =>
+            new("Account.EmailChangeCoolingDown",
+                $"A link to confirm a new address was sent less than {cooldown.TotalMinutes:0} minutes ago; ask for another once they have passed.",
+                new Dictionary<string, object> { ["cooldownMinutes"] = (int)cooldown.TotalMinutes }, DomainErrorKind.Conflict);
+
+        /// <summary>
+        /// A link changing the e-mail address that changes nothing — forged, expired, used, the account's sign-in changed
+        /// since, another account's, or the address taken meanwhile: one answer for all.
+        /// </summary>
+        public static Error InvalidEmailChangeLink() =>
+            new("Account.InvalidEmailChangeLink", "The link is invalid, expired or already used.", kind: DomainErrorKind.Validation);
+
         public static Error EmailAlreadyExists(string email) =>
             new("Account.EmailAlreadyExists", "An account with this email already exists.",
                 new Dictionary<string, object> { ["email"] = email }, DomainErrorKind.Conflict);

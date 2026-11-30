@@ -54,6 +54,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? PasswordResetEmailRequestedAtUtc { get; private set; }
 
     /// <summary>
+    /// When the account last asked for the link that changes its e-mail address. At most one such request counts within
+    /// the cooldown (<see cref="RequestEmailChange"/>) — each sends an email, from a budget the provider keeps small.
+    /// </summary>
+    public DateTime? EmailChangeEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
     /// Whether the account is activated — until then other players do not see it at all (anyone can register an
     /// account under any name). The account system owns the fact (a confirmed e-mail); this copy, set once by
     /// <see cref="Activate"/> in the same transaction, lets a player list filter and index on the profile's own row.
@@ -204,6 +210,50 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     {
         AddDomainEvent(new PasswordResetDomainEvent(Id, email));
         CredentialsChanged();
+    }
+
+    /// <summary>
+    /// Asks for the link that changes the account's e-mail address to <paramref name="newEmail"/>, sent to that address —
+    /// refused within the cooldown. Raises <see cref="EmailChangeRequestedDomainEvent"/>, delivered through the outbox; the
+    /// request time is the state change it is saved with.
+    /// </summary>
+    public Result RequestEmailChange(string newEmail, string token, TimeSpan cooldown, DateTime nowUtc)
+    {
+        var started = StartEmailChange(cooldown, nowUtc);
+        if (started.IsSuccess)
+        {
+            AddDomainEvent(new EmailChangeRequestedDomainEvent(Id, newEmail, token));
+        }
+
+        return started;
+    }
+
+    /// <summary>
+    /// Counts a change asked to an address another account holds as one asked: nothing is sent there, yet the cooldown
+    /// starts as for any other address, so a taken address and a free one are answered alike — refused within the cooldown.
+    /// </summary>
+    public Result RequestEmailChangeToTakenAddress(TimeSpan cooldown, DateTime nowUtc) => StartEmailChange(cooldown, nowUtc);
+
+    /// <summary>
+    /// Records that the account's e-mail address changed from <paramref name="previousEmail"/> to
+    /// <paramref name="newEmail"/>: the previous address is told so, the new one masked (<see cref="EmailChangedDomainEvent"/>),
+    /// and whatever the account was signed in with elsewhere ends (<see cref="CredentialsChanged"/>).
+    /// </summary>
+    public void EmailChanged(string previousEmail, string newEmail)
+    {
+        AddDomainEvent(new EmailChangedDomainEvent(Id, previousEmail, EmailAddresses.Masked(newEmail)));
+        CredentialsChanged();
+    }
+
+    private Result StartEmailChange(TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (EmailChangeEmailRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return DomainErrors.Account.EmailChangeCoolingDown(cooldown);
+        }
+
+        EmailChangeEmailRequestedAtUtc = nowUtc;
+        return Result.Success();
     }
 
     /// <summary>

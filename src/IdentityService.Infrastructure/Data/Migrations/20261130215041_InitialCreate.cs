@@ -275,6 +275,7 @@ public partial class InitialCreate : Migration
                 is_admin = table.Column<bool>(type: "boolean", nullable: false),
                 confirmation_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 password_reset_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                email_change_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 is_activated = table.Column<bool>(type: "boolean", nullable: false),
                 is_deleted = table.Column<bool>(type: "boolean", nullable: false),
                 deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),

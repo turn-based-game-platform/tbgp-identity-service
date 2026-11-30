@@ -12,8 +12,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// The guards against guessing passwords and flooding: the account lockout (answered as a wrong password, so it
-/// reveals nothing), counted by the sign-in and the password change alike, the attempt limits per client address (429
-/// with <c>Retry-After</c> and a page — sign-in together with the password change and reset, registration together with
+/// reveals nothing), counted by the sign-in, the password change and the e-mail change alike, the attempt limits per client
+/// address (429 with <c>Retry-After</c> and a page — sign-in together with the password change and reset and the e-mail
+/// change, registration together with
 /// requests for the confirmation email again and for a reset link), and an unknown address costing a password hash like a
 /// known one. This fixture runs small limits; each test connects from its own address, so their attempts never add up.
 /// </summary>
@@ -121,6 +122,52 @@ public sealed class SignInProtectionTests : IdentityIntegrationTestBase
 
         TestLog.Act("one more");
         var response = await ChangePasswordAsync(client, Password, Password);
+
+        TestLog.Assert("429 with Retry-After and a page");
+        await ShouldBeTooManyAttemptsAsync(response);
+    }
+
+    [Test]
+    public async Task EmailChange_AfterTooManyWrongCurrentPasswords_ShouldLockTheAccount_AsSignInDoes()
+    {
+        TestLog.Arrange("a player signed in here");
+        var client = CreateClient(NextAddress());
+        var email = UniqueEmail("email-lockout");
+        await RegisterAndConfirmAsync(client, email);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("five wrong current passwords, then the right one");
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await ChangeEmailAsync(client, UniqueEmail("email-lockout-new"), "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        var response = await ChangeEmailAsync(client, UniqueEmail("email-lockout-new"));
+
+        TestLog.Assert("refused exactly like a wrong current password: the account is locked, for the sign-in too");
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain(DomainErrors.Account.CurrentPasswordWrong().Message);
+        using var scope = Factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        (await users.IsLockedOutAsync((await users.FindByEmailAsync(email))!)).Should().BeTrue();
+    }
+
+    [Test]
+    public async Task EmailChange_ShouldShareTheSignInLimit()
+    {
+        TestLog.Arrange($"a sign-in and {SignInLimit - 1} requests of a new address from one address");
+        var client = CreateClient(NextAddress());
+        var email = UniqueEmail("email-limit");
+        await RegisterAndConfirmAsync(client, email);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        for (var attempt = 1; attempt < SignInLimit; attempt++)
+        {
+            (await ChangeEmailAsync(client, email)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        TestLog.Act("one more");
+        var response = await ChangeEmailAsync(client, email);
 
         TestLog.Assert("429 with Retry-After and a page");
         await ShouldBeTooManyAttemptsAsync(response);

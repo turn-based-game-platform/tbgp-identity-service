@@ -60,7 +60,9 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
         // A page that changes how an account signs in is opened by the person signed in here, never by an app's token.
         var pages = RouteAccess.Of(Factory.Services).Where(route => route.Route.Contains(" /account/", StringComparison.Ordinal)).ToList();
 
-        pages.Select(route => route.Route).Should().BeEquivalentTo("GET /account/password", "POST /account/password");
+        pages.Select(route => route.Route).Should().BeEquivalentTo(
+            "GET /account/password", "POST /account/password",
+            "GET /account/email", "POST /account/email", "GET /account/email/confirm", "POST /account/email/confirm");
         pages.Where(route => route.Anonymous || !route.Policies.Contains(IdentityPolicies.SignedInHere))
             .Select(route => route.Route)
             .ShouldBeNone();

@@ -484,6 +484,29 @@ public abstract class IdentityIntegrationTestBase
         => SubmitFormAsync(client, "/account/password", "/account/password",
             ("currentPassword", currentPassword), ("newPassword", newPassword));
 
+    /// <summary>Submits the e-mail address page of the account <paramref name="client"/> is signed in here with.</summary>
+    protected static Task<HttpResponseMessage> ChangeEmailAsync(HttpClient client, string newEmail, string currentPassword = Password)
+        => SubmitFormAsync(client, "/account/email", "/account/email",
+            ("newEmail", newEmail), ("currentPassword", currentPassword));
+
+    /// <summary>
+    /// The links to a new address queued for it, oldest first, as their outbox messages — each relative to this service.
+    /// </summary>
+    protected async Task<IReadOnlyList<string>> QueuedEmailChangesAsync(string newEmail) =>
+        [.. (await OutboxEventsAsync<EmailChangeRequestedEvent>())
+            .Where(message => message.Email == newEmail)
+            .Select(message => EmailChangeLink.For(string.Empty, message))];
+
+    /// <summary>
+    /// Opens an emailed link to a new address as a browser would, then submits its page — the address and the token as the
+    /// link carries them.
+    /// </summary>
+    protected static Task<HttpResponseMessage> ConfirmEmailChangeAsync(HttpClient client, string link)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri("http://localhost"), link).Query);
+        return SubmitFormAsync(client, link, "/account/email/confirm", ("email", query["email"]), ("token", query["token"]));
+    }
+
     /// <summary>Submits the "forgot your password" page (with its anti-forgery token).</summary>
     protected static Task<HttpResponseMessage> ForgotPasswordAsync(HttpClient client, string email, string? returnUrl = null)
         => SubmitFormAsync(client, "/forgot-password", "/forgot-password", ("email", email), ("returnUrl", returnUrl));
