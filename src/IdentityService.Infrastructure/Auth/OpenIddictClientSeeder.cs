@@ -75,6 +75,7 @@ public static class OpenIddictClientSeeder
             OpenIddictConstants.Permissions.Endpoints.Authorization,
             OpenIddictConstants.Permissions.Endpoints.Token,
             OpenIddictConstants.Permissions.Endpoints.Revocation,
+            OpenIddictConstants.Permissions.Endpoints.EndSession,
             OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
             OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
             OpenIddictConstants.Permissions.ResponseTypes.Code
@@ -91,6 +92,7 @@ public static class OpenIddictClientSeeder
             ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
             DisplayName = clientId,
             RedirectUris = { new Uri(settings.RedirectUri, UriKind.Absolute) },
+            PostLogoutRedirectUris = { new Uri(settings.PostLogoutRedirectUri, UriKind.Absolute) },
             Requirements =
             {
                 OpenIddictConstants.Requirements.Features.ProofKeyForCodeExchange

@@ -1,8 +1,8 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -15,43 +15,43 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 public sealed class RequestValidationTests : IdentityIntegrationTestBase
 {
     [Test]
-    public async Task UpdateDisplayName_ShouldNameTheField()
+    public async Task UpdateNickname_ShouldNameTheField()
     {
         var client = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-field"));
 
-        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName = "" }));
+        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/nickname", token, new { nickname = "" }));
 
         var errors = await ErrorsAsync(response);
-        errors.Should().ContainKey("displayName").WhoseValue.GetProperty("message").GetString().Should().Be("Display name is required.");
+        errors.Should().ContainKey("nickname").WhoseValue.GetProperty("message").GetString().Should().Be("Nickname is required.");
     }
 
-    [TestCase("Аlice", TestName = "UpdateDisplayName_WithACyrillicLetter_ShouldBeRefusedUnderTheField")] // its first letter Cyrillic, on purpose — gitleaks:allow
-    [TestCase("Ali ce", TestName = "UpdateDisplayName_WithASpace_ShouldBeRefusedUnderTheField")]
-    [TestCase("Alice🙂", TestName = "UpdateDisplayName_WithAnEmoji_ShouldBeRefusedUnderTheField")]
-    public async Task UpdateDisplayName_OutsideTheRule_ShouldBeRefusedUnderTheField(string displayName)
+    [TestCase("Аlice", TestName = "UpdateNickname_WithACyrillicLetter_ShouldBeRefusedUnderTheField")] // its first letter Cyrillic, on purpose — gitleaks:allow
+    [TestCase("Ali ce", TestName = "UpdateNickname_WithASpace_ShouldBeRefusedUnderTheField")]
+    [TestCase("Alice🙂", TestName = "UpdateNickname_WithAnEmoji_ShouldBeRefusedUnderTheField")]
+    public async Task UpdateNickname_OutsideTheRule_ShouldBeRefusedUnderTheField(string nickname)
     {
-        // Latin letters, digits, '_', '-' and '.' only: a mixed alphabet passes for another player's name.
+        // Latin letters, digits, '_', '-' and '.' only: a mixed alphabet passes for another player's nickname.
         var client = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-rule"));
 
-        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName }));
+        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/nickname", token, new { nickname }));
 
         var errors = await ErrorsAsync(response);
-        errors.Should().ContainKey("displayName").WhoseValue.GetProperty("code").GetString().Should().Be("PlayerProfile.DisplayNameInvalid");
+        errors.Should().ContainKey("nickname").WhoseValue.GetProperty("code").GetString().Should().Be("PlayerProfile.NicknameInvalid");
     }
 
     [Test]
-    public async Task UpdateDisplayName_ShorterThanASearch_ShouldBeRefusedUnderTheField()
+    public async Task UpdateNickname_ShorterThanASearch_ShouldBeRefusedUnderTheField()
     {
-        // A search starts at three characters: a shorter name could not be found by it.
+        // A search starts at three characters: a shorter nickname could not be found by it.
         var client = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-short"));
 
-        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", token, new { displayName = "ab" }));
+        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/nickname", token, new { nickname = "ab" }));
 
         var errors = await ErrorsAsync(response);
-        errors.Should().ContainKey("displayName").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MinimumLength");
+        errors.Should().ContainKey("nickname").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MinimumLength");
     }
 
     [Test]
@@ -60,18 +60,14 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("ban-field"), admin: true);
 
-        var response = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{Guid.NewGuid()}/ban", token, new { reason = "" }));
+        var response = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{Guid.NewGuid()}/ban", token, new { reason = "" }));
 
         var errors = await ErrorsAsync(response);
         errors.Should().ContainKey("reason").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.NotEmpty");
     }
 
     /// <summary>The 400 validation problem's errors, keyed by field.</summary>
-    private static async Task<Dictionary<string, JsonElement>> ErrorsAsync(HttpResponseMessage response)
-    {
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("General.Validation");
-        return body.GetProperty("errors").EnumerateArray().ToDictionary(e => e.GetProperty("field").GetString()!);
-    }
+    private static async Task<Dictionary<string, JsonElement>> ErrorsAsync(HttpResponseMessage response) =>
+        (await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "General.Validation"))
+            .GetProperty("errors").EnumerateArray().ToDictionary(e => e.GetProperty("field").GetString()!);
 }

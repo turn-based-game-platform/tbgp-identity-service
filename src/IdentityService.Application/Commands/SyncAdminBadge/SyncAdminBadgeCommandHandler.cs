@@ -17,11 +17,10 @@ public sealed class SyncAdminBadgeCommandHandler(
 {
     public async Task<Result> Handle(SyncAdminBadgeCommand cmd, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(cmd.UserId, ct);
+        var profile = await repository.GetByIdAsync(cmd.UserId, ct);
         if (profile is not null && profile.SetAdmin(cmd.IsAdmin))
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
         }
 
         return Result.Success();

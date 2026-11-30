@@ -37,13 +37,13 @@ public static class RegistrationEndpoints
     private static async Task<IResult> Register(
         [FromForm] string? email,
         [FromForm] string? password,
-        [FromForm] string? displayName,
+        [FromForm] string? nickname,
         [FromForm] string? returnUrl,
         IValidator<RegisterCommand> validator,
         IMediator mediator,
         CancellationToken ct)
     {
-        var command = new RegisterCommand(email ?? string.Empty, password ?? string.Empty, displayName ?? string.Empty, ReturnUrls.Local(returnUrl));
+        var command = new RegisterCommand(email ?? string.Empty, password ?? string.Empty, nickname ?? string.Empty, ReturnUrls.Local(returnUrl));
 
         // The page shows what is wrong next to the form; the validation behaviour behind the mediator stays the
         // guard for any other caller.
@@ -64,7 +64,7 @@ public static class RegistrationEndpoints
         {
             command.ReturnUrl,
             command.Email,
-            command.DisplayName,
+            command.Nickname,
             Errors = errors.ToList()
         })
         {

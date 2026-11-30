@@ -20,10 +20,10 @@ public sealed class UploadAvatarCommandHandler(
 {
     public async Task<AvatarUploaded> Handle(UploadAvatarCommand cmd, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(cmd.PlayerId, ct);
+        var profile = await repository.GetByIdAsync(cmd.PlayerId, ct);
         if (profile is null)
         {
-            var error = DomainErrors.PlayerProfile.NotFoundByUserId(cmd.PlayerId);
+            var error = DomainErrors.PlayerProfile.NotFound(cmd.PlayerId);
             throw new DomainException(error.Code, error.Message, error.Parameters, error.Kind);
         }
 
@@ -46,7 +46,6 @@ public sealed class UploadAvatarCommandHandler(
 
         profile.SetAvatar(images.Version);
         cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-        cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
 
         return new AvatarUploaded(images.Version);
     }

@@ -6,16 +6,23 @@ using TurnBasedGame.IdentityService.Domain.Events;
 
 namespace TurnBasedGame.IdentityService.Domain.Entities;
 
+/// <summary>
+/// A player — the person of an account in the games: one per account, under the account's own id (the subject of its
+/// tokens), so every service names a player by the one id it knows.
+/// </summary>
 public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeletable
 {
     /// <summary>The longest ban reason an admin may give — the validator's limit and the column's.</summary>
     public const int MaxBanReasonLength = 500;
 
-    public Guid UserId { get; private set; }
-    public string DisplayName { get; private set; } = null!;
+    /// <summary>The @-name every other player knows the player by (<see cref="Nicknames"/>).</summary>
+    public string Nickname { get; private set; } = null!;
 
-    /// <summary>The display name as it is unique and ordered — whatever its case (<see cref="DisplayNames.Normalize"/>).</summary>
-    public string NormalizedDisplayName { get; private set; } = null!;
+    /// <summary>The nickname as it is unique and ordered — whatever its case (<see cref="Nicknames.Normalize"/>).</summary>
+    public string NormalizedNickname { get; private set; } = null!;
+
+    /// <summary>The player's own name, optional (<see cref="DisplayNames"/>): personal data, never logged.</summary>
+    public string? DisplayName { get; private set; }
 
     /// <summary>The version of the avatar's images; null without an avatar.</summary>
     public string? AvatarVersion { get; private set; }
@@ -71,44 +78,64 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
 
     private PlayerProfile() { }
 
-    private PlayerProfile(Guid id, Guid userId, string displayName, DateTime registeredAtUtc) : base(id)
+    private PlayerProfile(Guid accountId, string nickname, DateTime registeredAtUtc) : base(accountId)
     {
-        UserId = userId;
-        DisplayName = displayName;
-        NormalizedDisplayName = DisplayNames.Normalize(displayName);
+        Nickname = nickname;
+        NormalizedNickname = Nicknames.Normalize(nickname);
         RegisteredAtUtc = registeredAtUtc;
     }
 
-    /// <summary>A new account's profile — not activated until its e-mail is confirmed.</summary>
-    public static PlayerProfile Create(Guid userId, string displayName, DateTime registeredAtUtc)
+    /// <summary>A new account's player, under the account's id — not activated until its e-mail is confirmed.</summary>
+    public static PlayerProfile Create(Guid accountId, string nickname, DateTime registeredAtUtc)
     {
-        return new PlayerProfile(GuidV7.NewGuid(), userId, displayName, registeredAtUtc);
+        return new PlayerProfile(accountId, nickname, registeredAtUtc);
     }
 
-    public Result SetDisplayName(string displayName)
+    public Result SetNickname(string nickname)
     {
-        if (string.IsNullOrWhiteSpace(displayName))
+        if (string.IsNullOrWhiteSpace(nickname))
         {
-            return DomainErrors.PlayerProfile.DisplayNameEmpty();
+            return DomainErrors.PlayerProfile.NicknameEmpty();
         }
 
-        if (displayName.Length < DisplayNames.MinLength)
+        if (nickname.Length < Nicknames.MinLength)
         {
-            return DomainErrors.PlayerProfile.DisplayNameTooShort(displayName.Length);
+            return DomainErrors.PlayerProfile.NicknameTooShort(nickname.Length);
         }
 
-        if (displayName.Length > DisplayNames.MaxLength)
+        if (nickname.Length > Nicknames.MaxLength)
         {
-            return DomainErrors.PlayerProfile.DisplayNameTooLong(displayName.Length);
+            return DomainErrors.PlayerProfile.NicknameTooLong(nickname.Length);
         }
 
-        if (!DisplayNames.HasAllowedCharacters(displayName))
+        if (!Nicknames.HasAllowedCharacters(nickname))
         {
-            return DomainErrors.PlayerProfile.DisplayNameInvalid();
+            return DomainErrors.PlayerProfile.NicknameInvalid();
         }
 
-        DisplayName = displayName;
-        NormalizedDisplayName = DisplayNames.Normalize(displayName);
+        Nickname = nickname;
+        NormalizedNickname = Nicknames.Normalize(nickname);
+        return Result.Success();
+    }
+
+    /// <summary>Sets the player's own name as <see cref="DisplayNames.Normalize"/> keeps it; a blank one clears it.</summary>
+    public Result SetDisplayName(string? displayName)
+    {
+        var normalized = DisplayNames.Normalize(displayName);
+        if (normalized is not null)
+        {
+            if (normalized.Length > DisplayNames.MaxLength)
+            {
+                return DomainErrors.PlayerProfile.DisplayNameTooLong(normalized.Length);
+            }
+
+            if (!DisplayNames.HasAllowedCharacters(normalized))
+            {
+                return DomainErrors.PlayerProfile.DisplayNameInvalid();
+            }
+        }
+
+        DisplayName = normalized;
         return Result.Success();
     }
 
@@ -141,11 +168,14 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         }
 
         ConfirmationEmailRequestedAtUtc = nowUtc;
-        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(UserId, email, token, returnUrl));
+        AddDomainEvent(new EmailConfirmationRequestedDomainEvent(Id, email, token, returnUrl));
         return Result.Success();
     }
 
-    /// <summary>Brings the admin badge in line with the account's role; returns whether it changed.</summary>
+    /// <summary>
+    /// Brings the admin badge — whether the account holds the admin's rights — in line with its role; returns whether it
+    /// changed. Rights that go raise <see cref="AdminRightsRevokedDomainEvent"/>.
+    /// </summary>
     public bool SetAdmin(bool isAdmin)
     {
         if (IsAdmin == isAdmin)
@@ -154,6 +184,11 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         }
 
         IsAdmin = isAdmin;
+        if (!isAdmin)
+        {
+            AddDomainEvent(new AdminRightsRevokedDomainEvent(Id));
+        }
+
         return true;
     }
 
@@ -186,7 +221,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         return Result.Success();
     }
 
-    /// <summary>Deactivates (soft-deletes) the account. The login gate then rejects sign-in.</summary>
+    /// <summary>
+    /// Deactivates (soft-deletes) the account: the login gate then rejects sign-in, and
+    /// <see cref="AccountDeactivatedDomainEvent"/> ends whatever it is signed in with.
+    /// </summary>
     public Result Deactivate(DateTime nowUtc)
     {
         if (IsDeleted)
@@ -196,6 +234,7 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
 
         IsDeleted = true;
         DeletedAtUtc = nowUtc;
+        AddDomainEvent(new AccountDeactivatedDomainEvent(Id));
         return Result.Success();
     }
 

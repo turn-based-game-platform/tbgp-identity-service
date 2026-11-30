@@ -21,10 +21,10 @@ public sealed class DeactivateAccountCommandHandler(
 {
     public async Task<Result> Handle(DeactivateAccountCommand cmd, CancellationToken ct)
     {
-        var profile = await repository.GetByUserIdAsync(cmd.UserId, ct);
+        var profile = await repository.GetByIdAsync(cmd.UserId, ct);
         if (profile is null)
         {
-            return DomainErrors.PlayerProfile.NotFoundByUserId(cmd.UserId);
+            return DomainErrors.PlayerProfile.NotFound(cmd.UserId);
         }
 
         // The owner keeps their account: the seed makes an owner only while there is none, and a deactivated one still
@@ -38,8 +38,7 @@ public sealed class DeactivateAccountCommandHandler(
         if (result.IsSuccess)
         {
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
-            cacheEviction.Evict(PlayerCacheKeys.ByUser(profile.UserId));
-            AccountLog.AccountDeactivated(logger, profile.Id, profile.UserId);
+            AccountLog.AccountDeactivated(logger, profile.Id);
         }
 
         return result;

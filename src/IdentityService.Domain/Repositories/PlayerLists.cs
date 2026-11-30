@@ -7,14 +7,14 @@ namespace TurnBasedGame.IdentityService.Domain.Repositories;
 public static class PlayerLists
 {
     public const string RegisteredAt = "registeredAt";
-    public const string DisplayName = "displayName";
+    public const string Nickname = "nickname";
 
-    /// <summary>The admin registry: newest first unless the admin names another order.</summary>
-    public static readonly ListSortSpec AdminSorts = new([RegisteredAt, DisplayName], "-" + RegisteredAt);
+    /// <summary>The accounts' registry: newest first unless the admin names another order.</summary>
+    public static readonly ListSortSpec AdminSorts = new([RegisteredAt, Nickname], "-" + RegisteredAt);
 
-    /// <summary>The player picker's feed: by name — a cursor over (<c>displayName</c>, <c>id</c>).</summary>
-    public static readonly ListSortSpec PickerSorts = new([DisplayName], DisplayName);
+    /// <summary>The player picker's feed: by nickname — a cursor over (<c>nickname</c>, <c>id</c>).</summary>
+    public static readonly ListSortSpec PickerSorts = new([Nickname], Nickname);
 }
 
-/// <summary>A row of the admin registry: the profile, its account's e-mail and whether the e-mail is confirmed.</summary>
-public sealed record AdminPlayerEntry(PlayerProfile Profile, string? Email, bool EmailConfirmed);
+/// <summary>A row of the accounts' registry: the player, its account's e-mail and whether the e-mail is confirmed.</summary>
+public sealed record AccountEntry(PlayerProfile Profile, string? Email, bool EmailConfirmed);

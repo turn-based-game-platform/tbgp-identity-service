@@ -8,7 +8,6 @@ using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Caching;
 using TurnBasedGame.IdentityService.Application.Commands.BanPlayer;
-using TurnBasedGame.IdentityService.Application.Queries.GetMyProfile;
 using TurnBasedGame.IdentityService.Application.Queries.GetPlayerById;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
@@ -18,16 +17,16 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// Cache POLICY tests for the player-profile cache, at the handler level with a fake repository and the service's own
-/// cache on the test run's Redis. Verifies read-through caching by both keys, that a missing profile is not cached,
-/// that a profile a write replaced while it was read is not put back, and after-commit eviction (a ban drops the cached
-/// entry so the next read hits the repository again).
+/// cache on the test run's Redis. Verifies read-through caching by the profile's one key (the caller's own profile is
+/// read by the same id), that a missing profile is not cached, that a profile a write replaced while it was read is not
+/// put back, and after-commit eviction (a ban drops the cached entry so the next read hits the repository again).
 /// </summary>
 [TestFixture]
 public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
 {
     private IPlatformCache Cache => Factory.Services.GetRequiredService<IPlatformCache>();
 
-    private static PlayerProfile NewProfile(string displayName) => PlayerProfile.Create(Guid.CreateVersion7(), displayName, DateTime.UtcNow);
+    private static PlayerProfile NewProfile(string nickname) => PlayerProfile.Create(Guid.CreateVersion7(), nickname, DateTime.UtcNow);
 
     [Test]
     public async Task GetPlayerById_second_read_is_served_from_cache()
@@ -40,21 +39,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         var second = await handler.Handle(new GetPlayerByIdQuery(profile.Id), default);
 
         first.IsSuccess.Should().BeTrue();
-        second.Value.DisplayName.Should().Be("Alice");
-        repo.Reads.Should().Be(1, "the second read must come from the cache");
-    }
-
-    [Test]
-    public async Task GetMyProfile_second_read_is_served_from_cache()
-    {
-        var profile = NewProfile("Carol");
-        var repo = new CountingRepository(profile);
-        var handler = new GetMyProfileQueryHandler(repo, Cache);
-
-        await handler.Handle(new GetMyProfileQuery(profile.UserId), default);
-        var second = await handler.Handle(new GetMyProfileQuery(profile.UserId), default);
-
-        second.Value.Id.Should().Be(profile.Id);
+        second.Value.Nickname.Should().Be("Alice");
         repo.Reads.Should().Be(1, "the second read must come from the cache");
     }
 
@@ -88,21 +73,6 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task GetMyProfile_does_not_cache_a_profile_a_write_replaced_while_it_was_read()
-    {
-        var profile = NewProfile("Frank");
-        var key = PlayerCacheKeys.ByUser(profile.UserId);
-        var repo = new CountingRepository(profile) { DuringRead = () => Cache.RemoveAsync(key) };
-        var handler = new GetMyProfileQueryHandler(repo, Cache);
-
-        await handler.Handle(new GetMyProfileQuery(profile.UserId), default);  // a write's eviction lands mid-read
-        repo.DuringRead = null;
-        await handler.Handle(new GetMyProfileQuery(profile.UserId), default);
-
-        repo.Reads.Should().Be(2, "the profile read before the write committed is stale and must not be served from the cache");
-    }
-
-    [Test]
     public async Task Ban_evicts_the_cached_profile()
     {
         var profile = NewProfile("Bob");
@@ -121,8 +91,8 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
     }
 
     /// <summary>
-    /// Fake repo that serves one profile and counts the reads the two queries make; <see cref="DuringRead"/> runs inside
-    /// such a read, as a write committing meanwhile would.
+    /// Fake repo that serves one profile and counts the reads the query makes; <see cref="DuringRead"/> runs inside such
+    /// a read, as a write committing meanwhile would.
     /// </summary>
     private sealed class CountingRepository(PlayerProfile profile) : IPlayerProfileRepository
     {
@@ -136,9 +106,6 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default)
             => CountedReadAsync(profile.Id == id);
 
-        public Task<PlayerProfile?> GetByUserIdAsync(Guid userId, CancellationToken ct = default)
-            => CountedReadAsync(profile.UserId == userId);
-
         private async Task<PlayerProfile?> CountedReadAsync(bool found)
         {
             Reads++;
@@ -150,26 +117,23 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
             return found ? profile : null;
         }
 
-        public Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default)
-            => Task.FromResult(profile.UserId == userId ? profile : null);
-
         public Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default)
             => Task.FromResult(profile.Id == id ? profile : null);
 
-        public Task<PlayerProfile?> GetByUserIdIncludingDeactivatedForUpdateAsync(Guid userId, CancellationToken ct = default)
-            => Task.FromResult(profile.UserId == userId ? profile : null);
+        public Task<PlayerProfile?> GetForSignInAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(profile.Id == id ? profile : null);
 
         public Task AddAsync(PlayerProfile toAdd, CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task<bool> IsDisplayNameTakenAsync(string displayName, Guid? exceptProfileId = null, CancellationToken ct = default)
+        public Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default)
             => Task.FromResult(false);
 
-        public Task<List<PlayerProfile>> GetPublicByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
-            => Task.FromResult(userIds.Contains(profile.UserId) ? new List<PlayerProfile> { profile } : []);
+        public Task<List<PlayerProfile>> GetPublicByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+            => Task.FromResult(ids.Contains(profile.Id) ? new List<PlayerProfile> { profile } : []);
 
-        public Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
+        public Task<OffsetPage<AccountEntry>> GetAccountRegistryAsync(
             OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default)
-            => Task.FromResult(new OffsetPage<AdminPlayerEntry>([new AdminPlayerEntry(profile, null, false)], 1));
+            => Task.FromResult(new OffsetPage<AccountEntry>([new AccountEntry(profile, null, false)], 1));
 
         public Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default)
             => Task.FromResult(new CursorPage<PlayerProfile>([profile], null, false));

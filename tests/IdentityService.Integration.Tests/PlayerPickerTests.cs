@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure.Persistence;
@@ -15,15 +14,18 @@ using TurnBasedGame.IdentityService.Infrastructure.Repositories;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
-/// <summary>The player picker (<c>GET /players</c>): a cursor feed of players to find and invite — search, order,
-/// the exclusion of banned and deactivated players, and its indexes.</summary>
+/// <summary>The player picker (<c>GET /players</c>): a cursor feed of players to find and invite — search by nickname or
+/// display name, order by nickname, the exclusion of banned and deactivated players, and its indexes.</summary>
 [TestFixture]
 public sealed class PlayerPickerTests : IdentityIntegrationTestBase
 {
+    private const string CyrillicDisplayName = "Иван Петров"; // a display name in Russian, on purpose — gitleaks:allow
+    private const string CyrillicSearch = "Петр"; // a part of it, on purpose — gitleaks:allow
+
     [Test]
-    public async Task Picker_ShouldFindPlayersByName_WithoutBannedOrDeactivatedOnes()
+    public async Task Picker_ShouldFindPlayersByNickname_WithoutBannedOrDeactivatedOnes()
     {
-        TestLog.Arrange("an admin; two active players, a banned and a deactivated one whose names share a tag");
+        TestLog.Arrange("an admin; two active players, a banned and a deactivated one whose nicknames share a tag");
         var admin = CreateClient();
         var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("picker-admin"), admin: true);
         var tag = Guid.NewGuid().ToString("N")[..8];
@@ -31,24 +33,44 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
         var bbb = await RegisterPlayerAsync($"Bbb{tag}");
         var banned = await RegisterPlayerAsync($"Ban{tag}");
         var gone = await RegisterPlayerAsync($"Off{tag}");
-        await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/players/{banned}/ban", adminToken, new { reason = "Griefing" }));
-        await admin.SendAsync(Bearer(HttpMethod.Post, $"/players/{gone}/deactivate", adminToken));
+        await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{banned}/ban", adminToken, new { reason = "Griefing" }));
+        await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{gone}/deactivate", adminToken));
 
-        TestLog.Act("search the picker by the tag, ascending and descending by name");
-        var ascending = await PageAsync(admin, adminToken, $"q={tag}&sort=displayName");
-        var descending = await PageAsync(admin, adminToken, $"q={tag}&sort=-displayName");
+        TestLog.Act("search the picker by the tag, ascending and descending by nickname");
+        var ascending = await PageAsync(admin, adminToken, $"q={tag}&sort=nickname");
+        var descending = await PageAsync(admin, adminToken, $"q={tag}&sort=-nickname");
 
         TestLog.Assert("only the active players, in the named order; the banned and the deactivated are not there");
-        ascending.Items.Select(p => p.DisplayName).Should().Equal($"Aaa{tag}", $"Bbb{tag}");
-        descending.Items.Select(p => p.DisplayName).Should().Equal($"Bbb{tag}", $"Aaa{tag}");
+        ascending.Items.Select(p => p.Nickname).Should().Equal($"Aaa{tag}", $"Bbb{tag}");
+        descending.Items.Select(p => p.Nickname).Should().Equal($"Bbb{tag}", $"Aaa{tag}");
         ascending.Items.Select(p => p.Id).Should().Equal(aaa, bbb);
         ascending.Items.Select(p => p.Id).Should().NotContain(banned).And.NotContain(gone);
     }
 
     [Test]
-    public async Task Picker_ShouldWalkEveryActivePlayerOnce_InNameOrder_WhilePlayersRegister()
+    public async Task Picker_ShouldFindAPlayerByTheirDisplayName_InAnyScript()
     {
-        TestLog.Arrange("a caller and seven players whose names share a tag");
+        TestLog.Arrange("a caller, and a player whose display name is in Cyrillic");
+        var caller = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(caller, UniqueEmail("picker-display"));
+        var player = CreateClient();
+        var email = UniqueEmail("picker-display-named");
+        var playerId = await RegisterAndConfirmAsync(player, email);
+        var playerToken = (await CompleteAuthorizationCodeFlowAsync(player, email)).access_token;
+        (await player.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", playerToken, new { displayName = CyrillicDisplayName })))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        TestLog.Act("the caller searches the picker by a part of the display name");
+        var page = await PageAsync(caller, token, $"q={Uri.EscapeDataString(CyrillicSearch)}");
+
+        TestLog.Assert("the player is found — by the display name: a nickname is Latin only");
+        page.Items.Should().ContainSingle(p => p.Id == playerId).Which.DisplayName.Should().Be(CyrillicDisplayName);
+    }
+
+    [Test]
+    public async Task Picker_ShouldWalkEveryActivePlayerOnce_InNicknameOrder_WhilePlayersRegister()
+    {
+        TestLog.Arrange("a caller and seven players whose nicknames share a tag");
         var caller = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(caller, UniqueEmail("picker-walk"));
         var tag = Guid.NewGuid().ToString("N")[..8];
@@ -58,21 +80,21 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
             seeded.Add(await RegisterPlayerAsync($"{tag}-{i:D2}"));
         }
 
-        TestLog.Act("walk the picker by name, three per page, registering one more player after each page");
+        TestLog.Act("walk the picker by nickname, three per page, registering one more player after each page");
         var walked = await ListChecks.WalkAsync(
-            cursor => PageAsync(caller, token, $"q={tag}&limit=3&sort=displayName" + Continue(cursor)),
+            cursor => PageAsync(caller, token, $"q={tag}&limit=3&sort=nickname" + Continue(cursor)),
             player => player.Id,
             betweenPages: () => RegisterPlayerAsync($"{tag}-z{Guid.NewGuid():N}"));
 
-        TestLog.Assert("every player that existed is read once, all in name order");
+        TestLog.Assert("every player that existed is read once, all in nickname order");
         walked.Select(p => p.Id).Should().Contain(seeded);
-        walked.Select(p => p.DisplayName.ToUpperInvariant()).Should().BeInAscendingOrder(StringComparer.Ordinal);
+        walked.Select(p => p.Nickname.ToUpperInvariant()).Should().BeInAscendingOrder(StringComparer.Ordinal);
     }
 
     [Test]
-    public async Task Picker_ShouldOrderNamesWhateverTheirCase()
+    public async Task Picker_ShouldOrderNicknamesWhateverTheirCase()
     {
-        TestLog.Arrange("three players whose names differ in case after a shared tag");
+        TestLog.Arrange("three players whose nicknames differ in case after a shared tag");
         var caller = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(caller, UniqueEmail("picker-case"));
         var tag = Guid.NewGuid().ToString("N")[..8];
@@ -82,34 +104,27 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
         }
 
         TestLog.Act("search the picker by the tag");
-        var page = await PageAsync(caller, token, $"q={tag}&sort=displayName");
+        var page = await PageAsync(caller, token, $"q={tag}&sort=nickname");
 
-        TestLog.Assert("a before B before C — not the capitals first, as a byte order of the names as typed would put them");
-        page.Items.Select(p => p.DisplayName).Should().Equal($"{tag}-a", $"{tag}-B", $"{tag}-C");
+        TestLog.Assert("a before B before C — not the capitals first, as a byte order of the nicknames as typed would put them");
+        page.Items.Select(p => p.Nickname).Should().Equal($"{tag}-a", $"{tag}-B", $"{tag}-C");
     }
 
     [Test]
     public async Task PickerQueries_ShouldBeServedByThePickersPartialIndexes()
     {
         // The partial indexes hold only the players the picker shows; the full ones (the registry's) would read past
-        // every hidden account too, and "no sequential scan" alone would not tell them apart. With a handful of rows any
-        // index is cheapest, so the table holds what a live one would — a couple of thousand players — vacuumed and
-        // analyzed as autovacuum keeps it (a trigram index takes new rows into a pending list until a vacuum).
+        // every hidden account too, and "no sequential scan" alone would not tell them apart.
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        for (var i = 0; i < 2000; i++)
-        {
-            var player = PlayerProfile.Create(Guid.CreateVersion7(), $"seed-{i:D5}", DateTime.UtcNow);
-            player.Activate();
-            db.PlayerProfiles.Add(player);
-        }
+        await SeedLiveVolumeAsync(db, "picker-seed");
 
-        await db.SaveChangesAsync();
-        var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(typeof(PlayerProfile))!.GetTableName();
-        await db.Database.ExecuteSqlRawAsync(analyze);
-
-        await ListChecks.AssertIndexedAsync(db, Page(db, "abc", "displayName"), "player_profiles", PlayerProfileConfiguration.PickerSearchIndex);
-        foreach (var sort in new[] { "displayName", "-displayName" })
+        // A search matches the nickname or the display name — two queries joined by UNION, each read by its own index.
+        var search = await ListChecks.AssertIndexedAsync(
+            db, Page(db, "abc", "nickname"), "player_profiles", PlayerProfileConfiguration.PickerNicknameSearchIndex);
+        ListChecks.PlanUsesIndex(search, PlayerProfileConfiguration.PickerDisplayNameSearchIndex)
+            .Should().BeTrue($"the display names are searched by their own index:{Environment.NewLine}{search}");
+        foreach (var sort in new[] { "nickname", "-nickname" })
         {
             await ListChecks.AssertIndexedAsync(db, Page(db, null, sort), "player_profiles", PlayerProfileConfiguration.PickerIndex);
         }
@@ -136,11 +151,9 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
         => PlayerProfileLists.PickerFeed(db, search)
             .ToCursorQuery(PlayerProfileLists.Picker, new CursorPageRequest(ListLimits.DefaultLimit, Sort: sort));
 
-    private async Task<Guid> RegisterPlayerAsync(string displayName)
-    {
-        var userId = await RegisterAndConfirmAsync(CreateClient(), UniqueEmail("picker"), displayName: displayName);
-        return await GetProfileIdByUserIdAsync(userId);
-    }
+    /// <summary>Registers and confirms a player under <paramref name="nickname"/>; returns their id.</summary>
+    private Task<Guid> RegisterPlayerAsync(string nickname) =>
+        RegisterAndConfirmAsync(CreateClient(), UniqueEmail("picker"), nickname: nickname);
 
     private static async Task<CursorPage<PickerRow>> PageAsync(HttpClient client, string token, string query)
     {
@@ -157,5 +170,5 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
         return (error.GetProperty("field").GetString()!, error.GetProperty("code").GetString()!);
     }
 
-    private sealed record PickerRow(Guid Id, string DisplayName, bool IsBanned, bool IsAdmin);
+    private sealed record PickerRow(Guid Id, string Nickname, string? DisplayName, bool IsBanned, bool IsAdmin);
 }

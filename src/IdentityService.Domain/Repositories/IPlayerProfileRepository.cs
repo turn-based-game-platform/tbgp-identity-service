@@ -3,31 +3,31 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Domain.Repositories;
 
+/// <summary>
+/// The players, each under its account's id. A read either hides the deactivated (the soft-delete filter) or names that
+/// it does not; a player read starts from the public profiles.
+/// </summary>
 public interface IPlayerProfileRepository
 {
+    /// <summary>Tracked, for a command — a deactivated profile is hidden.</summary>
     Task<PlayerProfile?> GetByIdAsync(Guid id, CancellationToken ct = default);
-    Task<PlayerProfile?> GetByUserIdAsync(Guid userId, CancellationToken ct = default);
-
-    // Bypass the soft-delete query filter — for the login gate (reject deactivated accounts)
-    // and admin reactivation (a deactivated profile is otherwise hidden from reads).
-
-    /// <summary>
-    /// Read-only, for the login gate: the profile is not tracked, so a change to it — and an event it raises —
-    /// is never saved. A command that changes the profile loads it with another method.
-    /// </summary>
-    Task<PlayerProfile?> GetByUserIdIncludingDeactivatedAsync(Guid userId, CancellationToken ct = default);
-    Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>Tracked, deactivated included — for a command that changes an account whatever its state.</summary>
-    Task<PlayerProfile?> GetByUserIdIncludingDeactivatedForUpdateAsync(Guid userId, CancellationToken ct = default);
+    Task<PlayerProfile?> GetByIdIncludingDeactivatedAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Read-only, deactivated included — for the sign-in gate, which refuses a deactivated or banned account: the profile
+    /// is not tracked, so a change to it — and an event it raises — is never saved.
+    /// </summary>
+    Task<PlayerProfile?> GetForSignInAsync(Guid id, CancellationToken ct = default);
 
     Task AddAsync(PlayerProfile profile, CancellationToken ct = default);
 
     /// <summary>
-    /// Whether another account — deactivated ones included — holds <paramref name="displayName"/> in any case
-    /// (<see cref="DisplayNames.Normalize"/>); the profile <paramref name="exceptProfileId"/> names is not counted.
+    /// Whether another account — deactivated ones included — holds <paramref name="nickname"/> in any case
+    /// (<see cref="Nicknames.Normalize"/>); the profile <paramref name="exceptId"/> names is not counted.
     /// </summary>
-    Task<bool> IsDisplayNameTakenAsync(string displayName, Guid? exceptProfileId = null, CancellationToken ct = default);
+    Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default);
 
     // The reads players make: for players an account whose e-mail is not confirmed does not exist — it never signed in,
     // and anyone can make one under any name. Admin commands load by id with GetByIdAsync, whatever the account.
@@ -39,21 +39,22 @@ public interface IPlayerProfileRepository
     Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>
-    /// The profiles of a set of user ids (bounded by the caller) as players see them — accounts whose e-mail is not
-    /// confirmed left out.
+    /// The profiles of a set of ids (bounded by the caller) as players see them — accounts whose e-mail is not confirmed
+    /// left out.
     /// </summary>
-    Task<List<PlayerProfile>> GetPublicByUserIdsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
+    Task<List<PlayerProfile>> GetPublicByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 
     /// <summary>
-    /// A page of the admin registry — deactivated players included: those whose name or e-mail contains
-    /// <paramref name="search"/>, in <paramref name="status"/>, in the order the page names (<see cref="PlayerLists.AdminSorts"/>).
+    /// A page of the accounts' registry — deactivated ones included: those whose nickname, display name or e-mail
+    /// contains <paramref name="search"/>, in <paramref name="status"/>, in the order the page names
+    /// (<see cref="PlayerLists.AdminSorts"/>).
     /// </summary>
-    Task<OffsetPage<AdminPlayerEntry>> GetAdminRegistryAsync(
+    Task<OffsetPage<AccountEntry>> GetAccountRegistryAsync(
         OffsetPageRequest page, string? search, PlayerStatus? status, CancellationToken ct = default);
 
     /// <summary>
     /// A page of the player picker — a feed of players to find and invite (banned and deactivated excluded): those
-    /// whose name contains <paramref name="search"/>, by name (<see cref="PlayerLists.PickerSorts"/>).
+    /// whose nickname or display name contains <paramref name="search"/>, by nickname (<see cref="PlayerLists.PickerSorts"/>).
     /// </summary>
     Task<CursorPage<PlayerProfile>> GetPickerAsync(CursorPageRequest page, string? search, CancellationToken ct = default);
 }

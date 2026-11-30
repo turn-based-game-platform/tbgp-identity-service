@@ -9,12 +9,12 @@ public sealed class GetPlayersByIdsQueryHandler(IPlayerProfileRepository reposit
 {
     public async Task<List<PlayerProfileDto>> Handle(GetPlayersByIdsQuery query, CancellationToken ct)
     {
-        if (query.UserIds.Count == 0)
+        if (query.Ids.Count == 0)
         {
             return [];
         }
 
-        var profiles = await repository.GetPublicByUserIdsAsync(query.UserIds, ct);
+        var profiles = await repository.GetPublicByIdsAsync(query.Ids, ct);
         return profiles.Select(PlayerProfileDto.FromEntity).ToList();
     }
 }

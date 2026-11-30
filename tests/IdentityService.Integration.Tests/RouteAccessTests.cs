@@ -8,8 +8,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// Who may call each route, read from the routes themselves: anyone only the account pages a visitor needs before
-/// signing in and the process's probes; an admin route only an admin, or the owner on the owner's own — so a new route
-/// cannot open, or an admin route lose its policy, without this test failing.
+/// signing in and the process's probes; an admin route only an admin, or the owner on the owner's own — managing the
+/// admins and the email templates; closing one's own account any signed-in caller — so a new route cannot open, or a
+/// route lose its policy, without this test failing.
 /// </summary>
 [TestFixture]
 public sealed class RouteAccessTests : IdentityIntegrationTestBase
@@ -20,7 +21,7 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
         var open = RouteAccess.Of(Factory.Services).Where(route => route.Anonymous).Select(route => route.Route);
 
         open.Should().BeEquivalentTo(
-            "GET /login", "POST /login", "POST /logout",
+            "GET /login", "POST /login",
             "GET /register", "POST /register", "GET /register/sent", "POST /resend-confirmation", "GET /confirm-email",
             "GET /health", "GET /ready", "GET /version");
     }
@@ -35,5 +36,35 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
                 || !(route.Policies.Contains(PlatformPolicies.Admin) || route.Policies.Contains(IdentityPolicies.Owner)))
             .Select(route => route.Route)
             .ShouldBeNone();
+    }
+
+    [Test]
+    public void TheOwnersRoutes_ShouldBeManagingTheAdmins_AndTheEmailTemplates()
+    {
+        // A template is what the platform sends in its own name: an admin who could change one could stop the
+        // registrations or send any text from the platform's address.
+        var owners = RouteAccess.Of(Factory.Services)
+            .Where(route => route.Policies.Contains(IdentityPolicies.Owner))
+            .Select(route => route.Route);
+
+        owners.Should().BeEquivalentTo(
+            "POST /admin/accounts/{id:guid}/grant-admin", "POST /admin/accounts/{id:guid}/revoke-admin",
+            "GET /admin/email-templates/", "POST /admin/email-templates/", "GET /admin/email-templates/{id}",
+            "PATCH /admin/email-templates/{id}", "DELETE /admin/email-templates/{id}", "POST /admin/email-templates/{id}/publish");
+    }
+
+    [Test]
+    public void TheAccountRoutes_ShouldBeTheAdmins_AndClosingOnesOwnAccountASignedInCallers()
+    {
+        var routes = RouteAccess.Of(Factory.Services);
+
+        routes.Where(route => route.Route.Contains(" /admin/accounts", StringComparison.Ordinal)
+                && !route.Policies.Contains(IdentityPolicies.Owner)
+                && !route.Policies.Contains(PlatformPolicies.Admin))
+            .Select(route => route.Route)
+            .ShouldBeNone();
+        var closing = routes.Should().ContainSingle(route => route.Route == "DELETE /accounts/me").Subject;
+        closing.Anonymous.Should().BeFalse("only a signed-in caller closes an account — their own");
+        closing.Policies.Should().BeEmpty("any signed-in caller may close their own account");
     }
 }

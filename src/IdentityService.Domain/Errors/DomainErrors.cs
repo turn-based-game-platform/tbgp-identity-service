@@ -7,9 +7,8 @@ public static class DomainErrors
     public static class PlayerProfile
     {
         /// <summary>
-        /// A profile no one may reach — missing, not confirmed yet, or deactivated: one answer whatever key it was looked
-        /// up by (its own id, or the account's for the caller's own), so a caller learns nothing of an account players do
-        /// not see.
+        /// A profile no one may reach — missing, not confirmed yet, or deactivated: one answer, so a caller learns
+        /// nothing of an account players do not see.
         /// </summary>
         public const string NotFoundCode = "PlayerProfile.NotFound";
 
@@ -17,16 +16,29 @@ public static class DomainErrors
             new(NotFoundCode, $"Player profile with ID '{playerId}' was not found.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.NotFound);
 
-        public static Error NotFoundByUserId(Guid userId) =>
-            new(NotFoundCode, $"Player profile for user '{userId}' was not found.",
-                new Dictionary<string, object> { ["userId"] = userId }, DomainErrorKind.NotFound);
+        public static Error NicknameEmpty() =>
+            new("PlayerProfile.NicknameEmpty", "Nickname cannot be empty.", kind: DomainErrorKind.Validation);
 
-        public static Error DisplayNameEmpty() =>
-            new("PlayerProfile.DisplayNameEmpty", "Display name cannot be empty.", kind: DomainErrorKind.Validation);
+        public static Error NicknameTooShort(int length) =>
+            new("PlayerProfile.NicknameTooShort", $"Nickname is too short ({length} chars, min {Entities.Nicknames.MinLength}).",
+                new Dictionary<string, object> { ["length"] = length, ["minLength"] = Entities.Nicknames.MinLength }, DomainErrorKind.Validation);
 
-        public static Error DisplayNameTooShort(int length) =>
-            new("PlayerProfile.DisplayNameTooShort", $"Display name is too short ({length} chars, min {Entities.DisplayNames.MinLength}).",
-                new Dictionary<string, object> { ["length"] = length, ["minLength"] = Entities.DisplayNames.MinLength }, DomainErrorKind.Validation);
+        public static Error NicknameTooLong(int length) =>
+            new("PlayerProfile.NicknameTooLong", $"Nickname is too long ({length} chars, max {Entities.Nicknames.MaxLength}).",
+                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = Entities.Nicknames.MaxLength }, DomainErrorKind.Validation);
+
+        public const string NicknameInvalidCode = "PlayerProfile.NicknameInvalid";
+
+        public const string NicknameInvalidMessage =
+            "A nickname may hold only Latin letters, digits, '_', '-' and '.'.";
+
+        public static Error NicknameInvalid() =>
+            new(NicknameInvalidCode, NicknameInvalidMessage, kind: DomainErrorKind.Validation);
+
+        // The nickname is public, yet the text names none: the client sent it, and params carry it back.
+        public static Error NicknameTaken(string nickname) =>
+            new("PlayerProfile.NicknameTaken", "This nickname is taken.",
+                new Dictionary<string, object> { ["nickname"] = nickname }, DomainErrorKind.Conflict);
 
         public static Error DisplayNameTooLong(int length) =>
             new("PlayerProfile.DisplayNameTooLong", $"Display name is too long ({length} chars, max {Entities.DisplayNames.MaxLength}).",
@@ -35,15 +47,10 @@ public static class DomainErrors
         public const string DisplayNameInvalidCode = "PlayerProfile.DisplayNameInvalid";
 
         public const string DisplayNameInvalidMessage =
-            "A display name may hold only Latin letters, digits, '_', '-' and '.'.";
+            "A display name may not hold a control character or a mark that turns the direction of the text.";
 
         public static Error DisplayNameInvalid() =>
             new(DisplayNameInvalidCode, DisplayNameInvalidMessage, kind: DomainErrorKind.Validation);
-
-        // The name is public, yet the text names none: the client sent it, and params carry it back.
-        public static Error DisplayNameTaken(string displayName) =>
-            new("PlayerProfile.DisplayNameTaken", "This display name is taken.",
-                new Dictionary<string, object> { ["displayName"] = displayName }, DomainErrorKind.Conflict);
 
         public static Error AlreadyBanned(Guid playerId) =>
             new("PlayerProfile.AlreadyBanned", $"Player '{playerId}' is already banned.",
