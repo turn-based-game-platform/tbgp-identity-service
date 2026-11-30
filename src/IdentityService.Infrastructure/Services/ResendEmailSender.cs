@@ -8,9 +8,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
 /// <summary>
 /// Resend transactional email sender backed by the official Resend .NET SDK. Sends the
-/// confirmation email using a Resend template identified by
-/// <see cref="ResendOptions.ConfirmationTemplateId"/> and passes the confirmation URL as
-/// the <c>confirmationUrl</c> template variable.
+/// confirmation email using the Resend template <see cref="EmailTemplates.Confirmation"/> names and passes the
+/// confirmation URL as the <c>confirmationUrl</c> template variable.
 /// </summary>
 public sealed class ResendEmailSender(
     IResend resend,
@@ -31,7 +30,7 @@ public sealed class ResendEmailSender(
             To = [email],
             Template = new EmailMessageTemplate
             {
-                TemplateId = _options.ConfirmationTemplateId,
+                TemplateId = _options.Templates.Confirmation,
                 Variables = new Dictionary<string, object>
                 {
                     ["confirmationUrl"] = confirmationUrl

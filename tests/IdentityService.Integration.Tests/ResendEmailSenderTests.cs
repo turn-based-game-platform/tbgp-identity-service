@@ -115,7 +115,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("Resend:ApiUrl", "http://email.example", "Resend:ApiUrl must be an https address")]
     [TestCase("Resend:ApiKey", "", "Resend:ApiKey is required")]
     [TestCase("Resend:SenderEmail", "not-an-address", "Resend:SenderEmail must be an email address")]
-    [TestCase("Resend:ConfirmationTemplateId", "", "Resend:ConfirmationTemplateId is required")]
+    [TestCase("Resend:Templates:Confirmation", "", "Resend:Templates:Confirmation is required")]
     public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));

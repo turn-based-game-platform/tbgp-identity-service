@@ -52,7 +52,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `DataProtection:Certificate`, `DataProtection:CertificateKey` | The certificate the Data Protection keys are encrypted under in the database, and its RSA private key — PEM |
 | `Clients:UserBff:RedirectUri`, `Clients:UserBff:PostLogoutRedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:PostLogoutRedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in, the return address once their sign-out ended the sign-in here, and their secret: the values each BFF reads too |
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
-| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
+| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail` | The email provider's key and the sender (the name may be empty); the templates the emails are made of are the service's own setting (`Resend:Templates` in `appsettings.json`, their aliases) |
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
 | `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in Production until then; a password outside the rule (below) stops the start |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |

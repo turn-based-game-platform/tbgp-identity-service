@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The emails' templates are the service's own setting:** their aliases (`Resend:Templates`, `appsettings.json`) are
+  the same in every environment, not a deployment's — `Resend:ConfirmationTemplateId` left the environment (an
+  environment that still gives it changes nothing).
+
 - **A password is at least 16 characters and not an obvious one** (at most 100, as before; no rule of composition):
   registration refuses a shorter one, one made mostly of runs — one character repeated, a sequence of letters or digits,
   a stretch of a keyboard row, either way (`Account.PasswordObvious`) — and one that holds the nickname or the name of

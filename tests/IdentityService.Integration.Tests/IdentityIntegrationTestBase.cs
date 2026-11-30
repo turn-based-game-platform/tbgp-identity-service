@@ -122,7 +122,6 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("Resend:ApiKey", ResendStub.ApiKey);
                 builder.UseSetting("Resend:SenderName", "Platform");
                 builder.UseSetting("Resend:SenderEmail", "noreply@stub.invalid");
-                builder.UseSetting("Resend:ConfirmationTemplateId", "email-confirmation");
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);

@@ -102,7 +102,7 @@ public static class ServiceCollectionExtensions
             .Validate(o => IsPublicAddress(o.ApiUrl), ResendMessage(nameof(ResendOptions.ApiUrl), $"must be {PublicAddress.Requirement}"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), ResendMessage(nameof(ResendOptions.ApiKey), "is required"))
             .Validate(o => MailAddress.TryCreate(o.SenderEmail, out _), ResendMessage(nameof(ResendOptions.SenderEmail), "must be an email address"))
-            .Validate(o => !string.IsNullOrWhiteSpace(o.ConfirmationTemplateId), ResendMessage(nameof(ResendOptions.ConfirmationTemplateId), "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.Confirmation), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.Confirmation)}", "is required"))
             .Validate(o => o.Timeout > TimeSpan.Zero, ResendMessage(nameof(ResendOptions.Timeout), "must be positive"))
             .ValidateOnStart();
         services.AddResend(_ => { })

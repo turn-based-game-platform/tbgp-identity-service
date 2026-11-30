@@ -1,9 +1,9 @@
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
 /// <summary>
-/// The email provider (the <c>Resend</c> section) — the deployment's environment, never committed to git: the address of
-/// its API (Resend in production, its stub everywhere else), the key, the sender and the confirmation template; and one
-/// key of the service's behaviour, committed: how long a call waits for the provider.
+/// The email provider (the <c>Resend</c> section). The deployment's environment, never committed to git: the address of
+/// its API (Resend in production, its stub everywhere else), the key and the sender. The service's behaviour, committed:
+/// how long a call waits for the provider, and the templates its emails are made of.
 /// </summary>
 public sealed class ResendOptions
 {
@@ -25,9 +25,16 @@ public sealed class ResendOptions
 
     public string SenderEmail { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Resend template ID (Guid or alias) used for the confirmation email. The template
-    /// must declare a <c>{{ confirmationUrl }}</c> variable.
-    /// </summary>
-    public string ConfirmationTemplateId { get; init; } = string.Empty;
+    /// <summary>The provider's templates the service's emails are made of.</summary>
+    public EmailTemplates Templates { get; init; } = new();
+}
+
+/// <summary>
+/// The provider's templates, each named by its alias — the same in every environment (the stub takes any alias): what an
+/// email says lives in the provider, under the alias the service names here, with the variables the service fills.
+/// </summary>
+public sealed class EmailTemplates
+{
+    /// <summary>The confirmation email; its one variable is <c>confirmationUrl</c>.</summary>
+    public string Confirmation { get; init; } = string.Empty;
 }
