@@ -150,6 +150,26 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task ThePlayerApp_AskingForTheAdminScope_ShouldBeRefusedByItsPermissions_EvenForAnAdmin()
+    {
+        // The client's part of the grant is the server's own: a scope the client is not permitted (its application's
+        // permissions) is refused before any handler of this service runs — an invalid request, on the server's page,
+        // not back to the app; the account's part is ScopeGrant's.
+        var client = CreateClient();
+        var email = UniqueEmail("player-app-admin-scope");
+        var userId = await RegisterAndConfirmAsync(client, email);
+        await AssignAdminRoleAsync(userId);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        var authorize = await client.GetAsync(AuthorizationRequest(BffClient.User with { Scope = BffClient.Admin.Scope }).Path);
+
+        authorize.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await authorize.Content.ReadAsStringAsync()).Should()
+            .Contain($"error:{OpenIddictConstants.Errors.InvalidRequest}")
+            .And.Contain("This client application is not allowed to use the specified scope.");
+    }
+
+    [Test]
     public async Task Player_ThroughTheAdminApp_ShouldBeDenied()
     {
         var client = CreateClient();
