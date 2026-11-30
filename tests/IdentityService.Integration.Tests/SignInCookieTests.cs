@@ -55,6 +55,16 @@ public sealed class SignInCookieTests : IdentityIntegrationTestBase
         SignInPageAsked(response).Should().Be(asksForThePassword);
     }
 
+    [Test]
+    public void ASignInLifetimeOfNoLength_ShouldStopTheStart_NamingItsKey()
+    {
+        using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting("Auth:SignInLifetime", "00:00:00"));
+
+        var start = () => service.Server;
+
+        start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains("Auth:SignInLifetime must be positive"));
+    }
+
     private async Task<(HttpClient Client, string Email)> SignedInAsync(string prefix)
     {
         var client = CreateClient();
