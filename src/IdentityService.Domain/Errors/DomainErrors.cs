@@ -114,6 +114,17 @@ public static class DomainErrors
         public const string PasswordHoldsNameMessage =
             "The password must not contain the nickname or the name of the e-mail address.";
 
+        public static Error PasswordHoldsName() =>
+            new(PasswordHoldsNameCode, PasswordHoldsNameMessage, kind: DomainErrorKind.Validation);
+
+        public const string PasswordUnchangedCode = "Account.PasswordUnchanged";
+
+        public const string PasswordUnchangedMessage = "The new password must differ from the current one.";
+
+        // A locked account is answered so too, as the sign-in answers it as a wrong password.
+        public static Error CurrentPasswordWrong() =>
+            new("Account.CurrentPasswordWrong", "The current password is wrong.", kind: DomainErrorKind.Validation);
+
         public static Error EmailAlreadyExists(string email) =>
             new("Account.EmailAlreadyExists", "An account with this email already exists.",
                 new Dictionary<string, object> { ["email"] = email }, DomainErrorKind.Conflict);

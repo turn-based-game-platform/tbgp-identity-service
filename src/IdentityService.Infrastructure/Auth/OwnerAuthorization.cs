@@ -14,6 +14,12 @@ public static class IdentityPolicies
     /// role, read from this service's own account store on every call, so a token never outlives the role.
     /// </summary>
     public const string Owner = "identity.owner";
+
+    /// <summary>
+    /// The pages of one's own account: the person signed in here — this service's own sign-in cookie, checked against the
+    /// account's security stamp — never an app's token; without the sign-in the browser is led to the sign-in page.
+    /// </summary>
+    public const string SignedInHere = "identity.signed-in-here";
 }
 
 /// <summary>The caller holds the owner role in the account system at the time of the call.</summary>

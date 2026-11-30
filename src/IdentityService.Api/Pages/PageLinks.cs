@@ -11,16 +11,24 @@ public static class PageLinks
     public const string ConfirmEmail = "/confirm-email";
     public const string ResendConfirmation = "/resend-confirmation";
 
+    /// <summary>The page of one's own password, for the person signed in here.</summary>
+    public const string ChangePassword = "/account/password";
+
     /// <summary>The account pages' script, a static file of this service (<c>wwwroot</c>).</summary>
     public const string AccountScript = "/account.js";
 
-    public static string ToLogin(string? returnUrl, bool confirmed = false) =>
-        With(Login, ("confirmed", confirmed ? "true" : null), ("returnUrl", returnUrl));
+    /// <summary>The query parameter of the return address — the sign-in cookie's challenge writes it too.</summary>
+    public const string ReturnUrlParameter = "returnUrl";
 
-    public static string ToRegister(string? returnUrl) => With(Register, ("returnUrl", returnUrl));
+    public static string ToLogin(string? returnUrl, bool confirmed = false) =>
+        With(Login, ("confirmed", confirmed ? "true" : null), (ReturnUrlParameter, returnUrl));
+
+    public static string ToRegister(string? returnUrl) => With(Register, (ReturnUrlParameter, returnUrl));
 
     public static string ToRegisterSent(string? returnUrl, bool resent = false) =>
-        With(RegisterSent, ("resent", resent ? "true" : null), ("returnUrl", returnUrl));
+        With(RegisterSent, ("resent", resent ? "true" : null), (ReturnUrlParameter, returnUrl));
+
+    public static string ToChangePassword(bool changed = false) => With(ChangePassword, ("changed", changed ? "true" : null));
 
     private static string With(string path, params (string Name, string? Value)[] query)
     {

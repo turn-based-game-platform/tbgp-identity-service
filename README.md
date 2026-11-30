@@ -70,6 +70,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `GET` | `/confirm-email?userId=&token=&returnUrl=` | Anonymous (the emailed link) |
 | `GET` | `/login` | Anonymous (renders login form) |
 | `POST` | `/login` | Anonymous (sets login cookie; limited per address; lockout) |
+| `GET`/`POST` | `/account/password` | Signed in here (page: the sign-in cookie, never an app's token; POST limited with the sign-in; lockout) |
 | `GET` | `/connect/authorize` | OpenIddict (PKCE) |
 | `POST` | `/connect/token` | OpenIddict (code/refresh exchange) |
 | `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
@@ -113,16 +114,19 @@ variables. A missing or invalid value stops the start, naming the key.
   one size: at the current version (`v`, from the profile's `avatarVersion`) cached by the browser for good
   (`immutable`), otherwise checked each time.
 - **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /accounts/me`, admin via `/admin/accounts/{id}/deactivate` + `/admin/accounts/{id}/reactivate`; a global query filter hides deactivated profiles.
-- **Registration and sign-in are pages of this service,** so a password never passes through an app. The sign-in here
-  lives 30 minutes without use (`Auth:SignInLifetime`) and is checked against the account's security stamp at every
-  use: a changed password ends every other sign-in at once.
+- **Registration, sign-in and the password change are pages of this service,** so a password never passes through an
+  app. The sign-in here lives 30 minutes without use (`Auth:SignInLifetime`) and is checked against the account's
+  security stamp at every use. A player signed in here changes the password on `/account/password` — the current one
+  asked, the new one by the rule and not the current one; the change ends every other sign-in of the account at once:
+  this service's own (the stamp), the apps' (their tokens revoked, and `identity-service.account-credentials-changed`
+  ends their sessions and hub connections), while the browser that made it stays signed in.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display
   name of the player's own — any language, at most 64 characters, not unique.
 - **Passwords:** 16 to 100 characters, any of them — no rule of composition — and not an obvious one: not made mostly
   of runs (one character repeated, a sequence, a stretch of a keyboard row), not holding the nickname or the e-mail
-  address's name. The registration page suggests a random one (its one script, `/account.js`).
+  address's name. The registration and password pages suggest a random one (their one script, `/account.js`).
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.

@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A player changes the password** on a page of this service, `/account/password`, signed in here (the sign-in's
+  cookie, never an app's token; without it the browser is led to the sign-in and back): the current password, then a
+  new one by the password rule and not the current one, with "Suggest a password". A wrong current password counts
+  towards the lockout as a wrong password does at the sign-in, and the page shares the sign-in's limit per address. The
+  change ends every other sign-in of the account at once — this service's own, the tokens the apps hold (revoked), and
+  their sessions and hub connections (`identity-service.account-credentials-changed`) — while the browser that made it
+  stays signed in.
 - **A random password on the registration page:** "Suggest a password" fills the field with 20 random letters and
   digits in groups of five and shows them, so they can be kept — the page's first script, a static file of this service
   (`/account.js`); without it the button stays hidden.

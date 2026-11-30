@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.RegularExpressions;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -407,8 +406,4 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
 
     private static int CountOf(string fragment, string text)
         => (text.Length - text.Replace(fragment, string.Empty, StringComparison.Ordinal).Length) / fragment.Length;
-
-    /// <summary>The markup of the page's input with the id <paramref name="id"/>.</summary>
-    private static string InputOf(string page, string id)
-        => Regex.Match(page, $"<input id=\"{id}\"[^>]*>").Value;
 }

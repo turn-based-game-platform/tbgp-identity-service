@@ -7,10 +7,11 @@ using TurnBasedGame.IdentityService.Application.Auth;
 namespace TurnBasedGame.IdentityService.Api.Pages;
 
 /// <summary>
-/// Limits on the anonymous form posts, per client address: signing in (against guessing passwords — the
-/// account lockout alone would let one client lock every account it tries) and registration with requests for
-/// the confirmation email again (against enumerating addresses and flooding mailboxes). A refused attempt is a
-/// 429 with <c>Retry-After</c> and a page saying when to try again. Limits come from <see cref="AuthOptions"/>.
+/// Limits on the account pages' form posts, per client address: signing in, with the password change — whose current
+/// password is a guess too — (against guessing passwords — the account lockout alone would let one client lock every
+/// account it tries) and registration with requests for the confirmation email again (against enumerating addresses and
+/// flooding mailboxes). A refused attempt is a 429 with <c>Retry-After</c> and a page saying when to try again. Limits
+/// come from <see cref="AuthOptions"/>.
 /// </summary>
 public static class AttemptLimits
 {

@@ -222,6 +222,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     }
 
     /// <summary>
+    /// Records that what the account signs in with changed — the account system keeps it: raises
+    /// <see cref="AccountCredentialsChangedDomainEvent"/>, on which whatever the account was signed in with elsewhere ends.
+    /// </summary>
+    public void CredentialsChanged() => AddDomainEvent(new AccountCredentialsChangedDomainEvent(Id));
+
+    /// <summary>
     /// Deactivates (soft-deletes) the account: the login gate then rejects sign-in, and
     /// <see cref="AccountDeactivatedDomainEvent"/> ends whatever it is signed in with.
     /// </summary>

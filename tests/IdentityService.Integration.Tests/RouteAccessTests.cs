@@ -8,9 +8,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// Who may call each route, read from the routes themselves: anyone only the account pages a visitor needs before
-/// signing in and the process's probes; an admin route only an admin, or the owner on the owner's own — managing the
-/// admins and the email templates; closing one's own account any signed-in caller — so a new route cannot open, or a
-/// route lose its policy, without this test failing.
+/// signing in and the process's probes; the pages of one's own account only the person signed in here; an admin route
+/// only an admin, or the owner on the owner's own — managing the admins and the email templates; closing one's own
+/// account any signed-in caller — so a new route cannot open, or a route lose its policy, without this test failing.
 /// </summary>
 [TestFixture]
 public sealed class RouteAccessTests : IdentityIntegrationTestBase
@@ -51,6 +51,18 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
             "POST /admin/accounts/{id:guid}/grant-admin", "POST /admin/accounts/{id:guid}/revoke-admin",
             "GET /admin/email-templates/", "POST /admin/email-templates/", "GET /admin/email-templates/{id}",
             "PATCH /admin/email-templates/{id}", "DELETE /admin/email-templates/{id}", "POST /admin/email-templates/{id}/publish");
+    }
+
+    [Test]
+    public void TheAccountsOwnPages_ShouldTakeTheSignInHere()
+    {
+        // A page that changes how an account signs in is opened by the person signed in here, never by an app's token.
+        var pages = RouteAccess.Of(Factory.Services).Where(route => route.Route.Contains(" /account/", StringComparison.Ordinal)).ToList();
+
+        pages.Select(route => route.Route).Should().BeEquivalentTo("GET /account/password", "POST /account/password");
+        pages.Where(route => route.Anonymous || !route.Policies.Contains(IdentityPolicies.SignedInHere))
+            .Select(route => route.Route)
+            .ShouldBeNone();
     }
 
     [Test]

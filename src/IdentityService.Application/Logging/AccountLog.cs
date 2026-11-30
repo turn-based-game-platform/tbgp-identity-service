@@ -4,7 +4,7 @@ namespace TurnBasedGame.IdentityService.Application.Logging;
 
 /// <summary>
 /// The business events of an account, for operations (source-generated, <c>[LoggerMessage]</c>): a ban, its lifting, a
-/// deactivation, a reactivation, the admin role granted or taken. A line names its target by the account's id (a
+/// deactivation, a reactivation, the admin role granted or taken, a password changed. A line names its target by the account's id (a
 /// player's id is its account's); who acted is the request's own <c>UserId</c>, which the platform's log enricher adds
 /// to every line of a request — so the target is never named <c>UserId</c>; that the command went through is the
 /// platform's own line (<c>LoggingBehavior</c>). The ban reason is an admin's free text, kept on the profile and shown
@@ -34,4 +34,7 @@ public static partial class AccountLog
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} lost the admin role")]
     public static partial void AdminRoleRevoked(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} changed its password")]
+    public static partial void PasswordChanged(ILogger logger, Guid targetUserId);
 }

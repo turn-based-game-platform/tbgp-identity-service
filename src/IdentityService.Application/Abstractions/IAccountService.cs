@@ -44,6 +44,19 @@ public interface IAccountService
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
 
+    /// <summary>The account's e-mail address; the account must exist.</summary>
+    Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Changes the account's password once its current one is given, under a new security stamp — the account's other
+    /// sign-ins here end with it. A wrong current password counts towards the lockout, as at the sign-in, and a locked
+    /// account is answered as a wrong current password.
+    /// </summary>
+    Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct = default);
+
+    /// <summary>Revokes every token issued to the account: an app's refresh token is refused from then on.</summary>
+    Task RevokeTokensAsync(Guid userId, CancellationToken ct = default);
+
     /// <summary>The account's place in the platform's roles, read from the account system at the time of the call.</summary>
     Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default);
 

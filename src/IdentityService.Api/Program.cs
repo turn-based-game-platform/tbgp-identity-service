@@ -38,6 +38,13 @@ try
     builder.Services.AddIdentityMessaging(builder.Configuration);
     builder.Services.AddIdentityOpenIddict();
 
+    // Where the sign-in here asks a browser without it to sign in: the sign-in page, which returns it where it was.
+    builder.Services.ConfigureApplicationCookie(cookie =>
+    {
+        cookie.LoginPath = PageLinks.Login;
+        cookie.ReturnUrlParameter = PageLinks.ReturnUrlParameter;
+    });
+
     // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector. Redis is only a
     // cache here: while it is down the reads go to the database and /ready reports it degraded.
     builder.Services.AddPlatformRedisCache(builder.Configuration);
@@ -86,6 +93,7 @@ try
 
     app.MapAuthEndpoints();
     app.MapRegistrationEndpoints();
+    app.MapAccountEndpoints();
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();
     app.MapPlatformVersion("identity-service");

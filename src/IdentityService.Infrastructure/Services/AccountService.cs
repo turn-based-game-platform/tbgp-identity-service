@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
+using OpenIddict.Abstractions;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Domain.Entities;
@@ -14,7 +15,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 /// </summary>
 public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
-    IPlayerProfileRepository profiles) : IAccountService
+    IPlayerProfileRepository profiles,
+    IOpenIddictTokenManager tokens) : IAccountService
 {
     private static readonly IdentityUser<Guid> DummyUser = new();
     private static string? _dummyHash;
@@ -157,6 +159,43 @@ public sealed class AccountService(
         return Result<Guid>.Success(user.Id);
     }
 
+    public async Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default) =>
+        (await FindAccountAsync(userId)).Email
+        ?? throw new InvalidOperationException($"The account {userId} of a player profile has no e-mail address.");
+
+    public async Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct = default)
+    {
+        var user = await FindAccountAsync(userId);
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            return DomainErrors.Account.CurrentPasswordWrong();
+        }
+
+        // Identity checks the current password, then keeps the new one under a new security stamp.
+        var result = await userManager.ChangePasswordAsync(user, currentPassword, newPassword);
+        if (result.Errors.Any(e => e.Code == userManager.ErrorDescriber.PasswordMismatch().Code))
+        {
+            await userManager.AccessFailedAsync(user);
+            return DomainErrors.Account.CurrentPasswordWrong();
+        }
+
+        if (!result.Succeeded)
+        {
+            return Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
+        }
+
+        if (await userManager.GetAccessFailedCountAsync(user) > 0)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
+        }
+
+        return Result.Success();
+    }
+
+    // In the command's transaction: the tokens and the account live in one database.
+    public async Task RevokeTokensAsync(Guid userId, CancellationToken ct = default) =>
+        await tokens.RevokeBySubjectAsync(userId.ToString(), ct);
+
     public async Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
     {
         var user = await userManager.FindByIdAsync(userId.ToString());
@@ -165,9 +204,7 @@ public sealed class AccountService(
 
     public async Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default)
     {
-        // A profile always has its account; a missing one is a broken invariant, not a client's mistake.
-        var user = await userManager.FindByIdAsync(userId.ToString())
-            ?? throw new InvalidOperationException($"The account {userId} of a player profile does not exist.");
+        var user = await FindAccountAsync(userId);
         if (await userManager.IsInRoleAsync(user, AccountRoles.Admin) == isAdmin)
         {
             return;
@@ -182,4 +219,9 @@ public sealed class AccountService(
                 $"Could not change the admin role of {userId}: {string.Join(' ', result.Errors.Select(e => e.Description))}");
         }
     }
+
+    // A profile always has its account; a missing one is a broken invariant, not a client's mistake.
+    private async Task<IdentityUser<Guid>> FindAccountAsync(Guid userId) =>
+        await userManager.FindByIdAsync(userId.ToString())
+        ?? throw new InvalidOperationException($"The account {userId} of a player profile does not exist.");
 }

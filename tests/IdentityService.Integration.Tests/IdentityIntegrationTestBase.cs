@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.AspNetCore.Builder;
@@ -15,6 +16,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Platform.Shared.Contracts;
 using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
@@ -476,6 +478,30 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>Submits the sign-in page (with its anti-forgery token).</summary>
     protected static Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password, string? returnUrl = null)
         => SubmitFormAsync(client, "/login", "/login", ("email", email), ("password", password), ("returnUrl", returnUrl));
+
+    /// <summary>Submits the password page of the account <paramref name="client"/> is signed in here with.</summary>
+    protected static Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client, string currentPassword, string newPassword)
+        => SubmitFormAsync(client, "/account/password", "/account/password",
+            ("currentPassword", currentPassword), ("newPassword", newPassword));
+
+    /// <summary>The events of a type as they wait in the outbox (no broker runs here).</summary>
+    protected async Task<List<TEvent>> OutboxEventsAsync<TEvent>()
+        where TEvent : IntegrationEvent
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var bodies = await db.Set<OutboxMessage>()
+            .Where(m => m.MessageType.Contains(typeof(TEvent).Name))
+            .Select(m => m.Body)
+            .ToListAsync();
+
+        var options = PlatformJson.CreateDefault();
+        return [.. bodies.Select(body => JsonDocument.Parse(body).RootElement.GetProperty("message").Deserialize<TEvent>(options)!)];
+    }
+
+    /// <summary>The markup of the page's input with the id <paramref name="id"/>.</summary>
+    protected static string InputOf(string page, string id)
+        => Regex.Match(page, $"<input id=\"{id}\"[^>]*>").Value;
 
     private static string ExtractAntiforgeryToken(string html)
     {
