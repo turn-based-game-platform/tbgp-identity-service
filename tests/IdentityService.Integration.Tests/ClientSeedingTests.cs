@@ -42,6 +42,20 @@ public sealed class ClientSeedingTests : IdentityIntegrationTestBase
         (await manager.ValidateClientSecretAsync(client!, "dev-secret-change-me")).Should().BeFalse();
     }
 
+    [TestCase(OpenIddictClientSeeder.UserBffClientId)]
+    [TestCase(OpenIddictClientSeeder.AdminBffClientId)]
+    public async Task AClient_ShouldBeThePlatformsOwnApp_WhoseConsentIsImplied(string clientId)
+    {
+        // No page asks a player to consent to the platform's own apps, and the client says so: an explicit consent type
+        // would promise a consent step the authorization endpoint never takes.
+        using var scope = Factory.Services.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+
+        var client = await manager.FindByClientIdAsync(clientId);
+
+        (await manager.GetConsentTypeAsync(client!)).Should().Be(OpenIddictConstants.ConsentTypes.Implicit);
+    }
+
     [TestCase("Clients:UserBff:RedirectUri", "http://play.example/signin-oidc", "Clients:UserBff:RedirectUri must be an https address")]
     [TestCase("Clients:AdminBff:RedirectUri", "", "Clients:AdminBff:RedirectUri must be an https address")]
     [TestCase("Clients:UserBff:PostLogoutRedirectUri", "http://play.example/signout-callback-oidc", "Clients:UserBff:PostLogoutRedirectUri must be an https address")]
