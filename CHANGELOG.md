@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An account's name in the account system is its id,** never changing — no longer a copy of its e-mail address: the
+  sign-in finds the account by its address (unique among the accounts), and the tokens' `name` is the address, as before.
+  The address, which an account will be able to change, is kept in one place.
 - **The emails' templates are the service's own setting:** their aliases (`Resend:Templates`, `appsettings.json`) are
   the same in every environment, not a deployment's — `Resend:ConfirmationTemplateId` left the environment (an
   environment that still gives it changes nothing).

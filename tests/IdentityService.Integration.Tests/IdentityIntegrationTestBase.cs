@@ -400,11 +400,12 @@ public abstract class IdentityIntegrationTestBase
     protected static IdentityUser<Guid> NewBareAccount(string prefix = "bare")
     {
         var email = UniqueEmail(prefix);
+        var id = Guid.CreateVersion7();
         return new IdentityUser<Guid>
         {
-            Id = Guid.CreateVersion7(),
-            UserName = email,
-            NormalizedUserName = email.ToUpperInvariant(),
+            Id = id,
+            UserName = id.ToString(),
+            NormalizedUserName = id.ToString().ToUpperInvariant(),
             Email = email,
             NormalizedEmail = email.ToUpperInvariant(),
             SecurityStamp = Guid.NewGuid().ToString("N")

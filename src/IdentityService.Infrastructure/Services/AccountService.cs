@@ -27,13 +27,7 @@ public sealed class AccountService(
 
     public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
     {
-        var user = new IdentityUser<Guid>
-        {
-            Id = GuidV7.NewGuid(),
-            UserName = email,
-            Email = email,
-            EmailConfirmed = false
-        };
+        var user = NewAccount(email);
 
         var result = await userManager.CreateAsync(user, password);
         if (result.Succeeded)
@@ -41,7 +35,7 @@ public sealed class AccountService(
             return Result<Guid>.Success(user.Id);
         }
 
-        if (result.Errors.Any(e => e.Code == "DuplicateUserName" || e.Code == "DuplicateEmail"))
+        if (result.Errors.Any(e => e.Code == userManager.ErrorDescriber.DuplicateEmail(email).Code))
         {
             return DomainErrors.Account.EmailAlreadyExists(email);
         }
@@ -113,8 +107,9 @@ public sealed class AccountService(
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
     {
         // Every answer up to the password check costs one password hash and reads the same, so neither the time
-        // nor the text tells an unknown address, a wrong password and a locked account apart.
-        var user = await userManager.FindByNameAsync(email);
+        // nor the text tells an unknown address, a wrong password and a locked account apart. An account is found by its
+        // address, unique among the accounts; its name is its id.
+        var user = await userManager.FindByEmailAsync(email);
         if (user is null)
         {
             userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyHash(), password);
@@ -265,6 +260,16 @@ public sealed class AccountService(
             throw new InvalidOperationException(
                 $"Could not change the admin role of {userId}: {string.Join(' ', result.Errors.Select(e => e.Description))}");
         }
+    }
+
+    /// <summary>
+    /// A new account, unconfirmed, under a new id: its name in the account system is that id — it never changes — so the
+    /// address, which may change, is kept in one place, and the sign-in finds the account by it.
+    /// </summary>
+    public static IdentityUser<Guid> NewAccount(string email)
+    {
+        var id = GuidV7.NewGuid();
+        return new IdentityUser<Guid> { Id = id, UserName = id.ToString(), Email = email, EmailConfirmed = false };
     }
 
     // A profile always has its account; a missing one is a broken invariant, not a client's mistake.

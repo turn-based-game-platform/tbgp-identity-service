@@ -104,7 +104,8 @@ public sealed class AuthorizationRequestHandler(
             roleType: OpenIddictConstants.Claims.Role);
 
         identity.SetClaim(OpenIddictConstants.Claims.Subject, user.Id.ToString());
-        identity.SetClaim(OpenIddictConstants.Claims.Name, user.UserName ?? user.Email ?? user.Id.ToString());
+        // The account's name is its id; the apps show its address.
+        identity.SetClaim(OpenIddictConstants.Claims.Name, user.Email ?? user.Id.ToString());
         identity.SetClaim(OpenIddictConstants.Claims.Email, user.Email ?? string.Empty);
 
         // SetScopes (not a raw "scope" claim) so OpenIddict tracks offline_access and
