@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261130215041_InitialCreate")]
+    [Migration("20261130222604_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -401,6 +401,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasName("pk_asp_net_users");
 
                     b.HasIndex("NormalizedEmail")
+                        .IsUnique()
                         .HasDatabaseName("ix_asp_net_users_normalized_email");
 
                     b.HasIndex("NormalizedUserName")

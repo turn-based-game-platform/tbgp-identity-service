@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An e-mail address is one account's, held by the database:** only the account system's check before a write held it,
+  and two registrations at once on one address — or a registration and a change to it — could both pass it, leaving two
+  accounts under the address, whose every sign-in then failed. The address's index is unique now; the second write is
+  refused (409), as a nickname's race is (the schema regenerated, as before the first release).
 - **An app asking for no page (`prompt=none`) without a sign-in here is told so** — `login_required` back to the app,
   as OpenID Connect says — instead of being sent to the sign-in page.
 

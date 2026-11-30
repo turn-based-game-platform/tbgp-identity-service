@@ -43,6 +43,10 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
         builder.Entity<OpenIddictEntityFrameworkCoreAuthorization<Guid>>()
             .HasIndex(a => a.CreationDate).HasDatabaseName(TokenPruningIndexes.Authorizations);
 
+        // An address is one account's at most: Identity checks it before a write, and the database settles two writes
+        // that race past the check (Identity's own index on it is not unique; its lookup by address expects one account).
+        builder.Entity<IdentityUser<Guid>>().HasIndex(u => u.NormalizedEmail).IsUnique();
+
         // The searches of the player lists match substrings, served by trigram indexes; the admin registry searches
         // the accounts' e-mails too (Identity's own index on it is a btree, for exact lookups).
         builder.HasPostgresExtension("pg_trgm");

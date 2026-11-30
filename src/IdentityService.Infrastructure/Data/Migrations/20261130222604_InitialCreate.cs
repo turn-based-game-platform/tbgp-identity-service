@@ -430,7 +430,8 @@ public partial class InitialCreate : Migration
         migrationBuilder.CreateIndex(
             name: "ix_asp_net_users_normalized_email",
             table: "asp_net_users",
-            column: "normalized_email");
+            column: "normalized_email",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "ix_asp_net_users_normalized_email_trgm",
