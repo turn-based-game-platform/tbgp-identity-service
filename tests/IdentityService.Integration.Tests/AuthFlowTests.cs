@@ -86,6 +86,21 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Authorize_WithoutASignInHere_AskingForNoPage_ShouldTellTheAppTheSignInIsRequired()
+    {
+        // prompt=none: the app asks to show the player no page; with no sign-in here the answer is the app's to handle
+        // (OpenID Connect Core 3.1.2.6), never the sign-in page.
+        var (request, _) = AuthorizationRequest(BffClient.User);
+
+        var authorize = await CreateClient().GetAsync($"{request}&prompt=none");
+
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var location = authorize.Headers.Location!.ToString();
+        location.Should().StartWith(BffClient.User.RedirectUri);
+        location.Should().Contain($"error={OpenIddictConstants.Errors.LoginRequired}").And.NotContain("code=");
+    }
+
+    [Test]
     public async Task RefreshToken_ShouldIssueNewAccessToken()
     {
         var client = CreateClient();

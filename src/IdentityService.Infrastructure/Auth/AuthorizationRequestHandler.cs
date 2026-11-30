@@ -41,6 +41,15 @@ public sealed class AuthorizationRequestHandler(
 
         var authResult = await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
         var user = authResult?.Principal is null ? null : await userManager.GetUserAsync(authResult.Principal);
+        if (user is null && context.Request.HasPromptValue(OpenIddictConstants.PromptValues.None))
+        {
+            // The app asked to show no page (OpenID Connect Core 3.1.2.6): without a sign-in here it is told so.
+            context.Reject(
+                error: OpenIddictConstants.Errors.LoginRequired,
+                description: "The user is not signed in.");
+            return;
+        }
+
         if (user is null)
         {
             // Not signed in here: the cookie's own challenge leads to the sign-in page, which returns to this very

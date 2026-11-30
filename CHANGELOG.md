@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   someone else's browser outlived such a change. It lives `Auth:SignInLifetime` without use — 30 minutes, as it did by
   accident before.
 
+### Fixed
+
+- **An app asking for no page (`prompt=none`) without a sign-in here is told so** — `login_required` back to the app,
+  as OpenID Connect says — instead of being sent to the sign-in page.
+
 ### Added
 
 - **A forgotten password is reset by an emailed link:** "Forgot your password?" on the sign-in page asks for an address
