@@ -62,6 +62,30 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Authorize_WithoutASignInHere_ShouldLeadToTheSignIn_WhichReturnsToTheRequest()
+    {
+        TestLog.Arrange("a confirmed player not signed in here");
+        var client = CreateClient();
+        var email = UniqueEmail("authorize-first");
+        await RegisterAndConfirmAsync(client, email);
+        var (request, _) = AuthorizationRequest(BffClient.User);
+
+        TestLog.Act("an app asks for a sign-in");
+        var authorize = await client.GetAsync(request);
+
+        TestLog.Assert("on to the sign-in page, carrying the very request back; signing in there returns the app its code");
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var signIn = authorize.Headers.Location!;
+        signIn.AbsolutePath.Should().Be("/login");
+        var returnUrl = System.Web.HttpUtility.ParseQueryString(signIn.Query)["returnUrl"];
+        returnUrl.Should().Be(request);
+        var signedIn = await PostLoginAsync(client, email, Password, returnUrl);
+        signedIn.Headers.Location!.OriginalString.Should().Be(request);
+        (await client.GetAsync(request)).Headers.Location!.ToString().Should()
+            .StartWith(BffClient.User.RedirectUri).And.Contain("code=");
+    }
+
+    [Test]
     public async Task RefreshToken_ShouldIssueNewAccessToken()
     {
         var client = CreateClient();

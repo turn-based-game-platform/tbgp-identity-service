@@ -43,15 +43,11 @@ public sealed class AuthorizationRequestHandler(
         var user = authResult?.Principal is null ? null : await userManager.GetUserAsync(authResult.Principal);
         if (user is null)
         {
-            // Not authenticated: redirect to the login page, preserving the original
-            // authorize request so the user returns here after signing in. Rejecting
-            // with LoginRequired would instead bounce straight back to the client's
-            // redirect_uri with an error, which is not the interactive login flow.
-            // The return address is a local path: the pages follow nothing else (no open redirect).
-            var request = httpContext.Request;
-            var returnUrl = $"{request.PathBase}{request.Path}{request.QueryString}";
-            var loginUrl = $"{request.Scheme}://{request.Host}{request.PathBase}/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
-            httpContext.Response.Redirect(loginUrl);
+            // Not signed in here: the cookie's own challenge leads to the sign-in page, which returns to this very
+            // authorize request (a local path — the pages follow nothing else). Rejecting with LoginRequired would
+            // instead bounce straight back to the client's redirect_uri with an error, which is not the interactive
+            // sign-in.
+            await httpContext.ChallengeAsync(IdentityConstants.ApplicationScheme);
             context.HandleRequest();
             return;
         }
