@@ -104,6 +104,16 @@ public static class DomainErrors
 
     public static class Account
     {
+        public const string PasswordObviousCode = "Account.PasswordObvious";
+
+        public const string PasswordObviousMessage =
+            "The password is too easy to guess: repeated characters, sequences and keyboard rows make up most of it.";
+
+        public const string PasswordHoldsNameCode = "Account.PasswordHoldsName";
+
+        public const string PasswordHoldsNameMessage =
+            "The password must not contain the nickname or the name of the e-mail address.";
+
         public static Error EmailAlreadyExists(string email) =>
             new("Account.EmailAlreadyExists", "An account with this email already exists.",
                 new Dictionary<string, object> { ["email"] = email }, DomainErrorKind.Conflict);

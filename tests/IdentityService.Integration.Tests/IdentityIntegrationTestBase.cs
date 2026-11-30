@@ -36,6 +36,9 @@ public abstract class IdentityIntegrationTestBase
 {
     private const string ClientSecret = "dev-secret-change-me";
 
+    /// <summary>The password of every account a test makes, the run's owner's too — as long as the rule asks.</summary>
+    protected const string Password = "a-test-passphrase";
+
     /// <summary>The run's key that signs the tokens (an RSA private key in PEM).</summary>
     protected static readonly string SigningKey = NewRsaKey();
 
@@ -176,20 +179,19 @@ public abstract class IdentityIntegrationTestBase
     // The run's owner. The fixtures share one database, which holds one owner: every fixture that needs the owner names
     // this one (ConfigureTheRunsOwner) — the first of them to start seeds it, the others find it there.
     protected static readonly string OwnerEmail = UniqueEmail("owner");
-    protected const string OwnerPassword = "Password123";
     protected const string OwnerNickname = "platform-owner";
 
     /// <summary>Names the run's owner in the <c>Owner</c> section, as the deployment's environment would.</summary>
     protected static void ConfigureTheRunsOwner(IWebHostBuilder builder)
     {
         builder.UseSetting("Owner:Email", OwnerEmail);
-        builder.UseSetting("Owner:Password", OwnerPassword);
+        builder.UseSetting("Owner:Password", Password);
         builder.UseSetting("Owner:Nickname", OwnerNickname);
     }
 
     /// <summary>The run's owner's access token through the admin app, as the admin SPA would hold it.</summary>
     protected async Task<string> OwnerTokenAsync() =>
-        (await CompleteAuthorizationCodeFlowAsync(CreateClient(), OwnerEmail, OwnerPassword, BffClient.Admin)).access_token;
+        (await CompleteAuthorizationCodeFlowAsync(CreateClient(), OwnerEmail, Password, BffClient.Admin)).access_token;
 
     /// <summary>
     /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
@@ -236,7 +238,7 @@ public abstract class IdentityIntegrationTestBase
     /// Registers a player through the registration page (a unique nickname unless <paramref name="nickname"/> gives one)
     /// and confirms through the link of the email it queued; returns the account's id — its player's too.
     /// </summary>
-    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string? nickname = null)
+    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = Password, string? nickname = null)
     {
         var register = await RegisterAsync(client, email, password, nickname);
         register.StatusCode.Should().Be(HttpStatusCode.Redirect, await register.Content.ReadAsStringAsync());
@@ -253,7 +255,7 @@ public abstract class IdentityIntegrationTestBase
     /// <paramref name="nickname"/> gives one.
     /// </summary>
     protected Task<HttpResponseMessage> RegisterAsync(
-        HttpClient client, string email, string password = "Password123", string? nickname = null, string? returnUrl = null)
+        HttpClient client, string email, string password = Password, string? nickname = null, string? returnUrl = null)
         => SubmitFormAsync(client, "/register", "/register",
             ("email", email), ("password", password), ("nickname", nickname ?? UniqueNickname()), ("returnUrl", returnUrl));
 
@@ -301,7 +303,7 @@ public abstract class IdentityIntegrationTestBase
     /// redirect to the client carrying either the code or the error — and the PKCE verifier.
     /// </summary>
     protected async Task<(HttpResponseMessage Response, string Verifier)> AuthorizeAsync(
-        HttpClient client, string email, BffClient bff, string password = "Password123")
+        HttpClient client, string email, BffClient bff, string password = Password)
     {
         await LoginAsync(client, email, password);
 
@@ -323,7 +325,7 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>Full Authorization Code + PKCE flow through the real endpoints (the player app unless
     /// <paramref name="bff"/> says otherwise); returns the token pair.</summary>
     protected async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(
-        HttpClient client, string email, string password = "Password123", BffClient? bff = null)
+        HttpClient client, string email, string password = Password, BffClient? bff = null)
     {
         bff ??= BffClient.User;
         var (authorize, verifier) = await AuthorizeAsync(client, email, bff, password);

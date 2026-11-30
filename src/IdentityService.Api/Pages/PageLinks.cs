@@ -11,6 +11,9 @@ public static class PageLinks
     public const string ConfirmEmail = "/confirm-email";
     public const string ResendConfirmation = "/resend-confirmation";
 
+    /// <summary>The account pages' script, a static file of this service (<c>wwwroot</c>).</summary>
+    public const string AccountScript = "/account.js";
+
     public static string ToLogin(string? returnUrl, bool confirmed = false) =>
         With(Login, ("confirmed", confirmed ? "true" : null), ("returnUrl", returnUrl));
 

@@ -77,6 +77,9 @@ try
         app.UsePlatformSwagger();
     }
 
+    // The account pages' script (wwwroot): before authentication, since the pages that load it are open to anyone.
+    app.UseStaticFiles();
+
     app.UseAuthentication();
     app.UseAuthorization();
     app.UseAntiforgery();

@@ -49,7 +49,7 @@ public sealed class SignInProtectionTests : IdentityIntegrationTestBase
             (await PostLoginAsync(client, email, "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
 
-        var response = await PostLoginAsync(client, email, "Password123");
+        var response = await PostLoginAsync(client, email, Password);
 
         TestLog.Assert("refused exactly like a wrong password: the account is locked");
         var page = await response.Content.ReadAsStringAsync();
@@ -67,15 +67,15 @@ public sealed class SignInProtectionTests : IdentityIntegrationTestBase
         var client = CreateClient(NextAddress());
         for (var attempt = 0; attempt < SignInLimit; attempt++)
         {
-            (await PostLoginAsync(client, UniqueEmail("guess"), "Password123")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await PostLoginAsync(client, UniqueEmail("guess"), Password)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
 
         TestLog.Act("one more");
-        var response = await PostLoginAsync(client, UniqueEmail("guess"), "Password123");
+        var response = await PostLoginAsync(client, UniqueEmail("guess"), Password);
 
         TestLog.Assert("429 with Retry-After and a page; another address still gets in");
         await ShouldBeTooManyAttemptsAsync(response);
-        (await PostLoginAsync(CreateClient(NextAddress()), UniqueEmail("guess"), "Password123"))
+        (await PostLoginAsync(CreateClient(NextAddress()), UniqueEmail("guess"), Password))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest, "the limit is per client address");
     }
 
@@ -97,7 +97,7 @@ public sealed class SignInProtectionTests : IdentityIntegrationTestBase
     {
         var before = _hasher.Verifications;
 
-        await PostLoginAsync(CreateClient(NextAddress()), UniqueEmail("unknown"), "Password123");
+        await PostLoginAsync(CreateClient(NextAddress()), UniqueEmail("unknown"), Password);
 
         (_hasher.Verifications - before).Should().Be(1, "an unknown address costs the same hash as a known one");
     }

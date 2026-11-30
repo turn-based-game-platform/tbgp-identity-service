@@ -196,7 +196,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var client = CreateClient();
         await RegisterAsync(client, Email("bob"));
 
-        var loginResponse = await PostLoginAsync(client, Email("bob"), "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("bob"), Password);
 
         var page = await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.EmailNotConfirmed());
         page.Should().Contain("href=\"/register/sent\"", "the page offers to send the confirmation email again");
@@ -220,7 +220,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var userId = await RegisterAndConfirmAsync(client, Email("dave"));
         await BanAsync(userId);
 
-        var loginResponse = await PostLoginAsync(client, Email("dave"), "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("dave"), Password);
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Banned());
     }
@@ -237,7 +237,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
             await db.SaveChangesAsync();
         }
 
-        var loginResponse = await PostLoginAsync(client, Email("deact-login"), "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("deact-login"), Password);
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Deactivated());
     }

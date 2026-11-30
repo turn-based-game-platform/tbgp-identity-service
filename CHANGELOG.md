@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A password is at least 16 characters and not an obvious one** (at most 100, as before; no rule of composition):
+  registration refuses a shorter one, one made mostly of runs — one character repeated, a sequence of letters or digits,
+  a stretch of a keyboard row, either way (`Account.PasswordObvious`) — and one that holds the nickname or the name of
+  the e-mail address (`Account.PasswordHoldsName`), saying why on the page; the page tells the browser the bounds of the
+  password and the nickname. The owner's seed refuses such a password too, naming `Owner:Password` and never its value —
+  the start stops. A password chosen before still signs in.
+
+### Added
+
+- **A random password on the registration page:** "Suggest a password" fills the field with 20 random letters and
+  digits in groups of five and shows them, so they can be kept — the page's first script, a static file of this service
+  (`/account.js`); without it the button stays hidden.
+
 ### Dependencies
 
 - Bumped `Platform.Shared.*` to **1.33.1**: the request log writes only the levels `Logging:LogLevel` lets through — at

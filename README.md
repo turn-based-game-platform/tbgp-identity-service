@@ -54,7 +54,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
 | `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
-| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in Production until then |
+| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in Production until then; a password outside the rule (below) stops the start |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
 
@@ -116,7 +116,11 @@ variables. A missing or invalid value stops the start, naming the key.
 - **Registration and sign-in are pages of this service,** so a password never passes through an app.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
-- **Display names:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case.
+- **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display
+  name of the player's own — any language, at most 64 characters, not unique.
+- **Passwords:** 16 to 100 characters, any of them — no rule of composition — and not an obvious one: not made mostly
+  of runs (one character repeated, a sequence, a stretch of a keyboard row), not holding the nickname or the e-mail
+  address's name. The registration page suggests a random one (its one script, `/account.js`).
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.

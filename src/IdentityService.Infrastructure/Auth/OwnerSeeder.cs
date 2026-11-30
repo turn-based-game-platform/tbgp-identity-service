@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
@@ -63,6 +64,16 @@ public static class OwnerSeeder
             throw new InvalidOperationException(
                 $"The '{OwnerOptions.SectionName}' section names the owner only in part: {nameof(OwnerOptions.Email)}, " +
                 $"{nameof(OwnerOptions.Password)} and {nameof(OwnerOptions.Nickname)} are all required.");
+        }
+
+        var problem = !Passwords.IsValid(owner.Password) ? $"{Passwords.MinLength} to {Passwords.MaxLength} characters."
+            : Passwords.IsObvious(owner.Password) ? DomainErrors.Account.PasswordObviousMessage
+            : Passwords.HoldsTheAccountsName(owner.Password, owner.Email, owner.Nickname) ? DomainErrors.Account.PasswordHoldsNameMessage
+            : null;
+        if (problem is not null)
+        {
+            throw new InvalidOperationException(
+                $"'{OwnerOptions.SectionName}:{nameof(OwnerOptions.Password)}' is not a valid password: {problem}");
         }
 
         if (!Nicknames.IsValid(owner.Nickname))

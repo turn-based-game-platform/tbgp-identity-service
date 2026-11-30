@@ -188,7 +188,7 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
     }
 
     private static OwnerOptions OwnerOptions(string email) =>
-        new() { Email = email, Password = OwnerPassword, Nickname = OwnerNickname };
+        new() { Email = email, Password = Password, Nickname = OwnerNickname };
 
     /// <summary>A confirmed player signed in through the player app: their token and id.</summary>
     private async Task<(string Token, Guid Id)> PlayerAsync(string prefix)

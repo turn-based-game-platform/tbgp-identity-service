@@ -1,3 +1,5 @@
+@using TurnBasedGame.IdentityService.Domain.Entities
+
 <AuthLayout Title="Create an account">
     @if (Errors.Count > 0)
     {
@@ -17,12 +19,14 @@
         <label for="email">Email</label>
         <input id="email" type="email" name="email" value="@Email" required autocomplete="email" />
         <label for="nickname">Nickname</label>
-        <input id="nickname" name="nickname" value="@Nickname" required maxlength="50" autocomplete="nickname" />
+        <input id="nickname" name="nickname" value="@Nickname" required minlength="@Nicknames.MinLength" maxlength="@Nicknames.MaxLength" autocomplete="nickname" />
         <label for="password">Password</label>
-        <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password" />
+        <input id="password" type="password" name="password" required minlength="@Passwords.MinLength" maxlength="@Passwords.MaxLength" autocomplete="new-password" />
+        <button type="button" data-generates="password" hidden>Suggest a password</button>
         <button type="submit">Register</button>
     </form>
     <p>Already registered? <a href="@PageLinks.ToLogin(ReturnUrl)">Sign in</a></p>
+    <script src="@PageLinks.AccountScript" defer></script>
 </AuthLayout>
 
 @code {
