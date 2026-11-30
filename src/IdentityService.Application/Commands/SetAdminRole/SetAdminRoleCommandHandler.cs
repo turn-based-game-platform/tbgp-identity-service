@@ -38,7 +38,8 @@ public sealed class SetAdminRoleCommandHandler(
             return DomainErrors.Roles.OwnerFixed(profile.Id);
         }
 
-        if (cmd.IsAdmin && (profile.IsBanned || profile.IsDeleted))
+        // Admin rights are only a confirmed, active account's: one nobody has proven the address of is no one's yet.
+        if (cmd.IsAdmin && (!profile.IsActivated || profile.IsBanned || profile.IsDeleted))
         {
             return DomainErrors.Roles.NotEligible(profile.Id);
         }

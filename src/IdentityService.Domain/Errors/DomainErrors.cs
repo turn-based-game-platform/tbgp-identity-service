@@ -94,7 +94,7 @@ public static class DomainErrors
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
 
         public static Error NotEligible(Guid playerId) =>
-            new("Roles.NotEligible", $"Player '{playerId}' is banned or deactivated and cannot be made an admin.",
+            new("Roles.NotEligible", $"Player '{playerId}' is not confirmed, banned or deactivated and cannot be made an admin.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.Conflict);
 
         public static Error OwnerCannotDeactivate() =>

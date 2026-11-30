@@ -158,6 +158,26 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task TheOwner_ShouldNotMakeAnUnconfirmedAccountAnAdmin()
+    {
+        TestLog.Arrange("the owner, and an account whose e-mail is not confirmed yet");
+        var ownerToken = await OwnerTokenAsync();
+        var email = UniqueEmail("unconfirmed-not-promoted");
+        (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Guid accountId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            accountId = (await scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>().FindByEmailAsync(email))!.Id;
+        }
+
+        TestLog.Act("the owner makes it an admin");
+        var grant = await OwnerActionAsync(ownerToken, accountId, "grant-admin");
+
+        TestLog.Assert("refused: admin rights are only a confirmed, active account's");
+        await grant.ShouldBeProblemAsync(HttpStatusCode.Conflict, "Roles.NotEligible");
+    }
+
+    [Test]
     public async Task TheAccountActions_ShouldBeLogged_WithTheirTarget_AndNeverTheBanReason()
     {
         TestLog.Arrange("a player, and the owner acting as an admin");
