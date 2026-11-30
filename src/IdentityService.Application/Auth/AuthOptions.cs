@@ -45,6 +45,13 @@ public sealed class AuthOptions
     public TimeSpan AccessTokenLifetime { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// How long the sign-in here (this service's cookie) lives without use. It only lets an app's sign-in through without
+    /// the password — the player's session is the app's — so it stays short: a sign-in left in someone else's browser
+    /// lives no longer.
+    /// </summary>
+    public TimeSpan SignInLifetime { get; init; }
+
+    /// <summary>
     /// Wrong passwords in a row that lock an account, and for how long. A locked account gets the same answer as
     /// a wrong password, so the lock reveals nothing; a successful sign-in resets the count.
     /// </summary>

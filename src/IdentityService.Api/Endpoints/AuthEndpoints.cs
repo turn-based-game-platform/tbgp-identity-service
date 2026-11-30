@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +36,7 @@ public static class AuthEndpoints
         HttpContext httpContext,
         IAccountService accountService,
         UserManager<IdentityUser<Guid>> userManager,
+        IUserClaimsPrincipalFactory<IdentityUser<Guid>> principals,
         IOptions<AuthOptions> options,
         CancellationToken ct)
     {
@@ -56,18 +56,10 @@ public static class AuthEndpoints
             return Failed(local, email, DomainErrors.Account.InvalidCredentials().Message, offerResend: false);
         }
 
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(ClaimTypes.Name, user.UserName ?? user.Email ?? user.Id.ToString()),
-            new(ClaimTypes.Email, user.Email ?? string.Empty)
-        };
-
-        var identity = new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme);
-        var principal = new ClaimsPrincipal(identity);
+        // Identity's own principal carries the account's security stamp, which the cookie is checked against at every use.
         await httpContext.SignInAsync(
             IdentityConstants.ApplicationScheme,
-            principal,
+            await principals.CreateAsync(user),
             new AuthenticationProperties { IsPersistent = false });
 
         return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);

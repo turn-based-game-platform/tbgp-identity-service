@@ -113,7 +113,9 @@ variables. A missing or invalid value stops the start, naming the key.
   one size: at the current version (`v`, from the profile's `avatarVersion`) cached by the browser for good
   (`immutable`), otherwise checked each time.
 - **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /accounts/me`, admin via `/admin/accounts/{id}/deactivate` + `/admin/accounts/{id}/reactivate`; a global query filter hides deactivated profiles.
-- **Registration and sign-in are pages of this service,** so a password never passes through an app.
+- **Registration and sign-in are pages of this service,** so a password never passes through an app. The sign-in here
+  lives 30 minutes without use (`Auth:SignInLifetime`) and is checked against the account's security stamp at every
+  use: a changed password ends every other sign-in at once.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display

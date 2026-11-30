@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   password and the nickname. The owner's seed refuses such a password too, naming `Owner:Password` and never its value —
   the start stops. A password chosen before still signs in.
 
+### Security
+
+- **The sign-in here is checked against the account at every use:** its cookie carries the account's security stamp,
+  compared at each sign-in of an app, so a changed password, reset or e-mail address will end every other sign-in at
+  once. The cookie carried no stamp: Identity's check, every 30 minutes, refused it then, and until then a sign-in in
+  someone else's browser outlived such a change. It lives `Auth:SignInLifetime` without use — 30 minutes, as it did by
+  accident before.
+
 ### Added
 
 - **A random password on the registration page:** "Suggest a password" fills the field with 20 random letters and

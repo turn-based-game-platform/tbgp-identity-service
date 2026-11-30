@@ -1,5 +1,6 @@
 using System.Net.Mail;
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,6 +61,9 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.AccessTokenLifetime > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.AccessTokenLifetime)} must be positive.")
+            .Validate(
+                o => o.SignInLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInLifetime)} must be positive.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
@@ -130,6 +134,17 @@ public static class ServiceCollectionExtensions
             })
             .AddEntityFrameworkStores<IdentityDbContext>()
             .AddDefaultTokenProviders();
+
+        // The sign-in here carries the account's security stamp and is checked against it at every use — the cookie is
+        // read only when an app asks for a sign-in — so a changed password, reset or e-mail address ends every other
+        // sign-in at once; it lives Auth:SignInLifetime without use.
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
+        services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
+            .Configure<IOptions<AuthOptions>>((cookie, auth) =>
+            {
+                cookie.ExpireTimeSpan = auth.Value.SignInLifetime;
+                cookie.SlidingExpiration = true;
+            });
 
         return services;
     }
