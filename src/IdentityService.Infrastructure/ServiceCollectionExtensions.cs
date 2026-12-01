@@ -177,8 +177,17 @@ public static class ServiceCollectionExtensions
 
         // The sign-in here carries the account's security stamp and is checked against it at every use — the cookie is
         // read only when an app asks for a sign-in — so a changed password, reset or e-mail address ends every other
-        // sign-in at once; it lives Auth:SignInLifetime without use.
-        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
+        // sign-in at once; it lives Auth:SignInLifetime without use. Each check rebuilds the principal, which keeps how and
+        // when the sign-in was made only when told to.
+        services.Configure<SecurityStampValidatorOptions>(options =>
+        {
+            options.ValidationInterval = TimeSpan.Zero;
+            options.OnRefreshingPrincipal = context =>
+            {
+                SignInClaims.Carry(context.CurrentPrincipal, context.NewPrincipal);
+                return Task.CompletedTask;
+            };
+        });
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .Configure<IOptions<AuthOptions>>((cookie, auth) =>
             {

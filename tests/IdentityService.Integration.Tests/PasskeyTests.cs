@@ -301,16 +301,6 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains("Auth:PasskeyChangeEmailCooldown must be positive"));
     }
 
-    /// <summary>Signs in with <paramref name="device"/>'s key from the sign-in page, as its script does.</summary>
-    private static async Task<HttpResponseMessage> SignInWithPasskeyAsync(
-        HttpClient client, SoftwareAuthenticator device, Guid accountId, string origin = Origin)
-    {
-        var options = await SubmitFormAsync(client, "/login", "/login/passkey/request-options");
-        options.StatusCode.Should().Be(HttpStatusCode.OK);
-        var credential = device.Get(await options.Content.ReadAsStringAsync(), origin, accountId);
-        return await SubmitFormAsync(client, "/login", "/login/passkey", ("credentialJson", credential));
-    }
-
     /// <summary>The account's keys as the account system keeps them.</summary>
     private async Task<IList<UserPasskeyInfo>> KeysAsync(Guid accountId)
     {

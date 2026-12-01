@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +6,7 @@ using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -39,10 +39,10 @@ public static class AuthEndpoints
     private static async Task<IResult> PasskeySignIn(
         [FromForm] string? credentialJson,
         [FromForm] string? returnUrl,
-        HttpContext httpContext,
         IAccountPasskeys passkeys,
         UserManager<IdentityUser<Guid>> userManager,
-        IUserClaimsPrincipalFactory<IdentityUser<Guid>> principals,
+        SignInManager<IdentityUser<Guid>> signIns,
+        TimeProvider clock,
         IOptions<AuthOptions> options,
         CancellationToken ct)
     {
@@ -55,10 +55,7 @@ public static class AuthEndpoints
             return Failed(local, email: string.Empty, result.IsFailure ? result.Errors[0].Message : DomainErrors.Account.PasskeySignInFailed().Message, offerResend: false);
         }
 
-        await httpContext.SignInAsync(
-            IdentityConstants.ApplicationScheme,
-            await principals.CreateAsync(user),
-            new AuthenticationProperties { IsPersistent = false });
+        await signIns.SignInWithClaimsAsync(user, isPersistent: false, SignInClaims.Of(SignInClaims.Passkey, clock.GetUtcNow()));
 
         return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);
     }
@@ -67,10 +64,10 @@ public static class AuthEndpoints
         [FromForm] string email,
         [FromForm] string password,
         [FromForm] string? returnUrl,
-        HttpContext httpContext,
         IAccountService accountService,
         UserManager<IdentityUser<Guid>> userManager,
-        IUserClaimsPrincipalFactory<IdentityUser<Guid>> principals,
+        SignInManager<IdentityUser<Guid>> signIns,
+        TimeProvider clock,
         IOptions<AuthOptions> options,
         CancellationToken ct)
     {
@@ -90,11 +87,9 @@ public static class AuthEndpoints
             return Failed(local, email, DomainErrors.Account.InvalidCredentials().Message, offerResend: false);
         }
 
-        // Identity's own principal carries the account's security stamp, which the cookie is checked against at every use.
-        await httpContext.SignInAsync(
-            IdentityConstants.ApplicationScheme,
-            await principals.CreateAsync(user),
-            new AuthenticationProperties { IsPersistent = false });
+        // Identity's own principal carries the account's security stamp, which the cookie is checked against at every use,
+        // and how and when the sign-in was made.
+        await signIns.SignInWithClaimsAsync(user, isPersistent: false, SignInClaims.Of(SignInClaims.Password, clock.GetUtcNow()));
 
         return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);
     }

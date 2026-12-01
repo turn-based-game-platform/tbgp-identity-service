@@ -323,6 +323,16 @@ public abstract class IdentityIntegrationTestBase
             .Where(message => message.Email == email)
             .Select(message => PasskeyChangeLink.ToRemove(string.Empty, message))];
 
+    /// <summary>Signs in with <paramref name="device"/>'s key from the sign-in page, as its script does.</summary>
+    protected static async Task<HttpResponseMessage> SignInWithPasskeyAsync(
+        HttpClient client, SoftwareAuthenticator device, Guid accountId, string origin = Origin)
+    {
+        var options = await SubmitFormAsync(client, "/login", "/login/passkey/request-options");
+        options.StatusCode.Should().Be(HttpStatusCode.OK);
+        var credential = device.Get(await options.Content.ReadAsStringAsync(), origin, accountId);
+        return await SubmitFormAsync(client, "/login", "/login/passkey", ("credentialJson", credential));
+    }
+
     /// <summary>Opens an emailed link to remove a passkey as a browser would, then presses its button.</summary>
     protected static Task<HttpResponseMessage> RemovePasskeyByLinkAsync(HttpClient client, string link)
     {
@@ -381,8 +391,20 @@ public abstract class IdentityIntegrationTestBase
     protected async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(
         HttpClient client, string email, string password = Password, BffClient? bff = null)
     {
+        await LoginAsync(client, email, password);
+        return await TokensOfSignInAsync(client, bff);
+    }
+
+    /// <summary>
+    /// The authorization request of a BFF client (the player app unless <paramref name="bff"/> says otherwise) on the sign-in
+    /// <paramref name="client"/> already holds here, and its code redeemed; returns the tokens.
+    /// </summary>
+    protected static async Task<TokenResponse> TokensOfSignInAsync(HttpClient client, BffClient? bff = null)
+    {
         bff ??= BffClient.User;
-        var (authorize, verifier) = await AuthorizeAsync(client, email, bff, password);
+        var (path, verifier) = AuthorizationRequest(bff);
+        var authorize = await client.GetAsync(path);
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect, await authorize.Content.ReadAsStringAsync());
         var code = ExtractCode(authorize.Headers.Location!.ToString());
 
         var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
@@ -662,7 +684,7 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>An email with a link waiting in the outbox: its account, its link and the return address it carries.</summary>
     protected sealed record QueuedLink(Guid UserId, string Link, string? ReturnUrl);
 
-    protected sealed record TokenResponse(string access_token, string? refresh_token);
+    protected sealed record TokenResponse(string access_token, string? refresh_token, string? id_token);
 
     /// <summary>A token endpoint error (RFC 6749 §5.2).</summary>
     protected sealed record TokenErrorResponse(string error, string? error_description);

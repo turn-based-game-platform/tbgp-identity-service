@@ -85,7 +85,7 @@ public static class AccountEndpoints
         // The change ended every sign-in of the account here, this browser's too: it is issued anew under the new stamp.
         var account = await users.FindByIdAsync(accountId.ToString())
             ?? throw new InvalidOperationException($"The account {accountId} that changed its password does not exist.");
-        await signIns.RefreshSignInAsync(account);
+        await signIns.RenewSignInAsync(account);
 
         return Results.Redirect(PageLinks.ToChangePassword(changed: true));
     }
@@ -152,7 +152,7 @@ public static class AccountEndpoints
         // The change ended every sign-in of the account here, this browser's too: it is issued anew under the new stamp.
         var account = await users.FindByIdAsync(accountId.ToString())
             ?? throw new InvalidOperationException($"The account {accountId} that changed its e-mail address does not exist.");
-        await signIns.RefreshSignInAsync(account);
+        await signIns.RenewSignInAsync(account);
 
         return Results.Redirect(PageLinks.ToChangeEmail(changed: true));
     }

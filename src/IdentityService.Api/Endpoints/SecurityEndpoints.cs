@@ -166,7 +166,7 @@ public static class SecurityEndpoints
         // The removal ended every sign-in of the account here, this browser's too: it is issued anew under the new stamp.
         var account = await users.FindByIdAsync(accountId.ToString())
             ?? throw new InvalidOperationException($"The account {accountId} that removed a passkey does not exist.");
-        await signIns.RefreshSignInAsync(account);
+        await signIns.RenewSignInAsync(account);
 
         return Results.Redirect(PageLinks.ToAccountSecurity(SecurityNotice.Removed));
     }

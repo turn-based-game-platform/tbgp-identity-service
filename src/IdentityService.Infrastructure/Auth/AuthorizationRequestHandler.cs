@@ -39,8 +39,8 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        var authResult = await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-        var user = authResult?.Principal is null ? null : await userManager.GetUserAsync(authResult.Principal);
+        var signIn = (await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme))?.Principal;
+        var user = signIn is null ? null : await userManager.GetUserAsync(signIn);
         if (user is null && context.Request.HasPromptValue(OpenIddictConstants.PromptValues.None))
         {
             // The app asked to show no page (OpenID Connect Core 3.1.2.6): without a sign-in here it is told so.
@@ -50,7 +50,7 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        if (user is null)
+        if (signIn is null || user is null)
         {
             // Not signed in here: the cookie's own challenge leads to the sign-in page, which returns to this very
             // authorize request (a local path — the pages follow nothing else). Rejecting with LoginRequired would
@@ -102,10 +102,14 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        context.SignIn(CreatePrincipal(user, requested));
+        context.SignIn(CreatePrincipal(user, requested, signIn));
     }
 
-    private static ClaimsPrincipal CreatePrincipal(IdentityUser<Guid> user, IEnumerable<string> scopes)
+    /// <summary>
+    /// The principal of the code, and so of the tokens: the account, its scopes, and how and when it signed in here
+    /// (<see cref="SignInClaims"/>) — kept through every refresh, which restores this principal from the refresh token.
+    /// </summary>
+    private static ClaimsPrincipal CreatePrincipal(IdentityUser<Guid> user, IEnumerable<string> scopes, ClaimsPrincipal signIn)
     {
         var identity = new ClaimsIdentity(
             authenticationType: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
@@ -117,6 +121,11 @@ public sealed class AuthorizationRequestHandler(
         identity.SetClaim(OpenIddictConstants.Claims.Name, user.Email ?? user.Id.ToString());
         identity.SetClaim(OpenIddictConstants.Claims.Email, user.Email ?? string.Empty);
 
+        // How and when the sign-in here was made — the identity token's, where OpenID Connect defines them (OpenIddict writes
+        // amr there as the array it must be); the code and the refresh token keep the whole principal.
+        identity.SetClaim(OpenIddictConstants.Claims.AuthenticationMethodReference, SignInClaims.MethodOf(signIn));
+        identity.SetClaim(OpenIddictConstants.Claims.AuthenticationTime, SignInClaims.TimeOf(signIn)?.ToUnixTimeSeconds());
+
         // SetScopes (not a raw "scope" claim) so OpenIddict tracks offline_access and
         // issues a refresh token.
         identity.SetScopes(scopes);
@@ -125,6 +134,8 @@ public sealed class AuthorizationRequestHandler(
         {
             OpenIddictConstants.Claims.Name or OpenIddictConstants.Claims.Email
                 => [OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken],
+            OpenIddictConstants.Claims.AuthenticationMethodReference or OpenIddictConstants.Claims.AuthenticationTime
+                => [OpenIddictConstants.Destinations.IdentityToken],
             _ => [OpenIddictConstants.Destinations.AccessToken]
         });
 
