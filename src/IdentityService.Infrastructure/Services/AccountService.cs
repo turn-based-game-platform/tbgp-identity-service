@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
@@ -304,6 +305,37 @@ public sealed class AccountService(
         }
 
         Ensure(await userManager.UpdateSecurityStampAsync(user), "renew the security stamp");
+    }
+
+    public async Task<Result> RevertEmailAsync(
+        Guid userId, string previousEmail, string newPassword, IReadOnlyCollection<string> keptPasskeyIds, CancellationToken ct = default)
+    {
+        var user = await FindAccountAsync(userId);
+
+        // The password first, through Identity's own reset path and its validators: a refused one changes nothing.
+        var password = await userManager.ResetPasswordAsync(user, await userManager.GeneratePasswordResetTokenAsync(user), newPassword);
+        if (!password.Succeeded)
+        {
+            await db.Entry(user).ReloadAsync(ct);
+            return Result.Failure(password.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
+        }
+
+        Ensure(await userManager.SetEmailAsync(user, previousEmail), "set the address");
+        Ensure(await userManager.ConfirmEmailAsync(user, await userManager.GenerateEmailConfirmationTokenAsync(user)), "confirm the address");
+        Ensure(await userManager.ResetAccessFailedCountAsync(user), "forgive the failed attempts");
+        Ensure(await userManager.SetLockoutEndDateAsync(user, null), "lift the lockout");
+
+        // The keys added since the change are whoever made it.
+        foreach (var passkey in await userManager.GetPasskeysAsync(user))
+        {
+            if (!keptPasskeyIds.Contains(Base64Url.EncodeToString(passkey.CredentialId)))
+            {
+                Ensure(await userManager.RemovePasskeyAsync(user, passkey.CredentialId), "remove a passkey");
+            }
+        }
+
+        Ensure(await userManager.UpdateSecurityStampAsync(user), "renew the security stamp");
+        return Result.Success();
     }
 
     // In the command's transaction: the tokens and the account live in one database.

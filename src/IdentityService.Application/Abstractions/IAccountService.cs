@@ -104,6 +104,14 @@ public interface IAccountService
     /// </summary>
     Task RecoverAsync(Guid userId, string newEmail, CancellationToken ct = default);
 
+    /// <summary>
+    /// Gives the account its previous address back by a change's way back: the address set and confirmed, the new password
+    /// (the account system's rule; the caller checked the account's names), a new security stamp, a lockout lifted, every
+    /// passkey but <paramref name="keptPasskeyIds"/> (base64url) removed. A password the account system refuses is a failure.
+    /// </summary>
+    Task<Result> RevertEmailAsync(
+        Guid userId, string previousEmail, string newPassword, IReadOnlyCollection<string> keptPasskeyIds, CancellationToken ct = default);
+
     /// <summary>Revokes every token issued to the account: an app's refresh token is refused from then on.</summary>
     Task RevokeTokensAsync(Guid userId, CancellationToken ct = default);
 

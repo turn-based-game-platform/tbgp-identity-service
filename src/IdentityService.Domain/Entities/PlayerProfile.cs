@@ -288,11 +288,17 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     /// <paramref name="newEmail"/>: the previous address is told so, the new one masked (<see cref="EmailChangedDomainEvent"/>),
     /// and whatever the account was signed in with elsewhere ends (<see cref="CredentialsChanged"/>).
     /// </summary>
-    public void EmailChanged(string previousEmail, string newEmail)
+    public void EmailChanged(string previousEmail, string newEmail, EmailChangeRevert revert, string revertToken)
     {
-        AddDomainEvent(new EmailChangedDomainEvent(Id, previousEmail, EmailAddresses.Masked(newEmail)));
+        AddDomainEvent(new EmailChangedDomainEvent(Id, previousEmail, EmailAddresses.Masked(newEmail), revert.Id, revertToken));
         CredentialsChanged();
     }
+
+    /// <summary>
+    /// Records that the account's previous address came back by the link of a change: whatever it was signed in with
+    /// elsewhere ends (<see cref="CredentialsChanged"/>) — whoever made the change among them.
+    /// </summary>
+    public void EmailReverted() => CredentialsChanged();
 
     /// <summary>
     /// Asks to add a passkey: the request <paramref name="requestId"/> becomes the one a link may carry out, and the link

@@ -33,8 +33,8 @@ public sealed class ResendEmailSender(
     public Task SendEmailChangeAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
         SendTemplateAsync(_options.Templates.EmailChange, email, [("confirmationUrl", confirmationUrl)], ct);
 
-    public Task SendEmailChangeNoticeAsync(string email, string newEmail, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.EmailChangeNotice, email, [("newEmail", newEmail)], ct);
+    public Task SendEmailChangeNoticeAsync(string email, string newEmail, string revertUrl, CancellationToken ct = default) =>
+        SendTemplateAsync(_options.Templates.EmailChangeNotice, email, [("newEmail", newEmail), ("revertUrl", revertUrl)], ct);
 
     public Task SendPasskeyAdditionAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
         SendTemplateAsync(_options.Templates.PasskeyAddition, email, [("confirmationUrl", confirmationUrl)], ct);

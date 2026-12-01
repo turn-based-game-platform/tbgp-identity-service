@@ -34,9 +34,11 @@ public static class ServiceCollectionExtensions
         services.AddPlatformDbContext<IdentityDbContext>(configuration);
 
         // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
-        // tokens and authorizations (AddIdentityOpenIddict) and the removal of the accounts never confirmed.
+        // tokens and authorizations (AddIdentityOpenIddict), the removal of the accounts never confirmed and that of the
+        // e-mail changes' ways back past their lifetime.
         services.AddPlatformScheduler(configuration)
-            .AddJob<UnconfirmedAccountsJob>(UnconfirmedAccountsJob.Name);
+            .AddJob<UnconfirmedAccountsJob>(UnconfirmedAccountsJob.Name)
+            .AddJob<EmailRevertsJob>(EmailRevertsJob.Name);
 
         // The Data Protection key ring in this database, under the certificate of the settings.
         services.AddKeyRingInDatabase(configuration);
@@ -45,6 +47,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
+        services.AddScoped<IEmailChangeRevertRepository, EmailChangeRevertRepository>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IAccountPasskeys, AccountPasskeys>();
 
@@ -86,6 +89,9 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.AddressAttemptEmailCooldown > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.AddressAttemptEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.EmailRevertLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.EmailRevertLifetime)} must be positive.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's

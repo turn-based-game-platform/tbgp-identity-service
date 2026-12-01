@@ -59,6 +59,12 @@ public sealed class AuthOptions
     public TimeSpan AddressAttemptEmailCooldown { get; init; }
 
     /// <summary>
+    /// How long the link giving an account's previous address back works after a change — short: an address its owner left
+    /// on purpose (an abandoned or stolen mailbox) must not take the account back later.
+    /// </summary>
+    public TimeSpan EmailRevertLifetime { get; init; }
+
+    /// <summary>
     /// How long a password reset link stays valid — the lifespan of its own token provider, shorter than a confirmation
     /// link's: the link opens the account. A reset kills it earlier (it changes the account's security stamp).
     /// </summary>

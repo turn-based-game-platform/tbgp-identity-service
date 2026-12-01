@@ -20,8 +20,11 @@ public interface IEmailSender
     /// <summary>The message to a new address of an account, carrying the link that makes it the account's.</summary>
     Task SendEmailChangeAsync(string email, string confirmationUrl, CancellationToken ct = default);
 
-    /// <summary>The message that tells an account's previous address it was changed, naming the new one as given (masked).</summary>
-    Task SendEmailChangeNoticeAsync(string email, string newEmail, CancellationToken ct = default);
+    /// <summary>
+    /// The message that tells an account's previous address it was changed, naming the new one as given (masked), and
+    /// carrying the link that gives the previous address back if it was not its owner.
+    /// </summary>
+    Task SendEmailChangeNoticeAsync(string email, string newEmail, string revertUrl, CancellationToken ct = default);
 
     /// <summary>The message carrying the link whose page adds a passkey to the account.</summary>
     Task SendPasskeyAdditionAsync(string email, string confirmationUrl, CancellationToken ct = default);

@@ -24,6 +24,7 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
             "GET /login", "POST /login", "POST /login/passkey", "POST /login/passkey/request-options",
             "GET /register", "POST /register", "GET /register/sent", "POST /resend-confirmation", "GET /confirm-email",
             "GET /forgot-password", "POST /forgot-password", "GET /forgot-password/sent", "GET /reset-password", "POST /reset-password",
+            "GET /restore-email", "POST /restore-email",
             "GET /health", "GET /ready", "GET /version");
     }
 

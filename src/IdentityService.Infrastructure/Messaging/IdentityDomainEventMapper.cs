@@ -44,7 +44,9 @@ public sealed class IdentityDomainEventMapper : IDomainEventMapper
         {
             UserId = e.AccountId,
             Email = e.PreviousEmail,
-            MaskedNewEmail = e.MaskedNewEmail
+            MaskedNewEmail = e.MaskedNewEmail,
+            RevertId = e.RevertId,
+            RevertToken = e.RevertToken
         },
         AddressAttemptedDomainEvent e => new AddressAttemptNoticeRequestedEvent { UserId = e.AccountId, Email = e.Email, Attempt = e.Attempt },
         PasskeyAdditionRequestedDomainEvent e => new PasskeyAdditionRequestedEvent { UserId = e.AccountId, Email = e.Email, Token = e.Token },

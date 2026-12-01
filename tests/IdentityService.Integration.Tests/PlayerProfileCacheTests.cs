@@ -202,6 +202,10 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task RecoverAsync(Guid userId, string newEmail, CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<Result> RevertEmailAsync(
+            Guid userId, string previousEmail, string newPassword, IReadOnlyCollection<string> keptPasskeyIds, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task RevokeTokensAsync(Guid userId, CancellationToken ct = default)
             => throw new NotSupportedException();
     }

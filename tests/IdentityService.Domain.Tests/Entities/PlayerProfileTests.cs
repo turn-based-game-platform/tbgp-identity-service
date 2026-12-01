@@ -449,10 +449,12 @@ public sealed class PlayerProfileTests
     {
         var profile = NewProfile();
 
-        profile.EmailChanged("old@test.com", "newcomer@test.com");
+        var (revert, token) = EmailChangeRevert.Issue(profile.Id, "old@test.com", [], Now, TimeSpan.FromDays(7));
+
+        profile.EmailChanged("old@test.com", "newcomer@test.com", revert, token);
 
         profile.DomainEvents.Should().Equal(
-            new EmailChangedDomainEvent(profile.Id, "old@test.com", "n•••@test.com"),
+            new EmailChangedDomainEvent(profile.Id, "old@test.com", "n•••@test.com", revert.Id, token),
             new AccountCredentialsChangedDomainEvent(profile.Id));
     }
 }

@@ -80,6 +80,7 @@ variables. A missing or invalid value stops the start, naming the key.
 | `GET`/`POST` | `/forgot-password` | Anonymous (page; the same answer for any address; POST limited with `/register`) |
 | `GET` | `/forgot-password/sent` | Anonymous (page: "check your email") |
 | `GET`/`POST` | `/reset-password?userId=&token=&returnUrl=` | Anonymous (the emailed link: a new password; POST limited with the sign-in) |
+| `GET`/`POST` | `/restore-email?id=&token=` | Anonymous (the e-mail change notice's link: a new password gives the previous address back; POST limited with the sign-in) |
 | `GET` | `/connect/authorize` | OpenIddict (PKCE) |
 | `POST` | `/connect/token` | OpenIddict (code/refresh exchange) |
 | `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
@@ -138,7 +139,10 @@ variables. A missing or invalid value stops the start, naming the key.
   link goes to the new address — another account's address gets no link, one link per account in
   half an hour (`Auth:EmailChangeEmailCooldown`) — and the address changes when the link's page is confirmed, signed in
   to the same account; the change ends every other sign-in the same way and tells the previous address, the new one
-  masked. An account's name is its id, never its address, so the address lives in one place. Passkeys (ASP.NET Core
+  masked, with a link giving it back if the change was not its owner's: a week (`Auth:EmailRevertLifetime`), once, no
+  sign-in asked — its page sets a new password, makes the previous address the account's again, ends every sign-in and
+  removes the passkeys added since the change; each change has a link of its own, and using one stops those of the later
+  changes. An account's name is its id, never its address, so the address lives in one place. Passkeys (ASP.NET Core
   Identity's own WebAuthn) are kept on `/account/security`, at most 20: adding and removing one are each confirmed by a
   link emailed to the account's address, working signed in to the same account; the device makes a findable key, the
   person verified, no attestation asked, and the raw registration is not kept; removing a key ends the account's other

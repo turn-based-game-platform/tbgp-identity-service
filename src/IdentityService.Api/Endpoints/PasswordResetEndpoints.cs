@@ -6,7 +6,9 @@ using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Commands.RequestPasswordReset;
 using TurnBasedGame.IdentityService.Application.Commands.ResetPassword;
+using TurnBasedGame.IdentityService.Application.Commands.RevertEmailChange;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -35,8 +37,57 @@ public static class PasswordResetEndpoints
         // It sets a password, as the sign-in tries one: the same limit.
         app.MapPost(PageLinks.ResetPassword, ResetPassword).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
+        // The way back of an e-mail change: no sign-in asked — whoever changed the address may have changed the password.
+        // Opening it changes nothing (a mail scanner opens links); it sets a password, so it shares the sign-in's limit.
+        app.MapGet(PageLinks.EmailRevert, OpenRevertLink).AllowAnonymous();
+        app.MapPost(PageLinks.EmailRevert, RevertEmail).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+
         return app;
     }
+
+    private static async Task<IResult> OpenRevertLink(
+        Guid? id, string? token, IEmailChangeRevertRepository reverts, TimeProvider clock, CancellationToken ct) =>
+        id is { } revertId && !string.IsNullOrEmpty(token)
+        && await reverts.GetByIdAsync(revertId, ct) is { } revert && revert.Opens(token, clock.GetUtcNow().UtcDateTime)
+            ? RevertPage(revertId, token, [], StatusCodes.Status200OK)
+            : RevertFailed();
+
+    private static async Task<IResult> RevertEmail(
+        [FromForm] Guid? id,
+        [FromForm] string? token,
+        [FromForm] string? newPassword,
+        IValidator<RevertEmailChangeCommand> validator,
+        IMediator mediator,
+        CancellationToken ct)
+    {
+        if (id is not { } revertId || string.IsNullOrEmpty(token))
+        {
+            return RevertFailed();
+        }
+
+        var command = new RevertEmailChangeCommand(revertId, token, newPassword ?? string.Empty);
+        var validation = await validator.ValidateAsync(command, ct);
+        if (!validation.IsValid)
+        {
+            return RevertPage(revertId, token, [.. validation.Errors.Select(e => e.ErrorMessage)], StatusCodes.Status400BadRequest);
+        }
+
+        var result = await mediator.Send(command, ct);
+        if (result.IsSuccess)
+        {
+            return Results.Redirect(PageLinks.ToLogin(null));
+        }
+
+        return result.Errors.Any(e => e.Code == DomainErrors.Account.InvalidEmailChangeLink().Code)
+            ? RevertFailed()
+            : RevertPage(revertId, token, [.. result.Errors.Select(e => e.Message)], StatusCodes.Status400BadRequest);
+    }
+
+    private static RazorComponentResult RevertPage(Guid id, string token, IReadOnlyList<string> errors, int statusCode) =>
+        new RazorComponentResult<EmailRevertPage>(new { Id = id, Token = token, Errors = errors }) { StatusCode = statusCode };
+
+    private static RazorComponentResult RevertFailed() =>
+        new RazorComponentResult<EmailRevertLinkFailedPage>() { StatusCode = StatusCodes.Status400BadRequest };
 
     private static async Task<IResult> ForgotPassword(
         [FromForm] string? email, [FromForm] string? returnUrl, IMediator mediator, CancellationToken ct)

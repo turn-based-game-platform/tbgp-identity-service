@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An e-mail change is undone from the previous address:** the email telling the previous address of a change now
+  carries a link giving it back if the change was not its owner's — for a week (`Auth:EmailRevertLifetime`), once, and
+  without a sign-in, since whoever changed the address may have changed the password too (`/restore-email`). Opening it
+  changes nothing; its button, with a new password, makes the previous address the account's again, confirmed, ends every
+  sign-in of the account and revokes its tokens, and removes the passkeys added since the change — a key from before it
+  stays. Each change has a way back of its own: using one stops those of the later changes, never an earlier one's; an
+  address another account took since is not given back, and nothing changes. The account keeps the link's token as a
+  hash only, and the scheduler removes a change's record once its week is over, used or not
+  (`Scheduler:Jobs:remove-expired-email-reverts:Cron`, hourly). The notice's template gains a variable, `revertUrl`. A
+  table of its own (the schema regenerated, as before the first release).
 - **A taken address is answered as a free one, and its holder is told:** registering with an address another account
   holds no longer says so on the page (`Account.EmailAlreadyExists` is gone) — it leads on to "check your email" as any
   registration does, nothing is made, and the account holding the address gets an email saying someone tried, with the

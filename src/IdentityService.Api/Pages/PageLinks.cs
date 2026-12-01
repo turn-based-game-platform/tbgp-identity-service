@@ -50,6 +50,9 @@ public static class PageLinks
     /// <summary>The page an emailed reset link opens.</summary>
     public const string ResetPassword = "/reset-password";
 
+    /// <summary>The link of an e-mail change's notice that gives the previous address back.</summary>
+    public const string EmailRevert = "/restore-email";
+
     /// <summary>The account pages' script, a static file of this service (<c>wwwroot</c>).</summary>
     public const string AccountScript = "/account.js";
 

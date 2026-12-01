@@ -277,6 +277,31 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "email_change_reverts",
+            columns: table => new
+            {
+                id = table.Column<Guid>(type: "uuid", nullable: false),
+                account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                previous_email = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                token_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                changed_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                expires_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                used_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                kept_passkey_ids = table.Column<List<string>>(type: "text[]", nullable: false),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_email_change_reverts", x => x.id);
+                table.ForeignKey(
+                    name: "fk_email_change_reverts_asp_net_users_account_id",
+                    column: x => x.account_id,
+                    principalTable: "asp_net_users",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "player_profiles",
             columns: table => new
             {
@@ -492,6 +517,16 @@ public partial class InitialCreate : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "ix_email_change_reverts_account_changes",
+            table: "email_change_reverts",
+            columns: new[] { "account_id", "changed_at_utc" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_email_change_reverts_expiry",
+            table: "email_change_reverts",
+            column: "expires_at_utc");
+
+        migrationBuilder.CreateIndex(
             name: "ix_inbox_state_delivered",
             table: "inbox_state",
             column: "delivered");
@@ -645,6 +680,9 @@ public partial class InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "data_protection_keys");
+
+        migrationBuilder.DropTable(
+            name: "email_change_reverts");
 
         migrationBuilder.DropTable(
             name: "open_iddict_scopes");

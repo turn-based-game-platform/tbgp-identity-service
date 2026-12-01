@@ -16,4 +16,10 @@ public sealed record EmailChangeNoticeRequestedEvent : IntegrationEvent
 
     /// <summary>The new address, masked: the previous one may no longer be its owner's to read.</summary>
     public string MaskedNewEmail { get; init; } = string.Empty;
+
+    /// <summary>The change's own record of giving the previous address back — the link names it.</summary>
+    public Guid RevertId { get; init; }
+
+    /// <summary>The token of that link (the record keeps only its hash).</summary>
+    public string RevertToken { get; init; } = string.Empty;
 }

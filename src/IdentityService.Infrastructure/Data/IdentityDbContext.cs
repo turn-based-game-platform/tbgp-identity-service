@@ -27,6 +27,8 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
     /// <summary>When each passkey last signed in (<see cref="PasskeySignIn"/>).</summary>
     public DbSet<PasskeySignIn> PasskeySignIns => Set<PasskeySignIn>();
 
+    public DbSet<EmailChangeRevert> EmailChangeReverts => Set<EmailChangeRevert>();
+
     /// <summary>
     /// The version of Identity's schema this context holds — the one with the passkeys' table. Identity reads it from the
     /// application's options (<c>IdentityOptions.Stores</c>), so whatever builds the model gives it there: the service's

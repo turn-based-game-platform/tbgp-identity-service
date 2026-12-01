@@ -1,8 +1,11 @@
 using MediatR;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Application.Logging;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
@@ -17,6 +20,10 @@ namespace TurnBasedGame.IdentityService.Application.Commands.ConfirmEmailChange;
 public sealed class ConfirmEmailChangeCommandHandler(
     IPlayerProfileRepository profiles,
     IAccountService accounts,
+    IAccountPasskeys passkeys,
+    IEmailChangeRevertRepository reverts,
+    IOptions<AuthOptions> options,
+    TimeProvider clock,
     ILogger<ConfirmEmailChangeCommandHandler> logger)
     : IRequestHandler<ConfirmEmailChangeCommand, Result>
 {
@@ -37,7 +44,13 @@ public sealed class ConfirmEmailChangeCommandHandler(
         }
 
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
-        profile.EmailChanged(previousEmail, cmd.NewEmail);
+
+        // The change's own way back, for the previous address: the keys the account holds now stay on it.
+        var kept = (await passkeys.ListAsync(cmd.AccountId, ct)).Select(passkey => passkey.Id);
+        var (revert, token) = EmailChangeRevert.Issue(
+            cmd.AccountId, previousEmail, kept, clock.GetUtcNow().UtcDateTime, options.Value.EmailRevertLifetime);
+        await reverts.AddAsync(revert, ct);
+        profile.EmailChanged(previousEmail, cmd.NewEmail, revert, token);
         AccountLog.EmailChanged(logger, cmd.AccountId);
         return Result.Success();
     }

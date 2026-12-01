@@ -58,7 +58,6 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("password-reset", "resetUrl")]
     [TestCase("password-reset-notice", "forgotPasswordUrl")]
     [TestCase("email-change-confirmation", "confirmationUrl")]
-    [TestCase("email-change-notice", "newEmail")]
     [TestCase("passkey-addition", "confirmationUrl")]
     [TestCase("passkey-removal", "confirmationUrl")]
     public async Task AnAccountsEmail_ShouldReachTheProvider_ByItsTemplate_AsItsContractSays(string template, string variable)
@@ -75,7 +74,6 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
                 "password-reset" => sender.SendPasswordResetAsync(email, Link),
                 "password-reset-notice" => sender.SendPasswordResetNoticeAsync(email, Link),
                 "email-change-confirmation" => sender.SendEmailChangeAsync(email, Link),
-                "email-change-notice" => sender.SendEmailChangeNoticeAsync(email, Link),
                 "passkey-addition" => sender.SendPasskeyAdditionAsync(email, Link),
                 _ => sender.SendPasskeyRemovalAsync(email, Link)
             });
@@ -88,6 +86,26 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         body["template"]!["id"]!.GetValue<string>().Should().Be(template);
         body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal(variable);
         body["template"]!["variables"]![variable]!.GetValue<string>().Should().Be(Link);
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
+    }
+
+    [Test]
+    public async Task TheEmailChangeNotice_ShouldReachTheProvider_NamingTheNewAddress_AndTheLinkGivingTheOldOneBack()
+    {
+        var email = UniqueEmail("email-change-notice");
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendEmailChangeNoticeAsync(email, "n•••@example.com", Link);
+        }
+
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["template"]!["id"]!.GetValue<string>().Should().Be("email-change-notice");
+        body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal("newEmail", "revertUrl");
+        body["template"]!["variables"]!["revertUrl"]!.GetValue<string>().Should().Be(Link);
         body["subject"] = "the template's subject";
         ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
     }
