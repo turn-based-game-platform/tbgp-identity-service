@@ -57,7 +57,8 @@ stops the start, naming the key.
 | `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in a deployment (where its environment file is) until then; a password outside the rule (below) stops the start |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — the logs go to Seq where the deployment names it |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress`, and for the client's own address, by whose network the attempt limits and the password lockout count |
-| `Diagnostics:ApiDocument`, `Diagnostics:StackTraces` | Whether the API document (`/openapi/v1.json`) and the page that reads it are published, and whether an error answer carries the exception's stack — both off without the key (a developer's stack: both `true`) |
+| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/swagger`), anonymous; off without the key |
+| `Diagnostics:StackTraces` | `true` puts an exception's stack into its error answer — a developer's setting; off without the key |
 
 ## Endpoints
 

@@ -87,7 +87,7 @@ try
     // Refuse an attempt over its limit before any work on it (authentication, anti-forgery, the endpoint).
     app.UseRateLimiter();
 
-    // The API document and its page, where the deployment publishes them (Diagnostics:ApiDocument).
+    // The API document and the page that reads it, where the deployment publishes them (Diagnostics:ApiDocument).
     app.MapPlatformOpenApi();
 
     // The account pages' script (wwwroot): before authentication, since the pages that load it are open to anyone.

@@ -5,7 +5,8 @@ namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 // The bodies of the players' and the accounts' routes. Their attributes state each field's rule in the API document, from
 // the constants the validators use, so a client checks a field as the service does; the validators stay the check — the
-// attributes check nothing.
+// attributes check nothing. A file apart from their endpoints: there the annotations' names would clash with
+// FluentValidation's (`ValidationException`).
 
 /// <summary>A player's new nickname.</summary>
 public sealed record UpdateNicknameRequest(
