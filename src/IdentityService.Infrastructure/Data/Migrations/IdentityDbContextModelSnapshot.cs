@@ -967,6 +967,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_picker_nickname_trgm"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "Nickname" }, "ix_player_profiles_picker_nickname_trgm"), new[] { "gin_trgm_ops" });
 
+                    b.HasIndex(new[] { "RegisteredAtUtc" }, "ix_player_profiles_unconfirmed")
+                        .HasDatabaseName("ix_player_profiles_unconfirmed")
+                        .HasFilter("NOT is_activated");
+
                     b.ToTable("player_profiles", (string)null);
                 });
 

@@ -22,6 +22,8 @@ using TurnBasedGame.IdentityService.Infrastructure.Services;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 
+using TurnBasedGame.IdentityService.Infrastructure.Scheduling;
+
 namespace TurnBasedGame.IdentityService.Infrastructure;
 
 public static class ServiceCollectionExtensions
@@ -32,8 +34,9 @@ public static class ServiceCollectionExtensions
         services.AddPlatformDbContext<IdentityDbContext>(configuration);
 
         // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
-        // tokens and authorizations (AddIdentityOpenIddict).
-        services.AddPlatformScheduler(configuration);
+        // tokens and authorizations (AddIdentityOpenIddict) and the removal of the accounts never confirmed.
+        services.AddPlatformScheduler(configuration)
+            .AddJob<UnconfirmedAccountsJob>(UnconfirmedAccountsJob.Name);
 
         // The Data Protection key ring in this database, under the certificate of the settings.
         services.AddKeyRingInDatabase(configuration);
@@ -65,6 +68,9 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.SignInLifetime > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInLifetime)} must be positive.")
+            .Validate(
+                o => o.UnconfirmedAccountLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.UnconfirmedAccountLifetime)} must be positive.")
             .Validate(
                 o => o.PasswordResetTokenLifetime > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasswordResetTokenLifetime)} must be positive.")

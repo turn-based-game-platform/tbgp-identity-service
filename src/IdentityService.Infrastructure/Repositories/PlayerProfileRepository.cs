@@ -34,6 +34,27 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         await context.PlayerProfiles.AddAsync(profile, ct);
     }
 
+    public async Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default)
+    {
+        var expired = await Unconfirmed(context, registeredBeforeUtc).Select(p => p.Id).ToListAsync(ct);
+        if (expired.Count == 0)
+        {
+            return 0;
+        }
+
+        // Deleted outright, past the soft delete a player otherwise takes, the player first (its key refuses a player of no
+        // account); the account's own rows (claims, logins, tokens, keys) go with it by the account system's cascade.
+        await context.PlayerProfiles.IgnoreQueryFilters().Where(p => expired.Contains(p.Id)).ExecuteDeleteAsync(ct);
+        return await context.Users.Where(u => expired.Contains(u.Id)).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>
+    /// The players never confirmed that registered before <paramref name="registeredBeforeUtc"/> — read by
+    /// <c>ix_player_profiles_unconfirmed</c>.
+    /// </summary>
+    public static IQueryable<PlayerProfile> Unconfirmed(IdentityDbContext context, DateTime registeredBeforeUtc) =>
+        context.PlayerProfiles.IgnoreQueryFilters().Where(p => !p.IsActivated && p.RegisteredAtUtc < registeredBeforeUtc);
+
     public async Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default)
     {
         var normalized = Nicknames.Normalize(nickname);

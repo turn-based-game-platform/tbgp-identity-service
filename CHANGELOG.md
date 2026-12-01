@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An account never confirmed lives a week:** the scheduler removes, every hour, an account whose address was not
+  confirmed within `Auth:UnconfirmedAccountLifetime` (7 days) of its registration, with its player — its address and
+  nickname are free again, so nobody holds someone else's address or name for good (a partial index of the unconfirmed
+  accounts; the schema regenerated, as before the first release).
 - **An address someone registered before its owner passes to the owner by a password reset:** "Forgot your password?"
   sends the link to an unconfirmed account too, and the reset confirms the address — the link proves the mailbox — so
   whoever registered it without the mailbox, who could not sign in, no longer knows the password either; the player shows

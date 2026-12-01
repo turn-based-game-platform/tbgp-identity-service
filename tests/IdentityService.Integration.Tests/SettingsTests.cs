@@ -27,6 +27,7 @@ public sealed class SettingsTests
                 "Auth:EmailConfirmationTokenLifetime",
                 "Auth:AccessTokenLifetime",
                 "Auth:SignInLifetime",
+                "Auth:UnconfirmedAccountLifetime",
                 "Auth:PasswordResetEmailCooldown",
                 "Auth:PasswordResetTokenLifetime",
                 "Auth:EmailChangeEmailCooldown",

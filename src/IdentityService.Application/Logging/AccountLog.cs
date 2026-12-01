@@ -41,6 +41,9 @@ public static partial class AccountLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} reset its password by an emailed link")]
     public static partial void PasswordReset(ILogger logger, Guid targetUserId);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Removed {Count} accounts never confirmed in their lifetime")]
+    public static partial void UnconfirmedAccountsRemoved(ILogger logger, int count);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} changed its e-mail address")]
     public static partial void EmailChanged(ILogger logger, Guid targetUserId);
 

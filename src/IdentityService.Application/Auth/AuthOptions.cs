@@ -73,6 +73,12 @@ public sealed class AuthOptions
     public TimeSpan SignInLifetime { get; init; }
 
     /// <summary>
+    /// How long an account whose address was never confirmed lives — then it is removed, its address and nickname free: it
+    /// cannot hold someone's address or name for good.
+    /// </summary>
+    public TimeSpan UnconfirmedAccountLifetime { get; init; }
+
+    /// <summary>
     /// Wrong passwords in a row that lock an account, and for how long. A locked account gets the same answer as
     /// a wrong password, so the lock reveals nothing; a successful sign-in resets the count.
     /// </summary>

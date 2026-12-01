@@ -128,6 +128,9 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default)
             => Task.FromResult(false);
 
+        public Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<List<PlayerProfile>> GetPublicByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
             => Task.FromResult(ids.Contains(profile.Id) ? new List<PlayerProfile> { profile } : []);
 

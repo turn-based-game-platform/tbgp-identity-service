@@ -616,6 +616,12 @@ public partial class InitialCreate : Migration
             name: "ix_player_profiles_registered_at_utc_id",
             table: "player_profiles",
             columns: new[] { "registered_at_utc", "id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_player_profiles_unconfirmed",
+            table: "player_profiles",
+            column: "registered_at_utc",
+            filter: "NOT is_activated");
     }
 
     /// <inheritdoc />
