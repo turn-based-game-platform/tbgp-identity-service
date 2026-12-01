@@ -97,6 +97,13 @@ public interface IAccountService
     /// </summary>
     Task<Result> ChangeEmailAsync(Guid userId, string newEmail, string token, CancellationToken ct = default);
 
+    /// <summary>
+    /// Gives the account to <paramref name="newEmail"/> by the operator's command: the address set and confirmed under a new
+    /// security stamp (every sign-in here ends), a lockout lifted, every passkey removed. The caller checked the address is
+    /// no other account's; the account must exist.
+    /// </summary>
+    Task RecoverAsync(Guid userId, string newEmail, CancellationToken ct = default);
+
     /// <summary>Revokes every token issued to the account: an app's refresh token is refused from then on.</summary>
     Task RevokeTokensAsync(Guid userId, CancellationToken ct = default);
 

@@ -142,7 +142,9 @@ variables. A missing or invalid value stops the start, naming the key.
   Identity's own WebAuthn) are kept on `/account/security`, at most 20: adding and removing one are each confirmed by a
   link emailed to the account's address, working signed in to the same account; the device makes a findable key, the
   person verified, no attestation asked, and the raw registration is not kept; removing a key ends the account's other
-  sign-ins.
+  sign-ins. Whoever lost both the mailbox and the password gets the account back from the operator: the service's
+  program run with `--recover-account <account id>` on the server asks the new address on its console, makes it the
+  account's, ends every sign-in, removes the passkeys and sends a link setting a new password there — no route does it.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
 - **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display

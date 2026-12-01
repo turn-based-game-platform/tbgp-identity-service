@@ -253,6 +253,20 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public Result RequestEmailChangeToTakenAddress(TimeSpan cooldown, DateTime nowUtc) => StartEmailChange(cooldown, nowUtc);
 
     /// <summary>
+    /// Records that the operator gave the account to the address <paramref name="email"/> (the account system keeps it,
+    /// confirmed): the player is activated, a link setting a new password goes there — whatever the reset's cooldown, the
+    /// operator asked — (<see cref="PasswordResetRequestedDomainEvent"/>), and whatever the account was signed in with ends
+    /// (<see cref="CredentialsChanged"/>).
+    /// </summary>
+    public void Recovered(string email, string resetToken, DateTime nowUtc)
+    {
+        Activate();
+        PasswordResetEmailRequestedAtUtc = nowUtc;
+        AddDomainEvent(new PasswordResetRequestedDomainEvent(Id, email, resetToken, null));
+        CredentialsChanged();
+    }
+
+    /// <summary>
     /// Records that someone tried to take the account's address — <paramref name="attempt"/>: the account is told so at
     /// <paramref name="email"/> (<see cref="AddressAttemptedDomainEvent"/>), at most once within the cooldown, whatever was
     /// tried — anyone who knows the address could try it again and again. Within it nothing is sent, and the one who tried

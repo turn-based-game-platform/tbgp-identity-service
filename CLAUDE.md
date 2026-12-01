@@ -145,6 +145,15 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   last sign-in (`PasskeySignIn`, a table of its own, cascaded with the key) — then the same cookie as a password's, naming
   the key (`amr` `pop`). A password reset leaves the keys.
   `PasskeyTests` hold it; the tests' `SoftwareAuthenticator` plays the device and the browser
+- **Recovery by the operator** (`Api/Operator/RecoverAccountCommandLine.cs`, `RecoverAccountCommand`): for a person who
+  lost both the mailbox and the password — the owner, or a player the owner checked apart from the platform. The service's
+  program run with `--recover-account <account id>` (in its container on the server) builds the service, never starts the
+  web host, asks the new address twice on the console (not on the command line — a shell keeps it) and, in one
+  transaction: the address the account's, confirmed, a new stamp, the lockout lifted, every passkey removed
+  (`IAccountService.RecoverAsync`), every token revoked, `identity-service.account-credentials-changed`, the player
+  activated and a reset link to the new address whatever the reset's cooldown (`PlayerProfile.Recovered`); an address
+  another account holds is `Account.AddressHeld` and nothing changes; `AccountLog.AccountRecovered` is a Warning. Exit codes:
+  0 done, 1 refused, 2 run wrong. Never a route — access to the server is the barrier. `AccountRecoveryTests` hold it
 - **Sign-out:** a BFF deletes its session, revokes the refresh token (`/connect/revoke`) and sends the browser to `/connect/endsession`, which clears this service's sign-in cookie — "sign in" in the same browser asks for the password again — and returns the browser to the BFF's `…/signout-callback-oidc`. There is no `POST /logout` of its own.
 - **Access taken away is an event:** a ban (`identity-service.user-banned`), a closed account — by its owner or an admin — (`identity-service.account-deactivated`, raised by `PlayerProfile.Deactivate`), admin rights taken (`identity-service.admin-rights-revoked`, raised when the badge goes from true to false) and what it signs in with changed (`identity-service.account-credentials-changed`, raised by `PlayerProfile.CredentialsChanged` — a password changed or reset, an e-mail address changed, a passkey removed) name the account; the BFFs end its sessions and the notification hub its connections at once. `AccessEndingEventsTests` hold it.
 - **Redis — player-profile cache.** A profile is read through the platform's cache (`GetOrSetAsync`; one key, `PlayerCacheKeys.ById`) and evicted after the commit of every change — best effort (`AddPlatformRedisCache`: with Redis down a read goes to the database); a miss is never cached, so an account appears as soon as it is confirmed, nor a profile a write replaced while it was read. The cache policy is tested on the test run's Redis, never on a double. Refresh tokens live in the OpenIddict DB (`open_iddict_tokens`), not Redis; BFF sessions/presence are a separate, BFF-owned concern.

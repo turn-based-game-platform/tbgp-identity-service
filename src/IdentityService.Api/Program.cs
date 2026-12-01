@@ -6,6 +6,7 @@ using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
+using TurnBasedGame.IdentityService.Api.Operator;
 using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Infrastructure;
@@ -69,6 +70,13 @@ try
     builder.Services.AddAttemptLimits();
 
     var app = builder.Build();
+
+    // The operator's recovery of an account (--recover-account): the service's own code against its database, on the
+    // server; the web host never starts.
+    if (RecoverAccountCommandLine.IsAsked(args))
+    {
+        return await RecoverAccountCommandLine.RunAsync(args, app.Services, Console.In, Console.Out);
+    }
 
     app.UsePlatformRequestLogging();
 

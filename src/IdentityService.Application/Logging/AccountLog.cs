@@ -47,6 +47,9 @@ public static partial class AccountLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} changed its e-mail address")]
     public static partial void EmailChanged(ILogger logger, Guid targetUserId);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Account {TargetUserId} recovered by the operator's command: a new address, every sign-in ended, its keys removed")]
+    public static partial void AccountRecovered(ILogger logger, Guid targetUserId);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} added a passkey")]
     public static partial void PasskeyAdded(ILogger logger, Guid targetUserId);
 

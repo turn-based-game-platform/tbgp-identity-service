@@ -69,6 +69,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An account given back by the operator's command:** a person who lost both the mailbox and the password — the
+  owner, or a player the owner checked apart from the platform — gets the account back by a command run on the server
+  in the service's container (`--recover-account <account id>`): it asks the new address twice on its console (never on
+  the command line), makes it the account's, confirmed, ends every sign-in of the account, revokes its tokens, removes
+  its passkeys and sends a link setting a new password to the new address; an address another account holds is refused,
+  and a recovery is a Warning of the log naming the account by its id. No route does it: access to the server is the
+  barrier.
 - **The identity token names how and when the account signed in:** `amr` — `pwd` for the password, `pop` for a passkey —
   and `auth_time`, the sign-in's own record, which the sign-in here keeps as it is used (every use checks the account and
   issues its cookie anew, which made the cookie's issue time no record of it), renews after a change of what the account

@@ -286,6 +286,26 @@ public sealed class AccountService(
             : Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
     }
 
+    public async Task RecoverAsync(Guid userId, string newEmail, CancellationToken ct = default)
+    {
+        var user = await FindAccountAsync(userId);
+
+        // Identity sets the address unconfirmed under a new stamp, then confirms it by its own token — the operator checked
+        // the person, as the link checks a mailbox.
+        Ensure(await userManager.SetEmailAsync(user, newEmail), "set the address");
+        Ensure(await userManager.ConfirmEmailAsync(user, await userManager.GenerateEmailConfirmationTokenAsync(user)), "confirm the address");
+        Ensure(await userManager.ResetAccessFailedCountAsync(user), "forgive the failed attempts");
+        Ensure(await userManager.SetLockoutEndDateAsync(user, null), "lift the lockout");
+
+        // Whoever took the account may have added keys of their own: the person adds theirs anew.
+        foreach (var passkey in await userManager.GetPasskeysAsync(user))
+        {
+            Ensure(await userManager.RemovePasskeyAsync(user, passkey.CredentialId), "remove a passkey");
+        }
+
+        Ensure(await userManager.UpdateSecurityStampAsync(user), "renew the security stamp");
+    }
+
     // In the command's transaction: the tokens and the account live in one database.
     public async Task RevokeTokensAsync(Guid userId, CancellationToken ct = default) =>
         await tokens.RevokeBySubjectAsync(userId.ToString(), ct);
@@ -322,6 +342,15 @@ public sealed class AccountService(
     {
         var id = GuidV7.NewGuid();
         return new IdentityUser<Guid> { Id = id, UserName = id.ToString(), Email = email, EmailConfirmed = false };
+    }
+
+    private static void Ensure(IdentityResult result, string what)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Could not {what} of an account: {string.Join(' ', result.Errors.Select(e => e.Code))}");
+        }
     }
 
     /// <summary>The right password given: the wrong ones before it no longer count towards the lockout.</summary>

@@ -414,6 +414,20 @@ public sealed class PlayerProfileTests
         profile.DomainEvents.Should().BeEmpty();
     }
 
+    // An account the operator gave back: activated, a link setting a new password to the new address, the sign-ins ended.
+    [Test]
+    public void Recovered_ShouldAskForANewPasswordAtTheNewAddress_AndEndTheSignIns()
+    {
+        var profile = NewProfile();
+
+        profile.Recovered("new@test.com", "token-1", Now);
+
+        profile.IsActivated.Should().BeTrue();
+        profile.DomainEvents.Should().Equal(
+            new PasswordResetRequestedDomainEvent(profile.Id, "new@test.com", "token-1", null),
+            new AccountCredentialsChangedDomainEvent(profile.Id));
+    }
+
     // Someone tried the account's address: the account is told, once within the cooldown whatever was tried.
     [Test]
     public void AddressAttempted_ShouldTellTheAccount_OnceWithinTheCooldown()

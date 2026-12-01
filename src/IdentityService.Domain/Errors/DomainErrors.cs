@@ -200,6 +200,10 @@ public static class DomainErrors
         public static Error InvalidEmailChangeLink() =>
             new("Account.InvalidEmailChangeLink", "The link is invalid, expired or already used.", kind: DomainErrorKind.Validation);
 
+        /// <summary>The operator's recovery to an address another account holds — the operator is told; no visitor ever is.</summary>
+        public static Error AddressHeld() =>
+            new("Account.AddressHeld", "The address belongs to another account.", kind: DomainErrorKind.Conflict);
+
         public static Error InvalidCredentials() =>
             new("Account.InvalidCredentials", "Invalid email or password.", kind: DomainErrorKind.Unauthorized);
 
