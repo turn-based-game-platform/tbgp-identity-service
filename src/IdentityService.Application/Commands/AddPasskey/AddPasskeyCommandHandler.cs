@@ -29,6 +29,12 @@ public sealed class AddPasskeyCommandHandler(
             return DomainErrors.Account.InvalidPasskeyLink();
         }
 
+        // The link holds, and is kept: signed in with a key, the person may carry it out.
+        if (!cmd.SignedInWithAPasskey && await passkeys.ChangeTakesAPasskeyAsync(cmd.AccountId, ct))
+        {
+            return DomainErrors.Account.PasskeyChangeNeedsAPasskey();
+        }
+
         if ((await passkeys.ListAsync(cmd.AccountId, ct)).Count >= Passkeys.MaxPerAccount)
         {
             return DomainErrors.Account.TooManyPasskeys();

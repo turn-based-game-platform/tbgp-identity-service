@@ -61,10 +61,10 @@ public static class SecurityEndpoints
         SecurityPage(await passkeys.ListAsync(caller.RequireUserId(), ct), options, notice?.Value, []);
 
     private static async Task<IResult> AskToAdd(
-        IUserContext caller, IMediator mediator, IAccountPasskeys passkeys, IOptions<AuthOptions> options, CancellationToken ct)
+        IUserContext caller, HttpContext http, IMediator mediator, IAccountPasskeys passkeys, IOptions<AuthOptions> options, CancellationToken ct)
     {
         var accountId = caller.RequireUserId();
-        var result = await mediator.Send(new RequestPasskeyAdditionCommand(accountId), ct);
+        var result = await mediator.Send(new RequestPasskeyAdditionCommand(accountId, SignedInWithAPasskey(http)), ct);
         return result.IsSuccess
             ? Results.Redirect(PageLinks.ToAccountSecurity(SecurityNotice.AdditionLinkSent))
             : SecurityPage(await passkeys.ListAsync(accountId, ct), options, null, Messages(result), StatusCodes.Status400BadRequest);
@@ -73,6 +73,7 @@ public static class SecurityEndpoints
     private static async Task<IResult> AskToRemove(
         [FromForm] string? id,
         IUserContext caller,
+        HttpContext http,
         IValidator<RequestPasskeyRemovalCommand> validator,
         IMediator mediator,
         IAccountPasskeys passkeys,
@@ -80,7 +81,7 @@ public static class SecurityEndpoints
         CancellationToken ct)
     {
         var accountId = caller.RequireUserId();
-        var command = new RequestPasskeyRemovalCommand(accountId, id ?? string.Empty);
+        var command = new RequestPasskeyRemovalCommand(accountId, id ?? string.Empty, SignedInWithAPasskey(http));
         var validation = await validator.ValidateAsync(command, ct);
         var errors = validation.IsValid
             ? Messages(await mediator.Send(command, ct))
@@ -109,6 +110,7 @@ public static class SecurityEndpoints
         [FromForm] string? name,
         [FromForm] string? credentialJson,
         IUserContext caller,
+        HttpContext http,
         IValidator<AddPasskeyCommand> validator,
         IMediator mediator,
         CancellationToken ct)
@@ -118,7 +120,7 @@ public static class SecurityEndpoints
             return LinkFailed();
         }
 
-        var command = new AddPasskeyCommand(caller.RequireUserId(), token, name, credentialJson ?? string.Empty);
+        var command = new AddPasskeyCommand(caller.RequireUserId(), token, name, credentialJson ?? string.Empty, SignedInWithAPasskey(http));
         var validation = await validator.ValidateAsync(command, ct);
         if (!validation.IsValid)
         {
@@ -146,7 +148,10 @@ public static class SecurityEndpoints
         [FromForm] string? id,
         [FromForm] string? token,
         IUserContext caller,
+        HttpContext http,
         IMediator mediator,
+        IAccountPasskeys passkeys,
+        IOptions<AuthOptions> options,
         UserManager<IdentityUser<Guid>> users,
         SignInManager<IdentityUser<Guid>> signIns,
         CancellationToken ct)
@@ -157,10 +162,14 @@ public static class SecurityEndpoints
             return LinkFailed();
         }
 
-        // Whatever refuses it — the token, the request replaced, the key gone already — the link is what does not work.
-        if ((await mediator.Send(new RemovePasskeyCommand(accountId, id, token), ct)).IsFailure)
+        // An admin's key wants a sign-in with a key, which the page says; whatever else refuses it — the token, the request
+        // replaced, the key gone already — the link is what does not work.
+        var removed = await mediator.Send(new RemovePasskeyCommand(accountId, id, token, SignedInWithAPasskey(http)), ct);
+        if (removed.IsFailure)
         {
-            return LinkFailed();
+            return removed.Errors.Any(e => e.Code == DomainErrors.Account.PasskeyChangeNeedsAPasskey().Code)
+                ? SecurityPage(await passkeys.ListAsync(accountId, ct), options, null, Messages(removed), StatusCodes.Status400BadRequest)
+                : LinkFailed();
         }
 
         // The removal ended every sign-in of the account here, this browser's too: it is issued anew under the new stamp.
@@ -188,6 +197,9 @@ public static class SecurityEndpoints
     }
 
     private sealed record LinkHolds(string? Name);
+
+    /// <summary>Whether the person signed in here with one of the account's keys (the policy authenticated this cookie).</summary>
+    private static bool SignedInWithAPasskey(HttpContext http) => SignInClaims.MethodOf(http.User) == SignInClaims.Passkey;
 
     private static List<string> Messages(Result result) => [.. result.Errors.Select(e => e.Message)];
 

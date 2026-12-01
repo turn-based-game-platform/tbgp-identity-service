@@ -31,6 +31,12 @@ public sealed class RemovePasskeyCommandHandler(
             return DomainErrors.Account.InvalidPasskeyLink();
         }
 
+        // The link holds, and is kept: signed in with a key, the person may carry it out.
+        if (!cmd.SignedInWithAPasskey && await passkeys.ChangeTakesAPasskeyAsync(cmd.AccountId, ct))
+        {
+            return DomainErrors.Account.PasskeyChangeNeedsAPasskey();
+        }
+
         await passkeys.RemoveAsync(cmd.AccountId, cmd.PasskeyId, ct);
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
         profile.PasskeyRemoved();

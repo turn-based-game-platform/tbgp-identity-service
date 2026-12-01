@@ -113,7 +113,11 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   removing are each a request (`RequestPasskeyAdditionCommand`, `RequestPasskeyRemovalCommand`) that emails a link to the
   account's own address — one request at a time (the profile's `PasskeyChangeRequestId`, named in the link's token
   purpose, `PasskeyChanges`: a new request kills the earlier link, the change done its own), one email per
-  `Auth:PasskeyChangeEmailCooldown` (a minute); the links work signed in here to their account. The adding link's page
+  `Auth:PasskeyChangeEmailCooldown` (a minute); the links work signed in here to their account. An account with admin
+  rights that holds a key changes its keys only signed in here with one of them (`IAccountPasskeys.ChangeTakesAPasskeyAsync`,
+  the commands' `SignedInWithAPasskey` from the cookie's `amr`; `Account.PasskeyChangeNeedsAPasskey` — the asking and the
+  links alike, a link kept) — its first comes by the emailed link alone: otherwise a mailbox would reset the password,
+  remove the keys and add its own. The adding link's page
   fetches the options (`/account/security/passkeys/creation-options`), the device makes the key (`account.js`,
   `navigator.credentials.create`), the form posts it (`AddPasskeyCommand` → `SignInManager.PerformPasskeyAttestationAsync`;
   a key made for another account's ceremony is refused). Options are code, not settings (`IdentityPasskeyOptions`): RP

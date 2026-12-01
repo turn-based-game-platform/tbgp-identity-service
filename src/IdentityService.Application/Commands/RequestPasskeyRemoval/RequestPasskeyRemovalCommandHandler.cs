@@ -28,6 +28,11 @@ public sealed class RequestPasskeyRemovalCommandHandler(
             return DomainErrors.PlayerProfile.NotFound(cmd.AccountId);
         }
 
+        if (!cmd.SignedInWithAPasskey && await passkeys.ChangeTakesAPasskeyAsync(cmd.AccountId, ct))
+        {
+            return DomainErrors.Account.PasskeyChangeNeedsAPasskey();
+        }
+
         if (await passkeys.FindAsync(cmd.AccountId, cmd.PasskeyId, ct) is null)
         {
             return DomainErrors.Account.PasskeyNotFound();

@@ -30,6 +30,10 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
 
     protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
 
+    /// <summary>Just past the cooldown of the passkeys' emails.</summary>
+    private TimeSpan Cooldown =>
+        Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.PasskeyChangeEmailCooldown + TimeSpan.FromSeconds(1);
+
     [Test]
     public async Task AKeyAddedByTheEmailedLink_ShouldShowOnTheSecurityPage_KeptWithoutItsRawRegistration()
     {
@@ -100,7 +104,7 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
 
         TestLog.Act("asks again at once, then once the cooldown is over");
         var withinTheCooldown = await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-add");
-        _clock.Advance(Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.PasskeyChangeEmailCooldown + TimeSpan.FromSeconds(1));
+        _clock.Advance(Cooldown);
         (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-add")).StatusCode.Should().Be(HttpStatusCode.Redirect);
 
         TestLog.Assert("refused within it, saying so; after it the new link works and the earlier one no longer");
@@ -141,7 +145,7 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
         using var device = new SoftwareAuthenticator();
         (await AddPasskeyAsync(client, email, device, "Phone")).StatusCode.Should().Be(HttpStatusCode.Redirect);
-        _clock.Advance(Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.PasskeyChangeEmailCooldown + TimeSpan.FromSeconds(1));
+        _clock.Advance(Cooldown);
 
         TestLog.Act("the player asks to remove it and follows the emailed link");
         (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-remove", ("id", device.Id)))
@@ -183,12 +187,11 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     {
         TestLog.Arrange($"a player with {Passkeys.MaxPerAccount} keys");
         var (client, email, accountId) = await SignedInAsync("limit");
-        var cooldown = Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.PasskeyChangeEmailCooldown + TimeSpan.FromSeconds(1);
         for (var key = 0; key < Passkeys.MaxPerAccount; key++)
         {
             using var device = new SoftwareAuthenticator();
             (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
-            _clock.Advance(cooldown);
+            _clock.Advance(Cooldown);
         }
 
         TestLog.Act("the player asks for one more");
@@ -289,6 +292,74 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         TestLog.Assert("refused");
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeySignInFailedMessage);
+    }
+
+    [Test]
+    public async Task AMailboxAlone_ShouldNotSwapTheKeysOfAnAdmin()
+    {
+        TestLog.Arrange("an admin with a key — its first, added by the emailed link in a sign-in with the password");
+        var (client, email, accountId) = await SignedInAsync("admin-keys");
+        await AssignAdminRoleAsync(accountId);
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("someone with the mailbox resets the password, signs in with it, asks to remove the key and to add one");
+        (await ForgotPasswordAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasswordResetsAsync(email)).Single().Link;
+        (await ResetPasswordAsync(CreateClient(), link, "another-test-passphrase")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var intruder = CreateClient();
+        (await PostLoginAsync(intruder, email, "another-test-passphrase")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        _clock.Advance(Cooldown);
+        var remove = await SubmitFormAsync(intruder, SecurityPage, "/account/security/passkeys/ask-to-remove", ("id", device.Id));
+        var add = await SubmitFormAsync(intruder, SecurityPage, "/account/security/passkeys/ask-to-add");
+
+        TestLog.Assert("both refused, saying why; the key stays, and no link went out");
+        foreach (var refused in new[] { remove, add })
+        {
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeyChangeNeedsAPasskeyMessage);
+        }
+
+        (await KeysAsync(accountId)).Should().ContainSingle();
+        (await QueuedPasskeyRemovalsAsync(email)).Should().BeEmpty();
+        (await QueuedPasskeyAdditionsAsync(email)).Should().ContainSingle("the first key's link alone");
+    }
+
+    [Test]
+    public async Task TheKeysOfAnAdmin_ShouldChangeInASignInWithOne_AndTheirLinksNotInAnother()
+    {
+        TestLog.Arrange("an admin with a key, signed in with it in one browser and with the password in another");
+        var (client, email, accountId) = await SignedInAsync("admin-keyed");
+        await AssignAdminRoleAsync(accountId);
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var keyed = CreateClient();
+        (await SignInWithPasskeyAsync(keyed, device, accountId)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        _clock.Advance(Cooldown);
+
+        TestLog.Act("the browser signed in with the key asks to add a second key; its link is opened in both");
+        (await SubmitFormAsync(keyed, SecurityPage, "/account/security/passkeys/ask-to-add")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var addition = (await QueuedPasskeyAdditionsAsync(email))[^1];
+        using var second = new SoftwareAuthenticator();
+        var refusedAddition = await AddPasskeyByLinkAsync(client, addition, second);
+        var added = await AddPasskeyByLinkAsync(keyed, addition, second);
+
+        TestLog.Assert("refused in the password's sign-in, saying why, the link kept; carried out in the key's");
+        refusedAddition.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refusedAddition.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeyChangeNeedsAPasskeyMessage);
+        added.StatusCode.Should().Be(HttpStatusCode.Redirect, await added.Content.ReadAsStringAsync());
+        (await KeysAsync(accountId)).Should().HaveCount(2);
+
+        TestLog.Act("the same browser asks to remove the second key; its link is opened in the password's sign-in");
+        _clock.Advance(Cooldown);
+        (await SubmitFormAsync(keyed, SecurityPage, "/account/security/passkeys/ask-to-remove", ("id", second.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var refusedRemoval = await RemovePasskeyByLinkAsync(client, (await QueuedPasskeyRemovalsAsync(email))[^1]);
+
+        TestLog.Assert("refused there, saying why; both keys stay");
+        refusedRemoval.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refusedRemoval.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeyChangeNeedsAPasskeyMessage);
+        (await KeysAsync(accountId)).Should().HaveCount(2);
     }
 
     [Test]

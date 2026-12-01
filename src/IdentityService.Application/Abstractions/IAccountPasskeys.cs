@@ -15,6 +15,12 @@ public interface IAccountPasskeys
     Task<AccountPasskey?> FindAsync(Guid userId, string passkeyId, CancellationToken ct = default);
 
     /// <summary>
+    /// Whether a change of the account's keys takes a sign-in with one of them: an account with admin rights that holds a
+    /// key (its first comes by the emailed link alone).
+    /// </summary>
+    Task<bool> ChangeTakesAPasskeyAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
     /// A token for the link that carries out a change of the account's keys, named by <paramref name="purpose"/> — bound
     /// to the account's security stamp, living a confirmation link's lifetime.
     /// </summary>

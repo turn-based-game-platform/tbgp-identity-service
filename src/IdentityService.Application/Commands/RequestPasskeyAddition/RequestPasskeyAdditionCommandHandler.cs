@@ -29,6 +29,11 @@ public sealed class RequestPasskeyAdditionCommandHandler(
             return DomainErrors.PlayerProfile.NotFound(cmd.AccountId);
         }
 
+        if (!cmd.SignedInWithAPasskey && await passkeys.ChangeTakesAPasskeyAsync(cmd.AccountId, ct))
+        {
+            return DomainErrors.Account.PasskeyChangeNeedsAPasskey();
+        }
+
         if ((await passkeys.ListAsync(cmd.AccountId, ct)).Count >= Passkeys.MaxPerAccount)
         {
             return DomainErrors.Account.TooManyPasskeys();

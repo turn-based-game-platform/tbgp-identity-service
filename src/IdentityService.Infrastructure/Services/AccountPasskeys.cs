@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
@@ -79,6 +81,13 @@ public sealed class AccountPasskeys(
 
         await db.SaveChangesAsync(ct);
         return account.Id;
+    }
+
+    public async Task<bool> ChangeTakesAPasskeyAsync(Guid userId, CancellationToken ct = default)
+    {
+        var account = await FindAccountAsync(userId);
+        return AccountRoles.RoleOf(await userManager.GetRolesAsync(account)).HoldsAdminRights()
+            && (await userManager.GetPasskeysAsync(account)).Count > 0;
     }
 
     public async Task<string> GenerateChangeTokenAsync(Guid userId, string purpose, CancellationToken ct = default) =>

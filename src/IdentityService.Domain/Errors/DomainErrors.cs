@@ -167,6 +167,16 @@ public static class DomainErrors
         public static Error PasskeySignInFailed() =>
             new("Account.PasskeySignInFailed", PasskeySignInFailedMessage, kind: DomainErrorKind.Unauthorized);
 
+        public const string PasskeyChangeNeedsAPasskeyMessage =
+            "The passkeys of an account with admin rights change only in a sign-in with one of them: sign in with a passkey first.";
+
+        /// <summary>
+        /// An account with admin rights that holds a key changes its keys only signed in with one: a mailbox that resets the
+        /// password must not swap them for its own.
+        /// </summary>
+        public static Error PasskeyChangeNeedsAPasskey() =>
+            new("Account.PasskeyChangeNeedsAPasskey", PasskeyChangeNeedsAPasskeyMessage, kind: DomainErrorKind.Forbidden);
+
         public static Error PasskeyNotFound() =>
             new("Account.PasskeyNotFound", "The account has no such passkey.", kind: DomainErrorKind.NotFound);
 

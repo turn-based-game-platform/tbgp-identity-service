@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   admin rights signed in here with one of its keys — a password, or a mailbox that resets it, no longer opens the admin
   app (`access_denied`); a refresh keeps the scope, as the refresh token keeps how the account signed in. The sign-in page
   of the admin app's request offers the key alone, and the way to a first one: signing in to the account to add it.
+- **The keys of an account with admin rights change only in a sign-in with one of them** (its first comes by the emailed
+  link, as anyone's): asking to add or remove one, and carrying out its link, signed in with the password is refused,
+  saying why — the link is kept. A mailbox alone could otherwise reset the password, remove the keys by their links and
+  add its own as a "first" one.
 - **Admin rights only for a confirmed account:** the owner could make an account whose e-mail address nobody had
   confirmed an admin; it is refused now as a banned or deactivated one is (409 `Roles.NotEligible`).
 - **The sign-in here is checked against the account at every use:** its cookie carries the account's security stamp,
