@@ -10,8 +10,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// A passkey authenticator in software — the device's and the browser's part of a WebAuthn ceremony, played by the test:
-/// it makes an ES256 key for the options the service gives (attestation "none", the person verified) and answers as
-/// <c>navigator.credentials.create()</c> would, serialized as a browser serializes it. The service's part is real.
+/// it makes an ES256 key for the options the service gives (attestation "none", the person verified) and signs in with it,
+/// answering as <c>navigator.credentials.create()</c> and <c>get()</c> would, serialized as a browser serializes them. The
+/// service's part is real.
 /// </summary>
 public sealed class SoftwareAuthenticator : IDisposable
 {
@@ -20,6 +21,9 @@ public sealed class SoftwareAuthenticator : IDisposable
     private const byte AttestedCredentialData = 0x40;
 
     private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    /// <summary>How many times the key signed — growing with every sign-in, as the service checks.</summary>
+    private uint _signCount;
 
     /// <summary>The key's credential id.</summary>
     public byte[] CredentialId { get; } = RandomNumberGenerator.GetBytes(16);
@@ -65,6 +69,37 @@ public sealed class SoftwareAuthenticator : IDisposable
         });
     }
 
+    /// <summary>
+    /// What <c>navigator.credentials.get()</c> returns for <paramref name="optionsJson"/> (the service's request options),
+    /// as JSON, signed on a page of <paramref name="origin"/> with this key — kept for the account
+    /// <paramref name="accountId"/>, which the answer names (the key is found by the device, no address asked).
+    /// </summary>
+    public string Get(string optionsJson, string origin, Guid accountId)
+    {
+        var options = JsonNode.Parse(optionsJson)!;
+        var clientData = ClientData("webauthn.get", options["challenge"]!.GetValue<string>(), origin);
+        _signCount++;
+        var authenticatorData = AuthenticatorData(options["rpId"]!.GetValue<string>(), attested: false);
+        var signature = _key.SignData(
+            [.. authenticatorData, .. SHA256.HashData(clientData)], HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+
+        return JsonSerializer.Serialize(new
+        {
+            id = Id,
+            rawId = Id,
+            type = "public-key",
+            response = new
+            {
+                clientDataJSON = Base64Url.EncodeToString(clientData),
+                authenticatorData = Base64Url.EncodeToString(authenticatorData),
+                signature = Base64Url.EncodeToString(signature),
+                userHandle = Base64Url.EncodeToString(Encoding.UTF8.GetBytes(accountId.ToString()))
+            },
+            clientExtensionResults = new { },
+            authenticatorAttachment = "platform"
+        });
+    }
+
     public void Dispose() => _key.Dispose();
 
     private static byte[] ClientData(string type, string challenge, string origin) =>
@@ -77,7 +112,7 @@ public sealed class SoftwareAuthenticator : IDisposable
         data.Write(SHA256.HashData(Encoding.UTF8.GetBytes(rpId)));
         data.WriteByte((byte)(UserPresent | UserVerified | (attested ? AttestedCredentialData : 0)));
         Span<byte> signCount = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(signCount, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(signCount, _signCount);
         data.Write(signCount);
         if (attested)
         {

@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261130230756_InitialCreate")]
+    [Migration("20261201063136_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -973,6 +973,23 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.ToTable("player_profiles", (string)null);
                 });
 
+            modelBuilder.Entity("TurnBasedGame.IdentityService.Infrastructure.Data.PasskeySignIn", b =>
+                {
+                    b.Property<byte[]>("CredentialId")
+                        .HasMaxLength(1024)
+                        .HasColumnType("bytea")
+                        .HasColumnName("credential_id");
+
+                    b.Property<DateTime>("LastAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_at_utc");
+
+                    b.HasKey("CredentialId")
+                        .HasName("pk_passkey_sign_ins");
+
+                    b.ToTable("passkey_sign_ins", (string)null);
+                });
+
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>
                 {
                     b.HasOne("MassTransit.EntityFrameworkCoreIntegration.OutboxState", null)
@@ -1139,6 +1156,16 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_player_profiles_asp_net_users_id");
+                });
+
+            modelBuilder.Entity("TurnBasedGame.IdentityService.Infrastructure.Data.PasskeySignIn", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUserPasskey<System.Guid>", null)
+                        .WithOne()
+                        .HasForeignKey("TurnBasedGame.IdentityService.Infrastructure.Data.PasskeySignIn", "CredentialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_passkey_sign_ins_asp_net_user_passkeys_credential_id");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication<System.Guid>", b =>

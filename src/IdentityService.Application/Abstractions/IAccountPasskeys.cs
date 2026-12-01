@@ -38,7 +38,24 @@ public interface IAccountPasskeys
 
     /// <summary>Removes the account's key under a new security stamp: the account's sign-ins here end.</summary>
     Task RemoveAsync(Guid userId, string passkeyId, CancellationToken ct = default);
+
+    /// <summary>
+    /// The options of a sign-in with a key for the browser's <c>navigator.credentials.get()</c>, as JSON — naming no
+    /// account: the device offers the keys it keeps for this site; the challenge is kept for this browser alone.
+    /// </summary>
+    Task<string> MakeRequestOptionsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The account a key signs in, by what the device signed in this browser's ceremony (<paramref name="credentialJson"/>
+    /// — what <c>navigator.credentials.get()</c> returned), through the sign-in's gate but the password's lockout: a
+    /// banned or deactivated account is refused as at the sign-in. On success the key's sign count and its last sign-in
+    /// are kept. A key that signs nothing is <c>Account.PasskeySignInFailed</c>.
+    /// </summary>
+    Task<Result<Guid>> SignInAsync(string credentialJson, CancellationToken ct = default);
 }
 
-/// <summary>A key of an account: its id (base64url), the name its owner gave it, and when it was added.</summary>
-public sealed record AccountPasskey(string Id, string Name, DateTimeOffset AddedAt);
+/// <summary>
+/// A key of an account: its id (base64url), the name its owner gave it, when it was added and when it last signed the
+/// account in here (null — never).
+/// </summary>
+public sealed record AccountPasskey(string Id, string Name, DateTimeOffset AddedAt, DateTime? LastSignInAtUtc);

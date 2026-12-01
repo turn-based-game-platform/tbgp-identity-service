@@ -27,8 +27,20 @@
         <input id="password" type="password" name="password" required autocomplete="current-password" />
         <button type="submit">Sign in</button>
     </form>
+    @* A passkey asks for no address: the device offers the keys it keeps for this site. *@
+    <form method="post" action="@PageLinks.PasskeySignIn">
+        <AntiforgeryToken />
+        @if (ReturnUrl is not null)
+        {
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+        }
+        <input type="hidden" name="credentialJson" />
+        <p id="passkey-status" class="alert" role="alert" hidden></p>
+        <button type="button" data-signs-in-with-passkey="@PageLinks.PasskeyRequestOptions" data-status="passkey-status" hidden>Sign in with a passkey</button>
+    </form>
     <p><a href="@PageLinks.ToForgotPassword(ReturnUrl)">Forgot your password?</a></p>
     <p>No account yet? <a href="@PageLinks.ToRegister(ReturnUrl)">Register</a></p>
+    <script src="@PageLinks.AccountScript" defer></script>
 </AuthLayout>
 
 @code {

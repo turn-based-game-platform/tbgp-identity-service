@@ -201,6 +201,97 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task AKey_ShouldSignIn_WithoutAnAddressOrPassword_AndTheSecurityPageTellWhen()
+    {
+        TestLog.Arrange("a player with a key");
+        var (client, email, accountId) = await SignedInAsync("signs-in");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device, "Laptop")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("a browser not signed in signs in with the key");
+        var browser = CreateClient();
+        var signedIn = await SignInWithPasskeyAsync(browser, device, accountId);
+
+        TestLog.Assert("signed in: an app's sign-in passes without the password; the page tells the key's last sign-in");
+        signedIn.StatusCode.Should().Be(HttpStatusCode.Redirect, await signedIn.Content.ReadAsStringAsync());
+        (await browser.GetAsync(AuthorizationRequest(BffClient.User).Path)).Headers.Location!.ToString()
+            .Should().StartWith(BffClient.User.RedirectUri);
+        (await browser.GetStringAsync(SecurityPage)).Should().Contain("Laptop").And.NotContain("Never");
+    }
+
+    [Test]
+    public async Task AKey_ShouldSignInAnAccountLockedByWrongPasswords()
+    {
+        TestLog.Arrange("a player with a key, locked by wrong passwords");
+        var (client, email, accountId) = await SignedInAsync("locked");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await PostLoginAsync(CreateClient(), email, "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        TestLog.Act("the key signs in");
+        var signedIn = await SignInWithPasskeyAsync(CreateClient(), device, accountId);
+
+        TestLog.Assert("it does: the lock guards the password, which a key cannot be guessing");
+        signedIn.StatusCode.Should().Be(HttpStatusCode.Redirect, await signedIn.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task AKey_ShouldNotSignInABannedAccount()
+    {
+        TestLog.Arrange("a player with a key, banned by an admin");
+        var (client, email, accountId) = await SignedInAsync("banned");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var admin = await RegisterConfirmAndGetTokenAsync(CreateClient(), UniqueEmail("ban-admin"), admin: true);
+        (await CreateClient().SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{accountId}/ban", admin, new { reason = "Spam" })))
+            .IsSuccessStatusCode.Should().BeTrue();
+
+        TestLog.Act("the key signs in");
+        var refused = await SignInWithPasskeyAsync(CreateClient(), device, accountId);
+
+        TestLog.Assert("refused as the sign-in refuses a banned account");
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.Banned().Message);
+    }
+
+    [Test]
+    public async Task APasswordReset_ShouldLeaveTheKeys()
+    {
+        TestLog.Arrange("a player with a key");
+        var (client, email, accountId) = await SignedInAsync("reset-keeps");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("the password is reset by an emailed link");
+        (await ForgotPasswordAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasswordResetsAsync(email)).Single().Link;
+        (await ResetPasswordAsync(CreateClient(), link, "another-test-passphrase")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Assert("the key stays and still signs in — a mailbox alone gives no key");
+        (await KeysAsync(accountId)).Should().ContainSingle();
+        (await SignInWithPasskeyAsync(CreateClient(), device, accountId)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [Test]
+    public async Task AKeySignedForAnotherSite_ShouldNotSignIn()
+    {
+        TestLog.Arrange("a player with a key, and a sign-in signed on a page of another site");
+        var (client, email, accountId) = await SignedInAsync("phished-sign-in");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("it is posted");
+        var refused = await SignInWithPasskeyAsync(CreateClient(), device, accountId, origin: "https://elsewhere.example");
+
+        TestLog.Assert("refused");
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeySignInFailedMessage);
+    }
+
+    [Test]
     public void ACooldownOfNoLength_ShouldStopTheStart_NamingItsKey()
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting("Auth:PasskeyChangeEmailCooldown", "00:00:00"));
@@ -208,6 +299,16 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         var start = () => service.Server;
 
         start.Should().Throw<Exception>().Where(failure => failure.ToString().Contains("Auth:PasskeyChangeEmailCooldown must be positive"));
+    }
+
+    /// <summary>Signs in with <paramref name="device"/>'s key from the sign-in page, as its script does.</summary>
+    private static async Task<HttpResponseMessage> SignInWithPasskeyAsync(
+        HttpClient client, SoftwareAuthenticator device, Guid accountId, string origin = Origin)
+    {
+        var options = await SubmitFormAsync(client, "/login", "/login/passkey/request-options");
+        options.StatusCode.Should().Be(HttpStatusCode.OK);
+        var credential = device.Get(await options.Content.ReadAsStringAsync(), origin, accountId);
+        return await SubmitFormAsync(client, "/login", "/login/passkey", ("credentialJson", credential));
     }
 
     /// <summary>The account's keys as the account system keeps them.</summary>

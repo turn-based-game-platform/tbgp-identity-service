@@ -26,7 +26,7 @@
     {
         <table>
             <thead>
-                <tr><th>Name</th><th>Added</th><th></th></tr>
+                <tr><th>Name</th><th>Added</th><th>Last sign-in</th><th></th></tr>
             </thead>
             <tbody>
                 @foreach (var passkey in Keys)
@@ -34,6 +34,7 @@
                     <tr>
                         <td>@passkey.Name</td>
                         <td><time datetime="@passkey.AddedAt.ToString("O", CultureInfo.InvariantCulture)">@passkey.AddedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</time></td>
+                        <td>@(passkey.LastSignInAtUtc is { } last ? last.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) : "Never")</td>
                         <td>
                             <form method="post" action="@PageLinks.AskToRemovePasskey">
                                 <AntiforgeryToken />

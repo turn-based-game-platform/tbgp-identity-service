@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A sign-in with a passkey** on the sign-in page: no address or password asked — the device offers the keys it keeps
+  for this site — through the sign-in's gate (a banned or closed account is refused) but the password's lockout, which a
+  key cannot be guessing. The key's sign count is kept (a copied key is refused) and its last sign-in, shown on the
+  security page (a table of its own, gone with the key; the schema regenerated). A password reset leaves the keys.
 - **Passkeys on the account's security page** (`/account/security`, signed in here): the account's keys with their names
   and when each was added, at most 20. Adding a key and removing one are each confirmed by a link emailed to the account's
   address (`Resend:Templates`: `PasskeyAddition`, `PasskeyRemoval`), which works signed in to the same account: the

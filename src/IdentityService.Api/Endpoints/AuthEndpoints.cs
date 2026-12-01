@@ -26,7 +26,41 @@ public static class AuthEndpoints
 
         app.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
+        // A sign-in with a passkey: its options, then what the device signed — the same limit as the sign-in.
+        app.MapPost(PageLinks.PasskeyRequestOptions, async (IAccountPasskeys passkeys, CancellationToken ct) =>
+                TypedResults.Content(await passkeys.MakeRequestOptionsAsync(ct), "application/json"))
+            .AllowAnonymous()
+            .RequireRateLimiting(AttemptLimits.SignIn);
+        app.MapPost(PageLinks.PasskeySignIn, PasskeySignIn).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+
         return app;
+    }
+
+    private static async Task<IResult> PasskeySignIn(
+        [FromForm] string? credentialJson,
+        [FromForm] string? returnUrl,
+        HttpContext httpContext,
+        IAccountPasskeys passkeys,
+        UserManager<IdentityUser<Guid>> userManager,
+        IUserClaimsPrincipalFactory<IdentityUser<Guid>> principals,
+        IOptions<AuthOptions> options,
+        CancellationToken ct)
+    {
+        var local = ReturnUrls.Local(returnUrl);
+        var result = string.IsNullOrEmpty(credentialJson)
+            ? DomainErrors.Account.PasskeySignInFailed()
+            : await passkeys.SignInAsync(credentialJson, ct);
+        if (result.IsFailure || await userManager.FindByIdAsync(result.Value.ToString()) is not { } user)
+        {
+            return Failed(local, email: string.Empty, result.IsFailure ? result.Errors[0].Message : DomainErrors.Account.PasskeySignInFailed().Message, offerResend: false);
+        }
+
+        await httpContext.SignInAsync(
+            IdentityConstants.ApplicationScheme,
+            await principals.CreateAsync(user),
+            new AuthenticationProperties { IsPersistent = false });
+
+        return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);
     }
 
     private static async Task<IResult> Login(

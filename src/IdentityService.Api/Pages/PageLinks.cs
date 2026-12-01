@@ -6,6 +6,12 @@ namespace TurnBasedGame.IdentityService.Api.Pages;
 public static class PageLinks
 {
     public const string Login = "/login";
+
+    /// <summary>The sign-in with a passkey (a form of the sign-in page).</summary>
+    public const string PasskeySignIn = "/login/passkey";
+
+    /// <summary>The options of a passkey's sign-in, for the sign-in page's script.</summary>
+    public const string PasskeyRequestOptions = "/login/passkey/request-options";
     public const string Register = "/register";
     public const string RegisterSent = "/register/sent";
     public const string ConfirmEmail = "/confirm-email";

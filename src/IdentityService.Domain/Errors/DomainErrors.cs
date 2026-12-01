@@ -161,6 +161,12 @@ public static class DomainErrors
             new("Account.TooManyPasskeys", TooManyPasskeysMessage,
                 new Dictionary<string, object> { ["maxPasskeys"] = Entities.Passkeys.MaxPerAccount }, DomainErrorKind.Conflict);
 
+        public const string PasskeySignInFailedMessage = "The passkey did not sign you in.";
+
+        // A key no account keeps, one signed for another ceremony or a forged answer: one answer for all.
+        public static Error PasskeySignInFailed() =>
+            new("Account.PasskeySignInFailed", PasskeySignInFailedMessage, kind: DomainErrorKind.Unauthorized);
+
         public static Error PasskeyNotFound() =>
             new("Account.PasskeyNotFound", "The account has no such passkey.", kind: DomainErrorKind.NotFound);
 

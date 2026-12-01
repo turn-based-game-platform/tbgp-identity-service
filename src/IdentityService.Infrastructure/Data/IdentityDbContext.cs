@@ -24,6 +24,9 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
     /// <summary>The Data Protection keys, each encrypted under the key ring's certificate (<see cref="Auth.KeyRing"/>).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    /// <summary>When each passkey last signed in (<see cref="PasskeySignIn"/>).</summary>
+    public DbSet<PasskeySignIn> PasskeySignIns => Set<PasskeySignIn>();
+
     /// <summary>
     /// The version of Identity's schema this context holds — the one with the passkeys' table. Identity reads it from the
     /// application's options (<c>IdentityOptions.Stores</c>), so whatever builds the model gives it there: the service's
@@ -53,6 +56,16 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
         // An address is one account's at most: Identity checks it before a write, and the database settles two writes
         // that race past the check (Identity's own index on it is not unique; its lookup by address expects one account).
         builder.Entity<IdentityUser<Guid>>().HasIndex(u => u.NormalizedEmail).IsUnique();
+
+        // A key's last sign-in, held to the key: removing the key removes it.
+        builder.Entity<PasskeySignIn>(signIn =>
+        {
+            signIn.ToTable("passkey_sign_ins");
+            signIn.HasKey(x => x.CredentialId);
+            signIn.Property(x => x.CredentialId).HasMaxLength(1024);
+            signIn.HasOne<IdentityUserPasskey<Guid>>().WithOne().HasForeignKey<PasskeySignIn>(x => x.CredentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // The searches of the player lists match substrings, served by trigram indexes; the admin registry searches
         // the accounts' e-mails too (Identity's own index on it is a btree, for exact lookups).

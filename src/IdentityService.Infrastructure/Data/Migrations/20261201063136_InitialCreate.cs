@@ -390,6 +390,24 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "passkey_sign_ins",
+            columns: table => new
+            {
+                credential_id = table.Column<byte[]>(type: "bytea", maxLength: 1024, nullable: false),
+                last_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_passkey_sign_ins", x => x.credential_id);
+                table.ForeignKey(
+                    name: "fk_passkey_sign_ins_asp_net_user_passkeys_credential_id",
+                    column: x => x.credential_id,
+                    principalTable: "asp_net_user_passkeys",
+                    principalColumn: "credential_id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "open_iddict_tokens",
             columns: table => new
             {
@@ -613,9 +631,6 @@ public partial class InitialCreate : Migration
             name: "asp_net_user_logins");
 
         migrationBuilder.DropTable(
-            name: "asp_net_user_passkeys");
-
-        migrationBuilder.DropTable(
             name: "asp_net_user_roles");
 
         migrationBuilder.DropTable(
@@ -634,6 +649,9 @@ public partial class InitialCreate : Migration
             name: "outbox_message");
 
         migrationBuilder.DropTable(
+            name: "passkey_sign_ins");
+
+        migrationBuilder.DropTable(
             name: "player_profiles");
 
         migrationBuilder.DropTable(
@@ -649,9 +667,12 @@ public partial class InitialCreate : Migration
             name: "outbox_state");
 
         migrationBuilder.DropTable(
-            name: "asp_net_users");
+            name: "asp_net_user_passkeys");
 
         migrationBuilder.DropTable(
             name: "open_iddict_applications");
+
+        migrationBuilder.DropTable(
+            name: "asp_net_users");
     }
 }
