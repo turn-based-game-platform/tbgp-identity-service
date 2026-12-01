@@ -44,8 +44,8 @@ public interface IAccountService
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
 
-    /// <summary>The account behind an address whose e-mail is confirmed, if there is one.</summary>
-    Task<ConfirmedAccount?> FindConfirmedAccountAsync(string email, CancellationToken ct = default);
+    /// <summary>The account behind an address, confirmed or not, if there is one.</summary>
+    Task<RegisteredAccount?> FindAccountAsync(string email, CancellationToken ct = default);
 
     /// <summary>
     /// A password reset token for the account — it lives its own lifetime, and dies with the account's security stamp
@@ -58,7 +58,8 @@ public interface IAccountService
 
     /// <summary>
     /// Sets the account's password by a reset token, under a new security stamp — every sign-in of the account here ends,
-    /// and the token with it — and lifts a lockout: owning the mailbox proved the account. The new password may not be the
+    /// and the token with it — and lifts a lockout: owning the mailbox proved the account, and confirms its address if it
+    /// was not (an address someone registered before its owner passes to the owner). The new password may not be the
     /// current one; a token that does not reset this account's password is <c>Account.InvalidResetLink</c>, checked first.
     /// </summary>
     Task<Result> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default);
@@ -114,5 +115,5 @@ public interface IAccountService
 /// <summary>An account waiting for its email confirmation, with the address it registered.</summary>
 public sealed record UnconfirmedAccount(Guid UserId, string Email);
 
-/// <summary>An account whose e-mail is confirmed, with that address.</summary>
-public sealed record ConfirmedAccount(Guid UserId, string Email);
+/// <summary>An account, with the address it registered.</summary>
+public sealed record RegisteredAccount(Guid UserId, string Email);

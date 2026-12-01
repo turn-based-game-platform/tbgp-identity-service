@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An address someone registered before its owner passes to the owner by a password reset:** "Forgot your password?"
+  sends the link to an unconfirmed account too, and the reset confirms the address — the link proves the mailbox — so
+  whoever registered it without the mailbox, who could not sign in, no longer knows the password either; the player shows
+  to the others from then on.
 - **The admin app only for a sign-in with a passkey:** the admin scope (`platform.admin`) is granted to an account with
   admin rights signed in here with one of its keys — a password, or a mailbox that resets it, no longer opens the admin
   app (`access_denied`); a refresh keeps the scope, as the refresh token keeps how the account signed in. The sign-in page
@@ -84,7 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`n•••@example.com`). The two emails are templates of their own (`Resend:Templates`: `EmailChange`,
   `EmailChangeNotice`); a new column of the player (the schema regenerated, as before the first release).
 - **A forgotten password is reset by an emailed link:** "Forgot your password?" on the sign-in page asks for an address
-  and answers the same whatever it is; a confirmed account gets a link to its own page of a new password (with "Suggest a
+  and answers the same whatever it is; an account gets a link to its own page of a new password (with "Suggest a
   password"), at most one email per account every half hour (`Auth:PasswordResetEmailCooldown` — the emails are a
   provider's limited budget; a link sent before keeps working meanwhile). The link lives an hour
   (`Auth:PasswordResetTokenLifetime`, a token provider of its own) and works once; a wrong one says nothing of the

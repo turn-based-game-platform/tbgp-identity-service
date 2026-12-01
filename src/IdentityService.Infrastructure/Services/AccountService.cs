@@ -153,11 +153,11 @@ public sealed class AccountService(
         return Result<Guid>.Success(user.Id);
     }
 
-    public async Task<ConfirmedAccount?> FindConfirmedAccountAsync(string email, CancellationToken ct = default)
+    public async Task<RegisteredAccount?> FindAccountAsync(string email, CancellationToken ct = default)
     {
         var user = await userManager.FindByEmailAsync(email);
-        return user is { EmailConfirmed: true, Email: { } registered }
-            ? new ConfirmedAccount(user.Id, registered)
+        return user is { Email: { } registered }
+            ? new RegisteredAccount(user.Id, registered)
             : null;
     }
 
@@ -197,6 +197,14 @@ public sealed class AccountService(
 
         await userManager.ResetAccessFailedCountAsync(user);
         await userManager.SetLockoutEndDateAsync(user, null);
+
+        // The link proved the mailbox: an address never confirmed is confirmed now, through Identity's own path — whoever
+        // registered it first, without the mailbox, no longer knows the password either.
+        if (!user.EmailConfirmed)
+        {
+            await userManager.ConfirmEmailAsync(user, await userManager.GenerateEmailConfirmationTokenAsync(user));
+        }
+
         return Result.Success();
     }
 

@@ -44,6 +44,9 @@ public sealed class ResetPasswordCommandHandler(
         }
 
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
+
+        // The reset confirmed the address if it was not: the player is there for the others from now on.
+        profile.Activate();
         profile.PasswordReset(email);
         AccountLog.PasswordReset(logger, cmd.AccountId);
         return Result.Success();

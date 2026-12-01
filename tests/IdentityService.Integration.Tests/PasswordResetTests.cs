@@ -18,8 +18,9 @@ using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
-/// A forgotten password reset by an emailed link: "forgot your password" answers the same whatever the address, and only
-/// a confirmed account gets the link, one email per cooldown; the link lives its lifetime and works once; the new password
+/// A forgotten password reset by an emailed link: "forgot your password" answers the same whatever the address, and an
+/// account gets the link, one email per cooldown — an unconfirmed one too, which the reset confirms (an address someone
+/// registered before its owner passes to the owner); the link lives its lifetime and works once; the new password
 /// keeps the password rule and differs from the current one; the reset ends whatever the account was signed in with, lifts
 /// a lockout and tells the account by email. A wrong link says nothing of the account behind it.
 /// </summary>
@@ -35,7 +36,7 @@ public sealed class PasswordResetTests : IdentityIntegrationTestBase
     protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
 
     [Test]
-    public async Task ForgotPassword_ShouldEmailALink_ToAConfirmedAccountOnly_AnsweringTheSameWhateverTheAddress()
+    public async Task ForgotPassword_ShouldEmailALink_ToAnAccount_AnsweringTheSameWhateverTheAddress()
     {
         TestLog.Arrange("a confirmed account, an unconfirmed one and an address of no account");
         var confirmed = UniqueEmail("forgot-confirmed");
@@ -53,11 +54,31 @@ public sealed class PasswordResetTests : IdentityIntegrationTestBase
             answers.Add(response.Headers.Location!.OriginalString);
         }
 
-        TestLog.Assert("one answer for all three; one link, to the confirmed account alone");
+        TestLog.Assert("one answer for all three; a link to each account, none to an address of no account");
         answers.Should().AllBe("/forgot-password/sent");
         (await QueuedPasswordResetsAsync(confirmed)).Should().ContainSingle();
-        (await QueuedPasswordResetsAsync(unconfirmed)).Should().BeEmpty();
+        (await QueuedPasswordResetsAsync(unconfirmed)).Should().ContainSingle();
         (await QueuedPasswordResetsAsync(unknown)).Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AnAddressRegisteredBeforeItsOwner_ShouldPassToTheOwner_ByAReset()
+    {
+        TestLog.Arrange("an address someone registered without its mailbox, never confirmed");
+        var email = UniqueEmail("reset-squatted");
+        (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await PostLoginAsync(CreateClient(), email, Password)).StatusCode.Should().Be(HttpStatusCode.BadRequest,
+            "an unconfirmed account does not sign in");
+
+        TestLog.Act("the mailbox's owner resets the password by the emailed link");
+        (await ForgotPasswordAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasswordResetsAsync(email)).Single().Link;
+        var reset = await ResetPasswordAsync(CreateClient(), link, NewPassword);
+
+        TestLog.Assert("the address is confirmed: the owner's password signs in, the first one no longer");
+        reset.StatusCode.Should().Be(HttpStatusCode.Redirect, await reset.Content.ReadAsStringAsync());
+        (await PostLoginAsync(CreateClient(), email, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await PostLoginAsync(CreateClient(), email, Password)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Test]

@@ -21,9 +21,10 @@ public sealed class RequestPasswordResetCommandHandler(
             return Result.Success();
         }
 
-        // Only an account that can sign in once its password is set: confirmed (an unconfirmed one confirms first), with a
-        // player players see — a deactivated one has none here (the query filter hides it) — and not banned.
-        var account = await accounts.FindConfirmedAccountAsync(cmd.Email, ct);
+        // Any account that can sign in once its password is set — an unconfirmed one too, which the reset confirms (the link
+        // proves the mailbox: an address someone registered before its owner passes to the owner) — with a player — a
+        // deactivated one has none here (the query filter hides it) — and not banned.
+        var account = await accounts.FindAccountAsync(cmd.Email, ct);
         if (account is null)
         {
             return Result.Success();
