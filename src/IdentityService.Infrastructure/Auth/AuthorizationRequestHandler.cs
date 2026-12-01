@@ -91,14 +91,14 @@ public sealed class AuthorizationRequestHandler(
         var roles = await userManager.GetRolesAsync(user);
         await sender.Send(new SyncAdminBadgeCommand(user.Id, AccountRoles.RoleOf(roles).HoldsAdminRights()));
 
-        // Granted = requested ∩ allowed for the client (OpenIddict has checked it) ∩ allowed for the account.
+        // Granted = requested ∩ allowed for the client (OpenIddict has checked it) ∩ allowed for the account and its sign-in.
         var requested = context.Request.GetScopes();
-        var notAllowed = ScopeGrant.NotAllowed(requested, roles);
+        var notAllowed = ScopeGrant.NotAllowed(requested, roles, SignInClaims.MethodOf(signIn));
         if (notAllowed.Count > 0)
         {
             context.Reject(
                 error: OpenIddictConstants.Errors.AccessDenied,
-                description: $"This account may not be granted {string.Join(' ', notAllowed)}.");
+                description: $"This sign-in may not be granted {string.Join(' ', notAllowed)}: it takes admin rights and a passkey.");
             return;
         }
 

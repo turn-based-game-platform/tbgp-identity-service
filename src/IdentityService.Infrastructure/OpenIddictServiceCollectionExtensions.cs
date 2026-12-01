@@ -41,7 +41,7 @@ public static class OpenIddictServiceCollectionExtensions
             })
             .AddServer(options =>
             {
-                options.SetAuthorizationEndpointUris("/connect/authorize");
+                options.SetAuthorizationEndpointUris(AuthorizationRequests.Path);
                 options.SetTokenEndpointUris("/connect/token");
                 options.SetRevocationEndpointUris("/connect/revoke");
                 options.SetEndSessionEndpointUris("/connect/endsession");

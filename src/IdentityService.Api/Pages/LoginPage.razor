@@ -15,18 +15,25 @@
     {
         <p><a href="@PageLinks.ToRegisterSent(ReturnUrl)">Send the confirmation email again</a></p>
     }
-    <form method="post" action="@PageLinks.Login">
-        <AntiforgeryToken />
-        @if (ReturnUrl is not null)
-        {
-            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
-        }
-        <label for="email">Email</label>
-        <input id="email" type="email" name="email" value="@Email" required autocomplete="username" />
-        <label for="password">Password</label>
-        <input id="password" type="password" name="password" required autocomplete="current-password" />
-        <button type="submit">Sign in</button>
-    </form>
+    @if (PasskeyOnly)
+    {
+        <p class="notice" role="status">The admin app signs in with a passkey.</p>
+    }
+    else
+    {
+        <form method="post" action="@PageLinks.Login">
+            <AntiforgeryToken />
+            @if (ReturnUrl is not null)
+            {
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            }
+            <label for="email">Email</label>
+            <input id="email" type="email" name="email" value="@Email" required autocomplete="username" />
+            <label for="password">Password</label>
+            <input id="password" type="password" name="password" required autocomplete="current-password" />
+            <button type="submit">Sign in</button>
+        </form>
+    }
     @* A passkey asks for no address: the device offers the keys it keeps for this site. *@
     <form method="post" action="@PageLinks.PasskeySignIn">
         <AntiforgeryToken />
@@ -38,12 +45,25 @@
         <p id="passkey-status" class="alert" role="alert" hidden></p>
         <button type="button" data-signs-in-with-passkey="@PageLinks.PasskeyRequestOptions" data-status="passkey-status" hidden>Sign in with a passkey</button>
     </form>
-    <p><a href="@PageLinks.ToForgotPassword(ReturnUrl)">Forgot your password?</a></p>
-    <p>No account yet? <a href="@PageLinks.ToRegister(ReturnUrl)">Register</a></p>
+    @if (PasskeyOnly)
+    {
+        <p>No passkey yet? <a href="@PageLinks.ToLogin(PageLinks.AccountSecurity)">Sign in to your account</a> and add one.</p>
+    }
+    else
+    {
+        <p><a href="@PageLinks.ToForgotPassword(ReturnUrl)">Forgot your password?</a></p>
+        <p>No account yet? <a href="@PageLinks.ToRegister(ReturnUrl)">Register</a></p>
+    }
     <script src="@PageLinks.AccountScript" defer></script>
 </AuthLayout>
 
 @code {
+    /// <summary>
+    /// The app asks for a sign-in only a passkey makes — the admin app's: the page offers the key alone, and the way to add
+    /// a first one. The authorization endpoint refuses any other sign-in all the same.
+    /// </summary>
+    private bool PasskeyOnly => TurnBasedGame.IdentityService.Infrastructure.Auth.AuthorizationRequests.AsksForAPasskey(ReturnUrl);
+
     /// <summary>Where a successful sign-in goes: a local path, already checked (<see cref="ReturnUrls"/>).</summary>
     [Parameter] public string? ReturnUrl { get; set; }
 

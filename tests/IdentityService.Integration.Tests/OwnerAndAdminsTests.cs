@@ -81,7 +81,7 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
 
         TestLog.Assert("the badge shows at once, the admin app grants the admin scope, the grant is logged");
         (await ProfileAsync(ownerToken, playerId)).GetProperty("isAdmin").GetBoolean().Should().BeTrue();
-        var adminSession = await CompleteAuthorizationCodeFlowAsync(playerClient, email, bff: BffClient.Admin);
+        var adminSession = await AdminTokensAsync(playerClient, email);
         DecodeJwtScopes(adminSession.access_token).Should().Contain(PlatformAdminRequirement.RequiredScope);
         BusinessLine("AdminRoleGranted", playerId).Should().NotBeNull();
 
@@ -227,7 +227,7 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var email = UniqueEmail(prefix);
         var id = await RegisterAndConfirmAsync(client, email);
         (await OwnerActionAsync(ownerToken, id, "grant-admin")).StatusCode.Should().Be(HttpStatusCode.OK);
-        var token = await CompleteAuthorizationCodeFlowAsync(client, email, bff: BffClient.Admin);
+        var token = await AdminTokensAsync(client, email);
         return (token.access_token, id);
     }
 

@@ -140,16 +140,63 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     // ── scopes per client and account ────────────────────────────────────────────────────────────
 
     [Test]
-    public async Task Admin_ThroughTheAdminApp_ShouldGetTheAdminScope()
+    public async Task Admin_SignedInWithAKey_ThroughTheAdminApp_ShouldGetTheAdminScope_AndKeepItOnARefresh()
     {
+        TestLog.Arrange("an admin");
         var client = CreateClient();
         var userId = await RegisterAndConfirmAsync(client, Email("henry"));
         await AssignAdminRoleAsync(userId);
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("henry"), bff: BffClient.Admin);
+        TestLog.Act("signed in with a key, the admin app gets its tokens, then refreshes them");
+        var token = await AdminTokensAsync(client, Email("henry"));
+        var refresh = await RefreshAsync(CreateClient(), token.refresh_token!, BffClient.Admin);
 
+        TestLog.Assert("the admin scope, and again after the refresh — the refresh token keeps the sign-in's method");
         DecodeJwtScopes(token.access_token).Should().Contain(PlatformAdminRequirement.RequiredScope);
+        refresh.StatusCode.Should().Be(HttpStatusCode.OK, await refresh.Content.ReadAsStringAsync());
+        DecodeJwtScopes((await refresh.Content.ReadFromJsonAsync<TokenResponse>())!.access_token)
+            .Should().Contain(PlatformAdminRequirement.RequiredScope);
     }
+
+    [Test]
+    public async Task Admin_SignedInWithThePassword_ShouldBeDeniedTheAdminApp_ButNotThePlayerApp()
+    {
+        TestLog.Arrange("an admin signed in here with the password");
+        var client = CreateClient();
+        var userId = await RegisterAndConfirmAsync(client, Email("helen"));
+        await AssignAdminRoleAsync(userId);
+        (await PostLoginAsync(client, Email("helen"), Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("the admin app, then the player app ask for a sign-in");
+        var admin = await client.GetAsync(AuthorizationRequest(BffClient.Admin).Path);
+        var player = await TokensOfSignInAsync(client);
+
+        TestLog.Assert("the admin app is refused — a password opens no admin app; the player app gets its tokens");
+        var location = admin.Headers.Location!.ToString();
+        location.Should().StartWith(BffClient.Admin.RedirectUri);
+        location.Should().Contain($"error={OpenIddictConstants.Errors.AccessDenied}").And.NotContain("code=");
+        player.access_token.Should().NotBeNullOrEmpty();
+    }
+
+    [Test]
+    public async Task TheSignInPage_OfTheAdminApp_ShouldOfferAPasskeyAlone_AndTheWayToAddOne()
+    {
+        // What the page offers is read from the request it returns to; the player app's page offers the password too.
+        var (adminRequest, _) = AuthorizationRequest(BffClient.Admin);
+        var (playerRequest, _) = AuthorizationRequest(BffClient.User);
+
+        var adminPage = await CreateClient().GetStringAsync(PageLinkToSignIn(adminRequest));
+        var playerPage = await CreateClient().GetStringAsync(PageLinkToSignIn(playerRequest));
+
+        adminPage.Should().Contain("The admin app signs in with a passkey.")
+            .And.Contain("data-signs-in-with-passkey")
+            .And.NotContain("name=\"password\"")
+            .And.Contain($"href=\"/login?returnUrl={Uri.EscapeDataString("/account/security")}\"");
+        playerPage.Should().Contain("name=\"password\"").And.Contain("data-signs-in-with-passkey")
+            .And.NotContain("The admin app signs in with a passkey.");
+    }
+
+    private static string PageLinkToSignIn(string returnUrl) => $"/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
 
     [Test]
     public async Task Admin_ThroughThePlayerApp_ShouldNotGetTheAdminScope()
@@ -237,7 +284,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var userId = await RegisterAndConfirmAsync(client, Email("kate"));
         await AssignAdminRoleAsync(userId);
-        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("kate"), bff: BffClient.Admin);
+        var token = await AdminTokensAsync(client, Email("kate"));
         await RemoveAdminRoleAsync(userId);
 
         TestLog.Act("the admin app refreshes the session's token");

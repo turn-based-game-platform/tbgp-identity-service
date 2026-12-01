@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The admin app only for a sign-in with a passkey:** the admin scope (`platform.admin`) is granted to an account with
+  admin rights signed in here with one of its keys — a password, or a mailbox that resets it, no longer opens the admin
+  app (`access_denied`); a refresh keeps the scope, as the refresh token keeps how the account signed in. The sign-in page
+  of the admin app's request offers the key alone, and the way to a first one: signing in to the account to add it.
 - **Admin rights only for a confirmed account:** the owner could make an account whose e-mail address nobody had
   confirmed an admin; it is refused now as a banned or deactivated one is (409 `Roles.NotEligible`).
 - **The sign-in here is checked against the account at every use:** its cookie carries the account's security stamp,

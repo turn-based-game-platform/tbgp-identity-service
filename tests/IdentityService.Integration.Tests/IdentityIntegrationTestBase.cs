@@ -190,9 +190,52 @@ public abstract class IdentityIntegrationTestBase
         builder.UseSetting("Owner:Nickname", OwnerNickname);
     }
 
-    /// <summary>The run's owner's access token through the admin app, as the admin SPA would hold it.</summary>
-    protected async Task<string> OwnerTokenAsync() =>
-        (await CompleteAuthorizationCodeFlowAsync(CreateClient(), OwnerEmail, Password, BffClient.Admin)).access_token;
+    // The run's owner's device: one for the run, its key added once to each database the owner is seeded in (the run's, or
+    // a fixture's own).
+    private static readonly SoftwareAuthenticator OwnerDevice = new();
+
+    /// <summary>
+    /// The run's owner's access token through the admin app, as the admin SPA would hold it: signed in with the owner's key,
+    /// added first if this database's owner has none of it.
+    /// </summary>
+    protected async Task<string> OwnerTokenAsync()
+    {
+        var client = CreateClient();
+        var ownerId = await AccountIdAsync(OwnerEmail);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+            if (await users.GetPasskeyAsync((await users.FindByIdAsync(ownerId.ToString()))!, OwnerDevice.CredentialId) is null)
+            {
+                await LoginAsync(client, OwnerEmail, Password);
+                (await AddPasskeyAsync(client, OwnerEmail, OwnerDevice)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+            }
+        }
+
+        (await SignInWithPasskeyAsync(client, OwnerDevice, ownerId)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return (await TokensOfSignInAsync(client, BffClient.Admin)).access_token;
+    }
+
+    /// <summary>
+    /// The admin app's tokens of an account with admin rights and no key yet, as such an admin gets them: signed in with the
+    /// password, a first key added by the emailed link, then signed in with it — the admin app takes no other sign-in.
+    /// </summary>
+    protected async Task<TokenResponse> AdminTokensAsync(HttpClient client, string email)
+    {
+        await LoginAsync(client, email, Password);
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await SignInWithPasskeyAsync(client, device, await AccountIdAsync(email))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return await TokensOfSignInAsync(client, BffClient.Admin);
+    }
+
+    /// <summary>The id of the account an address signs in.</summary>
+    protected async Task<Guid> AccountIdAsync(string email)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        return (await users.FindByEmailAsync(email))!.Id;
+    }
 
     /// <summary>
     /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
@@ -431,19 +474,19 @@ public abstract class IdentityIntegrationTestBase
         ]));
 
     /// <summary>
-    /// Registers + confirms a player and returns an access token: an admin signs in through the admin app (the
-    /// player app never grants admin rights).
+    /// Registers + confirms a player and returns an access token: an admin signs in through the admin app, with a key
+    /// (the player app never grants admin rights).
     /// </summary>
     protected async Task<string> RegisterConfirmAndGetTokenAsync(HttpClient client, string email, bool admin = false)
     {
         var userId = await RegisterAndConfirmAsync(client, email);
-        if (admin)
+        if (!admin)
         {
-            await AssignAdminRoleAsync(userId);
+            return (await CompleteAuthorizationCodeFlowAsync(client, email)).access_token;
         }
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, email, bff: admin ? BffClient.Admin : BffClient.User);
-        return token.access_token;
+        await AssignAdminRoleAsync(userId);
+        return (await AdminTokensAsync(client, email)).access_token;
     }
 
     protected async Task AssignAdminRoleAsync(Guid userId)
