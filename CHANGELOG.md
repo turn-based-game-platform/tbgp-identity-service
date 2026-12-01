@@ -52,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `auth_time`, the sign-in's own record, which the sign-in here keeps as it is used (every use checks the account and
   issues its cookie anew, which made the cookie's issue time no record of it), renews after a change of what the account
   signs in with and a refresh keeps.
+- **An app may ask for a sign-in made anew:** `prompt=login`, or one younger than `max_age` seconds — the sign-in page
+  again, even signed in here, then back to the app; a signed-in browser asked for neither goes straight through as
+  before, and `prompt=none` with neither a sign-in nor a young enough one is told `login_required`.
 - **A sign-in with a passkey** on the sign-in page: no address or password asked — the device offers the keys it keeps
   for this site — through the sign-in's gate (a banned or closed account is refused) but the password's lockout, which a
   key cannot be guessing. The key's sign count is kept (a copied key is refused) and its last sign-in, shown on the

@@ -107,6 +107,49 @@ public sealed class SignInMethodTests : IdentityIntegrationTestBase
         AuthTimeOf(refreshed.id_token!).Should().Be(signedInAt.ToUnixTimeSeconds());
     }
 
+    [Test]
+    public async Task AnAppAskingForASignInAnew_ShouldGetTheSignInPage_ThenItsCode_OfTheNewSignIn()
+    {
+        TestLog.Arrange("a player signed in here five minutes ago");
+        var client = CreateClient();
+        var email = UniqueEmail("sign-in-anew");
+        await RegisterAndConfirmAsync(client, email);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var (request, _) = AuthorizationRequest(BffClient.User);
+
+        TestLog.Act("an app asks for a sign-in made anew");
+        var authorize = await client.GetAsync($"{request}&prompt=login");
+
+        TestLog.Assert("the sign-in page, returning to the request without asking anew — a new sign-in, then the code");
+        authorize.Headers.Location!.AbsolutePath.Should().Be("/login");
+        var returnUrl = System.Web.HttpUtility.ParseQueryString(authorize.Headers.Location.Query)["returnUrl"]!;
+        returnUrl.Should().StartWith(AuthorizationRequests.Path).And.NotContain("prompt");
+        var signedInAnewAt = _clock.GetUtcNow();
+        (await PostLoginAsync(client, email, Password, returnUrl)).Headers.Location!.OriginalString.Should().Be(returnUrl);
+        (await client.GetAsync(returnUrl)).Headers.Location!.ToString().Should().StartWith(BffClient.User.RedirectUri).And.Contain("code=");
+        AuthTimeOf((await TokensOfSignInAsync(client)).id_token!).Should().Be(signedInAnewAt.ToUnixTimeSeconds());
+    }
+
+    [TestCase(300, true, TestName = "ASignInOlderThanTheMaxAge_ShouldBeAskedForAgain")]
+    [TestCase(900, false, TestName = "ASignInYoungerThanTheMaxAge_ShouldLetTheAppIn")]
+    public async Task ASignIn_ShouldBeAskedForAgain_OnlyPastTheMaxAge(int maxAgeSeconds, bool asked)
+    {
+        TestLog.Arrange("a player signed in here ten minutes ago");
+        var client = CreateClient();
+        var email = UniqueEmail("max-age");
+        await RegisterAndConfirmAsync(client, email);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        _clock.Advance(TimeSpan.FromMinutes(10));
+
+        TestLog.Act($"an app asks for a sign-in at most {maxAgeSeconds} seconds old");
+        var authorize = await client.GetAsync($"{AuthorizationRequest(BffClient.User).Path}&max_age={maxAgeSeconds}");
+
+        TestLog.Assert(asked ? "the sign-in page" : "back to the app with its code");
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (authorize.Headers.Location!.IsAbsoluteUri && authorize.Headers.Location.AbsolutePath == "/login").Should().Be(asked);
+    }
+
     /// <summary>
     /// A confirmed player with a key, signed in with it in a browser of its own: the browser and when it signed in. The key
     /// is added in another browser, signed in with the password.
