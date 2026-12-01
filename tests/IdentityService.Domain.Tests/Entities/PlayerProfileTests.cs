@@ -414,6 +414,22 @@ public sealed class PlayerProfileTests
         profile.DomainEvents.Should().BeEmpty();
     }
 
+    // Someone tried the account's address: the account is told, once within the cooldown whatever was tried.
+    [Test]
+    public void AddressAttempted_ShouldTellTheAccount_OnceWithinTheCooldown()
+    {
+        var profile = NewProfile();
+        var cooldown = TimeSpan.FromMinutes(30);
+
+        profile.AddressAttempted(AddressAttempt.Registration, "holder@test.com", cooldown, Now);
+        profile.AddressAttempted(AddressAttempt.EmailChange, "holder@test.com", cooldown, Now.AddMinutes(29));
+        profile.AddressAttempted(AddressAttempt.EmailChange, "holder@test.com", cooldown, Now.Add(cooldown));
+
+        profile.DomainEvents.Should().Equal(
+            new AddressAttemptedDomainEvent(profile.Id, "holder@test.com", AddressAttempt.Registration),
+            new AddressAttemptedDomainEvent(profile.Id, "holder@test.com", AddressAttempt.EmailChange));
+    }
+
     [Test]
     public void EmailChanged_ShouldTellThePreviousAddress_TheNewOneMasked_AndEndTheSignIns()
     {

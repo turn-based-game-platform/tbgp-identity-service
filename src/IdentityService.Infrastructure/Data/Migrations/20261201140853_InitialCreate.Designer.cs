@@ -12,7 +12,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261201131506_InitialCreate")]
+    [Migration("20261201140853_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -818,6 +818,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTime?>("AddressAttemptEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("address_attempt_email_requested_at_utc");
 
                     b.Property<string>("AvatarVersion")
                         .HasMaxLength(32)

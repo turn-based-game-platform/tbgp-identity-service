@@ -148,7 +148,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
             => Task.FromResult(AccountRole.Player);
 
-        public Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
+        public Task<Result<Registration>> RegisterAsync(string email, string password, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
@@ -188,9 +188,6 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
             => throw new NotSupportedException();
 
         public Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task<Guid?> FindAccountIdByEmailAsync(string email, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default)

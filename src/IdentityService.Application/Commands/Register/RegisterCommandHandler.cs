@@ -14,25 +14,41 @@ public sealed class RegisterCommandHandler(
     IPlayerProfileRepository profileRepository,
     IOptions<AuthOptions> options,
     TimeProvider clock)
-    : IRequestHandler<RegisterCommand, Result<Guid>>
+    : IRequestHandler<RegisterCommand, Result>
 {
-    public async Task<Result<Guid>> Handle(RegisterCommand cmd, CancellationToken ct)
+    public async Task<Result> Handle(RegisterCommand cmd, CancellationToken ct)
     {
-        // A taken nickname is said before an account is made; two registrations racing for one end at the unique index
-        // (409) all the same.
+        // A taken nickname is said before an account is made — a nickname is public; two registrations racing for one end
+        // at the unique index (409) all the same.
         if (await profileRepository.IsNicknameTakenAsync(cmd.Nickname, ct: ct))
         {
-            return Result<Guid>.Failure(DomainErrors.PlayerProfile.NicknameTaken(cmd.Nickname));
+            return DomainErrors.PlayerProfile.NicknameTaken(cmd.Nickname);
         }
 
-        var accountResult = await accountService.RegisterAsync(cmd.Email, cmd.Password, ct);
-        if (accountResult.IsFailure)
+        var registration = await accountService.RegisterAsync(cmd.Email, cmd.Password, ct);
+        if (registration.IsFailure)
         {
-            return Result<Guid>.Failure(accountResult.Errors);
+            return Result.Failure(registration.Errors);
         }
 
-        var accountId = accountResult.Value;
         var now = clock.GetUtcNow().UtcDateTime;
+        switch (registration.Value)
+        {
+            case AccountCreated created:
+                await CreatePlayerAsync(cmd, created.AccountId, now, ct);
+                break;
+            case AddressHeld held:
+                // The address is another account's: the one who tried is answered as for a free one, and its holder told.
+                await profileRepository.TellOfAnAttemptAsync(
+                    held.Holder, AddressAttempt.Registration, options.Value.AddressAttemptEmailCooldown, now, ct);
+                break;
+        }
+
+        return Result.Success();
+    }
+
+    private async Task CreatePlayerAsync(RegisterCommand cmd, Guid accountId, DateTime now, CancellationToken ct)
+    {
         var profile = PlayerProfile.Create(accountId, cmd.Nickname, now);
 
         var tokenResult = await accountService.GenerateEmailConfirmationTokenAsync(accountId, ct);
@@ -46,7 +62,5 @@ public sealed class RegisterCommandHandler(
         }
 
         await profileRepository.AddAsync(profile, ct);
-
-        return Result<Guid>.Success(accountId);
     }
 }

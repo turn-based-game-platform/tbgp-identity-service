@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Testing;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -91,6 +92,31 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
     }
 
+    [TestCase(AddressAttempt.Registration, "register a new account with this address")]
+    [TestCase(AddressAttempt.EmailChange, "change another account's email to this address")]
+    public async Task TheAddressAttemptNotice_ShouldReachTheProvider_NamingWhatWasTried_AsItsContractSays(AddressAttempt attempt, string tried)
+    {
+        TestLog.Arrange("an account's address");
+        var email = UniqueEmail("address-attempt");
+
+        TestLog.Act($"the service tells the address someone tried it: {attempt}");
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAddressAttemptNoticeAsync(email, attempt, Link);
+        }
+
+        TestLog.Assert("the provider got one email by its template: what was tried, as the template's sentence takes it, and the reset page");
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["template"]!["id"]!.GetValue<string>().Should().Be("address-attempt-notice");
+        body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal("attempt", "forgotPasswordUrl");
+        body["template"]!["variables"]!["attempt"]!.GetValue<string>().Should().Be(tried);
+        body["template"]!["variables"]!["forgotPasswordUrl"]!.GetValue<string>().Should().Be(Link);
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
+    }
+
     [Test]
     public async Task AnEmailTheProviderRefuses_ShouldFailTheSend()
     {
@@ -159,6 +185,7 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("Resend:Templates:EmailChangeNotice", "", "Resend:Templates:EmailChangeNotice is required")]
     [TestCase("Resend:Templates:PasskeyAddition", "", "Resend:Templates:PasskeyAddition is required")]
     [TestCase("Resend:Templates:PasskeyRemoval", "", "Resend:Templates:PasskeyRemoval is required")]
+    [TestCase("Resend:Templates:AddressAttemptNotice", "", "Resend:Templates:AddressAttemptNotice is required")]
     public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));

@@ -83,6 +83,9 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.PasskeyChangeEmailCooldown > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasskeyChangeEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.AddressAttemptEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.AddressAttemptEmailCooldown)} must be positive.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
@@ -131,6 +134,7 @@ public static class ServiceCollectionExtensions
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChangeNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChangeNotice)}", "is required"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasskeyAddition), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasskeyAddition)}", "is required"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasskeyRemoval), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasskeyRemoval)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.AddressAttemptNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.AddressAttemptNotice)}", "is required"))
             .Validate(o => o.Timeout > TimeSpan.Zero, ResendMessage(nameof(ResendOptions.Timeout), "must be positive"))
             .ValidateOnStart();
         services.AddResend(_ => { })

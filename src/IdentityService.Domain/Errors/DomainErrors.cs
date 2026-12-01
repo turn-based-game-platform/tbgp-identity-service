@@ -200,10 +200,6 @@ public static class DomainErrors
         public static Error InvalidEmailChangeLink() =>
             new("Account.InvalidEmailChangeLink", "The link is invalid, expired or already used.", kind: DomainErrorKind.Validation);
 
-        public static Error EmailAlreadyExists(string email) =>
-            new("Account.EmailAlreadyExists", "An account with this email already exists.",
-                new Dictionary<string, object> { ["email"] = email }, DomainErrorKind.Conflict);
-
         public static Error InvalidCredentials() =>
             new("Account.InvalidCredentials", "Invalid email or password.", kind: DomainErrorKind.Unauthorized);
 

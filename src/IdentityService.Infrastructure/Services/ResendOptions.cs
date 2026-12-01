@@ -55,4 +55,10 @@ public sealed class EmailTemplates
 
     /// <summary>The email whose link removes one of the account's passkeys; its one variable is <c>confirmationUrl</c>.</summary>
     public string PasskeyRemoval { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The email telling an account someone tried to take its address; its variables are <c>attempt</c> — what was tried,
+    /// a phrase the template's sentence takes ("Someone just tried to …") — and <c>forgotPasswordUrl</c>.
+    /// </summary>
+    public string AddressAttemptNotice { get; init; } = string.Empty;
 }

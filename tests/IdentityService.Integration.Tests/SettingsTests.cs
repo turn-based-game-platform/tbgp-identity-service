@@ -32,6 +32,7 @@ public sealed class SettingsTests
                 "Auth:PasswordResetTokenLifetime",
                 "Auth:EmailChangeEmailCooldown",
                 "Auth:PasskeyChangeEmailCooldown",
+                "Auth:AddressAttemptEmailCooldown",
                 "Auth:Lockout",
                 "Auth:SignInLimit",
                 "Auth:RegistrationLimit",

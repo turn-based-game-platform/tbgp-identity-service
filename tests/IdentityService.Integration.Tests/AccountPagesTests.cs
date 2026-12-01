@@ -70,21 +70,6 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task Register_WithATakenAddress_ShouldSaySoOnThePage()
-    {
-        var client = CreateClient();
-        var email = UniqueEmail("taken");
-        await RegisterAsync(client, email);
-
-        var response = await RegisterAsync(client, email, nickname: UniqueNickname("second"));
-
-        var page = await response.Content.ReadAsStringAsync();
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
-        page.Should().Contain("already exists");
-        (await QueuedConfirmationEmailsAsync(email)).Should().ContainSingle("only the first registration sent an email");
-    }
-
-    [Test]
     public async Task Register_WithANicknameTakenInAnotherCase_ShouldSaySoOnThePage_AndMakeNoAccount()
     {
         TestLog.Arrange("a nickname someone registered (not confirmed yet — a nickname is held all the same)");

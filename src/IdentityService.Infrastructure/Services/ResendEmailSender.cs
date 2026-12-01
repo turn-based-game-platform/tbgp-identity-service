@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Resend;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
@@ -10,7 +11,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 /// Resend transactional email sender backed by the official Resend .NET SDK. Each email is a Resend template named in
 /// <see cref="EmailTemplates"/>, filled with its variables: the confirmation email's <c>confirmationUrl</c>, the password
 /// reset's <c>resetUrl</c>, the reset notice's <c>forgotPasswordUrl</c>, the e-mail change's <c>confirmationUrl</c>, its
-/// notice's <c>newEmail</c>, the passkey addition's and removal's <c>confirmationUrl</c>.
+/// notice's <c>newEmail</c>, the passkey addition's and removal's <c>confirmationUrl</c>, the address attempt notice's
+/// <c>attempt</c> and <c>forgotPasswordUrl</c>.
 /// </summary>
 public sealed class ResendEmailSender(
     IResend resend,
@@ -20,27 +22,43 @@ public sealed class ResendEmailSender(
     private readonly ResendOptions _options = options.Value;
 
     public Task SendConfirmationAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.Confirmation, email, "confirmationUrl", confirmationUrl, ct);
+        SendTemplateAsync(_options.Templates.Confirmation, email, [("confirmationUrl", confirmationUrl)], ct);
 
     public Task SendPasswordResetAsync(string email, string resetUrl, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.PasswordReset, email, "resetUrl", resetUrl, ct);
+        SendTemplateAsync(_options.Templates.PasswordReset, email, [("resetUrl", resetUrl)], ct);
 
     public Task SendPasswordResetNoticeAsync(string email, string forgotPasswordUrl, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.PasswordResetNotice, email, "forgotPasswordUrl", forgotPasswordUrl, ct);
+        SendTemplateAsync(_options.Templates.PasswordResetNotice, email, [("forgotPasswordUrl", forgotPasswordUrl)], ct);
 
     public Task SendEmailChangeAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.EmailChange, email, "confirmationUrl", confirmationUrl, ct);
+        SendTemplateAsync(_options.Templates.EmailChange, email, [("confirmationUrl", confirmationUrl)], ct);
 
     public Task SendEmailChangeNoticeAsync(string email, string newEmail, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.EmailChangeNotice, email, "newEmail", newEmail, ct);
+        SendTemplateAsync(_options.Templates.EmailChangeNotice, email, [("newEmail", newEmail)], ct);
 
     public Task SendPasskeyAdditionAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.PasskeyAddition, email, "confirmationUrl", confirmationUrl, ct);
+        SendTemplateAsync(_options.Templates.PasskeyAddition, email, [("confirmationUrl", confirmationUrl)], ct);
 
     public Task SendPasskeyRemovalAsync(string email, string confirmationUrl, CancellationToken ct = default) =>
-        SendTemplateAsync(_options.Templates.PasskeyRemoval, email, "confirmationUrl", confirmationUrl, ct);
+        SendTemplateAsync(_options.Templates.PasskeyRemoval, email, [("confirmationUrl", confirmationUrl)], ct);
 
-    private async Task SendTemplateAsync(string template, string email, string variable, string value, CancellationToken ct)
+    public Task SendAddressAttemptNoticeAsync(string email, AddressAttempt attempt, string forgotPasswordUrl, CancellationToken ct = default) =>
+        SendTemplateAsync(
+            _options.Templates.AddressAttemptNotice, email, [("attempt", WhatWasTried(attempt)), ("forgotPasswordUrl", forgotPasswordUrl)], ct);
+
+    /// <summary>
+    /// What was tried, as the template's sentence takes it ("Someone just tried to …"): the template has no conditions, so
+    /// the one template of both attempts is given the words.
+    /// </summary>
+    private static string WhatWasTried(AddressAttempt attempt) => attempt switch
+    {
+        AddressAttempt.Registration => "register a new account with this address",
+        AddressAttempt.EmailChange => "change another account's email to this address",
+        _ => throw new ArgumentOutOfRangeException(nameof(attempt), attempt, "An attempt the email does not name.")
+    };
+
+    private async Task SendTemplateAsync(
+        string template, string email, IReadOnlyList<(string Name, string Value)> variables, CancellationToken ct)
     {
         var message = new EmailMessage
         {
@@ -53,7 +71,7 @@ public sealed class ResendEmailSender(
             Template = new EmailMessageTemplate
             {
                 TemplateId = template,
-                Variables = new Dictionary<string, object> { [variable] = value }
+                Variables = variables.ToDictionary(pair => pair.Name, object (pair) => pair.Value)
             }
         };
 

@@ -53,6 +53,12 @@ public sealed class AuthOptions
     public TimeSpan PasswordResetEmailCooldown { get; init; }
 
     /// <summary>
+    /// At most one email telling an account someone tried its address within this period, whatever was tried: anyone who
+    /// knows an address could try it again and again.
+    /// </summary>
+    public TimeSpan AddressAttemptEmailCooldown { get; init; }
+
+    /// <summary>
     /// How long a password reset link stays valid — the lifespan of its own token provider, shorter than a confirmation
     /// link's: the link opens the account. A reset kills it earlier (it changes the account's security stamp).
     /// </summary>

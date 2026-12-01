@@ -60,6 +60,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? EmailChangeEmailRequestedAtUtc { get; private set; }
 
     /// <summary>
+    /// When the account was last told that someone tried to take its address. At most one such email within the cooldown
+    /// (<see cref="AddressAttempted"/>): anyone who knows the address could try it again and again.
+    /// </summary>
+    public DateTime? AddressAttemptEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
     /// When the account last asked to change its passkeys — at most one email within the cooldown
     /// (<see cref="RequestPasskeyAddition"/>, <see cref="RequestPasskeyRemoval"/>).
     /// </summary>
@@ -245,6 +251,23 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     /// starts as for any other address, so a taken address and a free one are answered alike — refused within the cooldown.
     /// </summary>
     public Result RequestEmailChangeToTakenAddress(TimeSpan cooldown, DateTime nowUtc) => StartEmailChange(cooldown, nowUtc);
+
+    /// <summary>
+    /// Records that someone tried to take the account's address — <paramref name="attempt"/>: the account is told so at
+    /// <paramref name="email"/> (<see cref="AddressAttemptedDomainEvent"/>), at most once within the cooldown, whatever was
+    /// tried — anyone who knows the address could try it again and again. Within it nothing is sent, and the one who tried
+    /// learns nothing either way.
+    /// </summary>
+    public void AddressAttempted(AddressAttempt attempt, string email, TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (AddressAttemptEmailRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return;
+        }
+
+        AddressAttemptEmailRequestedAtUtc = nowUtc;
+        AddDomainEvent(new AddressAttemptedDomainEvent(Id, email, attempt));
+    }
 
     /// <summary>
     /// Records that the account's e-mail address changed from <paramref name="previousEmail"/> to

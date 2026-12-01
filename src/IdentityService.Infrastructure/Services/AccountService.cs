@@ -27,23 +27,27 @@ public sealed class AccountService(
     private string DummyHash() =>
         _dummyHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
 
-    public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
+    public async Task<Result<Registration>> RegisterAsync(string email, string password, CancellationToken ct = default)
     {
         var user = NewAccount(email);
 
+        // Identity checks and hashes the password before it checks the address, so a taken address costs what a free one does.
         var result = await userManager.CreateAsync(user, password);
         if (result.Succeeded)
         {
-            return Result<Guid>.Success(user.Id);
+            return Result<Registration>.Success(new AccountCreated(user.Id));
         }
 
         if (result.Errors.Any(e => e.Code == userManager.ErrorDescriber.DuplicateEmail(email).Code))
         {
-            return DomainErrors.Account.EmailAlreadyExists(email);
+            // An account removed since the check (never confirmed, past its lifetime) left the address free: register it.
+            return await FindAccountAsync(email, ct) is { } holder
+                ? Result<Registration>.Success(new AddressHeld(holder))
+                : await RegisterAsync(email, password, ct);
         }
 
         // Remaining ASP.NET Identity failures (weak password, invalid email, etc.) are input validation.
-        return Result<Guid>.Failure(result.Errors.Select(e =>
+        return Result<Registration>.Failure(result.Errors.Select(e =>
             DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
     }
 
@@ -254,9 +258,6 @@ public sealed class AccountService(
         await ForgiveFailedAttemptsAsync(user);
         return Result.Success();
     }
-
-    public async Task<Guid?> FindAccountIdByEmailAsync(string email, CancellationToken ct = default) =>
-        (await userManager.FindByEmailAsync(email))?.Id;
 
     public async Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default) =>
         await userManager.GenerateChangeEmailTokenAsync(await FindAccountAsync(userId), newEmail);

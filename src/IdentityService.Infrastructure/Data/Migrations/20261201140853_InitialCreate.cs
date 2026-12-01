@@ -295,6 +295,7 @@ public partial class InitialCreate : Migration
                 confirmation_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 password_reset_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 email_change_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                address_attempt_email_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 passkey_change_requested_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 passkey_change_request_id = table.Column<Guid>(type: "uuid", nullable: true),
                 is_activated = table.Column<bool>(type: "boolean", nullable: false),

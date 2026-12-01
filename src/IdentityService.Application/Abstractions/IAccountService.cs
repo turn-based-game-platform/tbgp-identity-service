@@ -11,11 +11,12 @@ namespace TurnBasedGame.IdentityService.Application.Abstractions;
 public interface IAccountService
 {
     /// <summary>
-    /// Creates a new user account (email unconfirmed) and returns its ID. Does not
-    /// create the product <see cref="Domain.Entities.PlayerProfile"/> — that is the
-    /// caller's responsibility.
+    /// Creates a new account, its address unconfirmed (<see cref="AccountCreated"/>) — or, when another account holds the
+    /// address, creates nothing and names that account (<see cref="AddressHeld"/>), at the cost of a free address: the
+    /// password is checked and hashed either way. Does not create the product <see cref="Domain.Entities.PlayerProfile"/> —
+    /// that is the caller's responsibility. A password the account system refuses is a failure.
     /// </summary>
-    Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default);
+    Task<Result<Registration>> RegisterAsync(string email, string password, CancellationToken ct = default);
 
     /// <summary>
     /// Generates an email confirmation token for the given user. It stays valid for its lifetime, until the
@@ -44,7 +45,7 @@ public interface IAccountService
     /// </summary>
     Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
 
-    /// <summary>The account behind an address, confirmed or not, if there is one.</summary>
+    /// <summary>The account behind an address, confirmed or not, if there is one — an address is one account's at most.</summary>
     Task<RegisteredAccount?> FindAccountAsync(string email, CancellationToken ct = default);
 
     /// <summary>
@@ -80,9 +81,6 @@ public interface IAccountService
     /// </summary>
     Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default);
 
-    /// <summary>The account whose e-mail address this is, confirmed or not — an address is one account's at most.</summary>
-    Task<Guid?> FindAccountIdByEmailAsync(string email, CancellationToken ct = default);
-
     /// <summary>
     /// A token that changes the account's e-mail address to <paramref name="newEmail"/> — bound to that address and to the
     /// account's security stamp (a change of either kills it), living a confirmation link's lifetime.
@@ -117,3 +115,14 @@ public sealed record UnconfirmedAccount(Guid UserId, string Email);
 
 /// <summary>An account, with the address it registered.</summary>
 public sealed record RegisteredAccount(Guid UserId, string Email);
+
+/// <summary>What a registration made of its address (<see cref="IAccountService.RegisterAsync"/>).</summary>
+public abstract record Registration;
+
+/// <summary>A new account, its address unconfirmed, under <paramref name="AccountId"/>.</summary>
+/// <param name="AccountId">The new account's id — its player's too.</param>
+public sealed record AccountCreated(Guid AccountId) : Registration;
+
+/// <summary>Nothing made: the address is <paramref name="Holder"/>'s already.</summary>
+/// <param name="Holder">The account holding the address, with the address as it registered it.</param>
+public sealed record AddressHeld(RegisteredAccount Holder) : Registration;

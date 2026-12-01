@@ -131,8 +131,11 @@ variables. A missing or invalid value stops the start, naming the key.
   ends their sessions and hub connections), while the browser that made it stays signed in. A forgotten password is
   reset by an emailed link (`/forgot-password`): one answer for any address, a link living an hour
   (`Auth:PasswordResetTokenLifetime`) and working once; the reset ends every sign-in the same way, lifts a lockout and
-  tells the account by a second email. The e-mail address changes on `/account/email`: the current password asked, a
-  link goes to the new address — another account's address is answered alike and gets nothing, one link per account in
+  tells the account by a second email. An address another account holds says nothing of itself: a registration with it
+  is answered as any registration, an e-mail change to it as to a free address, and the account holding it gets an
+  email that someone tried, with the way to sign in or set a new password — at most one every half hour
+  (`Auth:AddressAttemptEmailCooldown`). The e-mail address changes on `/account/email`: the current password asked, a
+  link goes to the new address — another account's address gets no link, one link per account in
   half an hour (`Auth:EmailChangeEmailCooldown`) — and the address changes when the link's page is confirmed, signed in
   to the same account; the change ends every other sign-in the same way and tells the previous address, the new one
   masked. An account's name is its id, never its address, so the address lives in one place. Passkeys (ASP.NET Core

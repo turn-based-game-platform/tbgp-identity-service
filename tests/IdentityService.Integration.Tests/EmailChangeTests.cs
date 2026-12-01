@@ -18,7 +18,8 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 /// <summary>
 /// An e-mail address changed on this service's page, signed in here: the current password is asked, and a link goes to the
 /// new address, which changes only when the link is followed — signed in to the same account, by the page's button. An
-/// address another account holds is answered as a free one and gets nothing; one link per account within the cooldown.
+/// address another account holds is answered as a free one and gets no link (its holder is told someone tried —
+/// <see cref="AddressAttemptTests"/>); one link per account within the cooldown.
 /// The change ends whatever the account was signed in with elsewhere, keeps this browser's sign-in and tells the previous
 /// address, the new one masked.
 /// </summary>
@@ -111,7 +112,7 @@ public sealed class EmailChangeTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task AnAddressAnotherAccountHolds_ShouldBeAnsweredAsAFreeOne_AndGetNoEmail()
+    public async Task AnAddressAnotherAccountHolds_ShouldBeAnsweredAsAFreeOne_AndGetNoLink()
     {
         TestLog.Arrange("a player signed in here, and another account's address");
         var (client, _, _) = await SignedInAsync("taker");

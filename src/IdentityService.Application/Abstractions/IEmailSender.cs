@@ -1,3 +1,5 @@
+using TurnBasedGame.IdentityService.Domain.Entities;
+
 namespace TurnBasedGame.IdentityService.Application.Abstractions;
 
 /// <summary>
@@ -26,4 +28,10 @@ public interface IEmailSender
 
     /// <summary>The message carrying the link whose page removes one of the account's passkeys.</summary>
     Task SendPasskeyRemovalAsync(string email, string confirmationUrl, CancellationToken ct = default);
+
+    /// <summary>
+    /// The message that tells an account someone tried to take its address — <paramref name="attempt"/> — carrying where to
+    /// set a new password if it was its owner who forgot it.
+    /// </summary>
+    Task SendAddressAttemptNoticeAsync(string email, AddressAttempt attempt, string forgotPasswordUrl, CancellationToken ct = default);
 }

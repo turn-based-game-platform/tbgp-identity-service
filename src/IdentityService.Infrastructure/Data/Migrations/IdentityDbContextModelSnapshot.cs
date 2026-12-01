@@ -816,6 +816,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTime?>("AddressAttemptEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("address_attempt_email_requested_at_utc");
+
                     b.Property<string>("AvatarVersion")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")

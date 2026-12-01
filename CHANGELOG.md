@@ -25,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A taken address is answered as a free one, and its holder is told:** registering with an address another account
+  holds no longer says so on the page (`Account.EmailAlreadyExists` is gone) — it leads on to "check your email" as any
+  registration does, nothing is made, and the account holding the address gets an email saying someone tried, with the
+  way to sign in or set a new password; asking to change one's own address to it is answered as before and tells the
+  holder the same way. One template for both (`Resend:Templates:AddressAttemptNotice`, its words of what was tried
+  filled in), at most one such email per account every half hour (`Auth:AddressAttemptEmailCooldown` — the emails are a
+  provider's limited budget), and only to an account a password reset serves (with a player, not banned). A registration
+  hashes the password whatever the address, so the time tells nothing either. A new column of the player (the schema
+  regenerated, as before the first release).
 - **An account never confirmed lives a week:** the scheduler removes, every hour, an account whose address was not
   confirmed within `Auth:UnconfirmedAccountLifetime` (7 days) of its registration, with its player — its address and
   nickname are free again, so nobody holds someone else's address or name for good (a partial index of the unconfirmed
