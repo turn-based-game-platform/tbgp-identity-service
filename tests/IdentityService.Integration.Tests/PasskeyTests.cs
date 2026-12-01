@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
@@ -220,6 +221,26 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         (await browser.GetAsync(AuthorizationRequest(BffClient.User).Path)).Headers.Location!.ToString()
             .Should().StartWith(BffClient.User.RedirectUri);
         (await browser.GetStringAsync(SecurityPage)).Should().Contain("Laptop").And.NotContain("Never");
+    }
+
+    // A key kept from one run to the next (the E2E suite's owner's) counts no signature: the service takes a count of zero
+    // as a key that keeps none, at every sign-in.
+    [Test]
+    public async Task AKeyThatCountsNoSignature_ShouldSignInAgainAndAgain()
+    {
+        TestLog.Arrange("a player with a key that keeps no count of its signatures");
+        var (client, email, accountId) = await SignedInAsync("counts-none");
+        using var made = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var device = new SoftwareAuthenticator(made.ExportPkcs8PrivateKey(), RandomNumberGenerator.GetBytes(16));
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("the key signs in, and again in another browser");
+        var first = await SignInWithPasskeyAsync(CreateClient(), device, accountId);
+        var second = await SignInWithPasskeyAsync(CreateClient(), device, accountId);
+
+        TestLog.Assert("both sign in");
+        first.StatusCode.Should().Be(HttpStatusCode.Redirect, await first.Content.ReadAsStringAsync());
+        second.StatusCode.Should().Be(HttpStatusCode.Redirect, await second.Content.ReadAsStringAsync());
     }
 
     [Test]

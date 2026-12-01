@@ -20,13 +20,37 @@ public sealed class SoftwareAuthenticator : IDisposable
     private const byte UserVerified = 0x04;
     private const byte AttestedCredentialData = 0x40;
 
-    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly ECDsa _key;
+    private readonly bool _countsSignatures;
 
-    /// <summary>How many times the key signed — growing with every sign-in, as the service checks.</summary>
+    /// <summary>How many times the key signed — growing with every sign-in, as the service checks; zero if it counts none.</summary>
     private uint _signCount;
 
+    /// <summary>A new key, counting its signatures as a device does.</summary>
+    public SoftwareAuthenticator()
+        : this(ECDsa.Create(ECCurve.NamedCurves.nistP256), RandomNumberGenerator.GetBytes(16), countsSignatures: true)
+    {
+    }
+
+    /// <summary>
+    /// A key kept from one run to the next — <paramref name="privateKey"/> (PKCS#8, P-256) under
+    /// <paramref name="credentialId"/> — which counts no signature: a count kept nowhere between runs would fall behind the
+    /// service's, which refuses a key whose count goes back as a clone; a count of zero says the key keeps none.
+    /// </summary>
+    public SoftwareAuthenticator(byte[] privateKey, byte[] credentialId)
+        : this(Imported(privateKey), credentialId, countsSignatures: false)
+    {
+    }
+
+    private SoftwareAuthenticator(ECDsa key, byte[] credentialId, bool countsSignatures)
+    {
+        _key = key;
+        CredentialId = credentialId;
+        _countsSignatures = countsSignatures;
+    }
+
     /// <summary>The key's credential id.</summary>
-    public byte[] CredentialId { get; } = RandomNumberGenerator.GetBytes(16);
+    public byte[] CredentialId { get; }
 
     /// <summary>The key's id as the service names it — base64url.</summary>
     public string Id => Base64Url.EncodeToString(CredentialId);
@@ -78,7 +102,11 @@ public sealed class SoftwareAuthenticator : IDisposable
     {
         var options = JsonNode.Parse(optionsJson)!;
         var clientData = ClientData("webauthn.get", options["challenge"]!.GetValue<string>(), origin);
-        _signCount++;
+        if (_countsSignatures)
+        {
+            _signCount++;
+        }
+
         var authenticatorData = AuthenticatorData(options["rpId"]!.GetValue<string>(), attested: false);
         var signature = _key.SignData(
             [.. authenticatorData, .. SHA256.HashData(clientData)], HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
@@ -101,6 +129,13 @@ public sealed class SoftwareAuthenticator : IDisposable
     }
 
     public void Dispose() => _key.Dispose();
+
+    private static ECDsa Imported(byte[] privateKey)
+    {
+        var key = ECDsa.Create();
+        key.ImportPkcs8PrivateKey(privateKey, out _);
+        return key;
+    }
 
     private static byte[] ClientData(string type, string challenge, string origin) =>
         JsonSerializer.SerializeToUtf8Bytes(new { type, challenge, origin, crossOrigin = false });
