@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **OpenIddict's lines start at Warning:** it wrote a line at Information for every request it handled — the endpoint it
   matched, the request it read — so each sign-in and refresh filled the log; the service's own lines tell them.
 
+### Fixed
+
+- **Instances starting together seed one at a time:** the seeds at start — the apps' clients with their scopes, the
+  roles with the owner — each run in one transaction under a lock of their own. Two instances starting on an empty
+  database both found nothing and both wrote, and one start failed on a unique index (no duplicate was ever kept).
+
 ### Dependencies
 
 - **Platform.Shared 1.35.0:** every run of a scheduled job — the removal of unconfirmed accounts, of expired e-mail
