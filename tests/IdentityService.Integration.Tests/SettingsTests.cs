@@ -1,3 +1,6 @@
+using FluentAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 
@@ -41,5 +44,17 @@ public sealed class SettingsTests
                 "Resend:Templates",
                 "Serilog:WriteTo:Console")
             .ShouldBeNone();
+    }
+
+    [Test]
+    public void OpenIddictsLines_ShouldStartAtWarning()
+    {
+        // OpenIddict writes a line at Information for every request it handles — the endpoint it matched, the request it
+        // read; the service's own lines tell a sign-in, so OpenIddict's categories start at Warning.
+        var settings = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(TestContext.CurrentContext.TestDirectory, "appsettings.json")).Build();
+        using var logging = LoggerFactory.Create(builder => builder.AddConfiguration(settings.GetSection("Logging")).AddFakeLogging());
+
+        logging.CreateLogger("OpenIddict.Server.OpenIddictServerDispatcher").IsEnabled(LogLevel.Information).Should().BeFalse();
     }
 }

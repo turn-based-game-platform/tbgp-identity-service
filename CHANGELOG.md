@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One line for a sent email:** the consumer's, naming the account the email went to, at Information; the provider's
   acceptance with its id of the email is a detail at Debug. A refused email is a Warning at each attempt, as one the
   provider did not answer: the consumer retries it, and the bus writes the final failure once, as an Error.
+- **OpenIddict's lines start at Warning:** it wrote a line at Information for every request it handled — the endpoint it
+  matched, the request it read — so each sign-in and refresh filled the log; the service's own lines tell them.
 
 ### Dependencies
 
