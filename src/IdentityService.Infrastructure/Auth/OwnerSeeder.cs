@@ -12,18 +12,14 @@ using TurnBasedGame.IdentityService.Infrastructure.Services;
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Seeds the account roles and the platform's one owner. The roles always exist, so the owner can grant
-/// the admin role. The owner is created from <see cref="OwnerOptions"/> only while no account holds the owner role — a
-/// confirmed account with the role and a profile, without an email — and never changed afterwards: its password is a
-/// first one, which the owner changes, and the section can then leave the configuration. Without an owner and without
-/// the section, a start that requires an owner (production) stops. An address that belongs to an account already stops
-/// the start too: an account someone registered is never promoted. Invoked from Program.cs after the migrations (not a
-/// hosted service, to avoid racing schema creation), in one transaction under a lock of its own, so instances starting
-/// together seed one at a time.
+/// Seeds the account roles, and the platform's one owner while no account holds the owner role: from
+/// <see cref="OwnerOptions"/>, a confirmed account with the role and an activated profile, no email sent; never changed
+/// afterwards, so the section can then leave the configuration. With no owner and no section a deployment stops; an
+/// address or a nickname an account already holds stops it too (an account is never promoted). Run from Program.cs after
+/// the migrations, in one transaction under a lock of its own, so instances starting together seed one at a time.
 /// </summary>
 public static class OwnerSeeder
 {
-    /// <summary>The key of the seed's transaction lock.</summary>
     private const string SeedLock = "identity:seed:owner";
 
     public static async Task SeedAsync(

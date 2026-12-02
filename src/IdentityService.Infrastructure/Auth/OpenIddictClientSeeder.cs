@@ -10,14 +10,12 @@ using TurnBasedGame.IdentityService.Infrastructure.Logging;
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Seeds the BFF confidential clients (User BFF and Admin BFF) into OpenIddict and brings them up to their settings
-/// (<see cref="ClientsOptions"/>) at every start: a client that exists gets the redirect URI and the secret of the
-/// settings, so changing either is a change of the environment file and a restart. Each BFF is a confidential client
-/// using Authorization Code + PKCE; only the Admin BFF is permitted the admin scope (an admin signing in through the User
-/// BFF never gets admin rights — least privilege per client): the server refuses a scope its client is not permitted
-/// before any handler of this service runs. Invoked from Program.cs after migrations are applied (not a
-/// hosted service, to avoid racing schema creation), in one transaction under a lock of its own, so instances starting
-/// together seed one at a time.
+/// Seeds the scopes and the BFFs' confidential clients (Authorization Code + PKCE), and brings the clients to their
+/// settings (<see cref="ClientsOptions"/>) at every start: a client that exists is brought to the whole descriptor —
+/// addresses, secret, permissions — so changing a setting is a change of the environment file and a restart. Only the
+/// admin BFF is permitted the admin scope; the server refuses a scope its client is not permitted before any handler of
+/// this service runs. Run from Program.cs after the migrations, in one transaction under a lock of its own, so instances
+/// starting together seed one at a time.
 /// </summary>
 public static class OpenIddictClientSeeder
 {
@@ -29,7 +27,6 @@ public static class OpenIddictClientSeeder
         OpenIddictConstants.Scopes.OfflineAccess
     ];
 
-    /// <summary>The key of the seed's transaction lock.</summary>
     private const string SeedLock = "identity:seed:clients";
 
     public static async Task SeedAsync(IServiceProvider services, ILogger logger, CancellationToken ct = default)

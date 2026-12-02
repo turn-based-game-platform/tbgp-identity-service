@@ -3,9 +3,8 @@ using Platform.Shared.Contracts;
 namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
 /// <summary>
-/// Integration event requesting an email confirmation message. Consumed only by this
-/// service (self-consumed via RabbitMQ), so it lives here rather than in
-/// <c>Platform.Shared.Contracts</c> — it never crosses a service boundary.
+/// Integration event requesting an email confirmation message. Consumed only by this service, so it lives here, not in
+/// the product's contracts.
 /// Topic: identity-service.email-confirmation-requested
 /// </summary>
 public sealed record EmailConfirmationRequestedEvent : IntegrationEvent

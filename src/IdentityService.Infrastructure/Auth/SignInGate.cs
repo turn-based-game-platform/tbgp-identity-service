@@ -10,8 +10,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 /// <summary>
 /// What stops an account that proved itself — banned, deactivated, its address not confirmed yet, in that order — at every
 /// way in: a sign-in by its password or a passkey, an app's authorization on the sign-in here, a refresh of an app's
-/// tokens. Each refusal is a line naming the account: a banned or deactivated account is a Warning, one not confirmed yet
-/// Information.
+/// tokens. The pages of one's own account take the sign-in here alone: a ban and a deactivation renew the account's
+/// security stamp, which ends that sign-in at once. Each refusal is a line naming the account: a banned or deactivated
+/// account is a Warning, one not confirmed yet Information.
 /// </summary>
 public sealed class SignInGate(IPlayerProfileRepository profiles, ILogger<SignInGate> logger)
 {

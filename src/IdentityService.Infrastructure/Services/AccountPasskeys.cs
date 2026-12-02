@@ -71,6 +71,7 @@ public sealed class AccountPasskeys(
             db.PasskeySignIns.Add(new PasskeySignIn { CredentialId = assertion.Passkey.CredentialId, LastAtUtc = nowUtc });
         }
 
+        // The sign-in runs in no command, so the key's last sign-in is saved here; Identity's store saved the count itself.
         await db.SaveChangesAsync(ct);
         return account.Id;
     }

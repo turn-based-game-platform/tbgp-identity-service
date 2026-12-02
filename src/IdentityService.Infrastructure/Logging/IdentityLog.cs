@@ -5,8 +5,9 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Logging;
 /// <summary>
 /// The service's own log lines, source-generated (<c>[LoggerMessage]</c>). A line names accounts by their id, never by
 /// their e-mail, and never carries content — a link of an email holds a token. Support finds an email by the account id
-/// (this log) and the provider's id of the email (the provider's dashboard shows the address). The account a line is
-/// about is its <c>TargetUserId</c>: <c>UserId</c> is the request's caller, which the platform adds to every line.
+/// and the time of the consumer's line (the provider's dashboard shows the address); the provider's id of the email is a
+/// Debug line. The account a line is about is its <c>TargetUserId</c>: <c>UserId</c> is the request's caller, which the
+/// platform adds to every line.
 /// </summary>
 internal static partial class IdentityLog
 {

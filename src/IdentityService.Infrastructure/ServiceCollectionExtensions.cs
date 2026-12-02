@@ -41,7 +41,6 @@ public static class ServiceCollectionExtensions
             .AddJob<EmailRevertsJob>(EmailRevertsJob.Name)
             .AddJob<PasswordLockoutsJob>(PasswordLockoutsJob.Name);
 
-        // The Data Protection key ring in this database, under the certificate of the settings.
         services.AddKeyRingInDatabase(configuration);
 
         services.AddPlatformInfrastructure();
@@ -122,7 +121,8 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(OwnerOptions.SectionName));
 
         // A link's lifetime is the lifespan of the provider that issues its token: Identity's default provider confirms an
-        // address — a new account's or a new one of an account — and the password reset has its own, shorter.
+        // address — a new account's or a new one of an account — and a change of the passkeys; the password reset has its
+        // own, shorter.
         services.AddOptions<DataProtectionTokenProviderOptions>()
             .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
         services.AddOptions<PasswordResetTokenProviderOptions>()
@@ -162,7 +162,6 @@ public static class ServiceCollectionExtensions
         services.AddPlatformObjectStorage(configuration, IdentityStorage.Bucket);
         services.AddSingleton<IAvatarImages, SkiaAvatarImages>();
 
-        // ASP.NET Core Identity — the accounts; each player is its account's, under the account's id.
         services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
             {
                 options.User.RequireUniqueEmail = true;
@@ -198,10 +197,10 @@ public static class ServiceCollectionExtensions
                 passkeys.AttestationConveyancePreference = "none";
             });
 
-        // The sign-in here carries the account's security stamp and is checked against it at every use — the cookie is
-        // read only when an app asks for a sign-in — so a changed password, reset or e-mail address ends every other
-        // sign-in at once; it lives Auth:SignInLifetime without use. Each check rebuilds the principal, which keeps how and
-        // when the sign-in was made only when told to.
+        // The sign-in here carries the account's security stamp and is checked against it at every use, so whatever renews
+        // the stamp — a change of what the account signs in with, a ban, a closed account — ends the account's sign-ins at
+        // once; it lives Auth:SignInLifetime without use. Each check rebuilds the principal, which keeps how and when the
+        // sign-in was made only when told to.
         services.Configure<SecurityStampValidatorOptions>(options =>
         {
             options.ValidationInterval = TimeSpan.Zero;

@@ -18,9 +18,6 @@ using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
-/// <summary>
-/// ASP.NET Core Identity implementation of <see cref="IAccountService"/>.
-/// </summary>
 public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
     IdentityDbContext db,
@@ -34,7 +31,10 @@ public sealed class AccountService(
     private static readonly IdentityUser<Guid> DummyUser = new();
     private static string? _dummyHash;
 
-    /// <summary>A hash of a random password, made by this service's own hasher (same algorithm and cost).</summary>
+    /// <summary>
+    /// A hash of a random password, made by this service's own hasher (same algorithm and cost), once per process. Its
+    /// field is set without a lock: two first calls at once each make a hash, and either serves.
+    /// </summary>
     private string DummyHash() =>
         _dummyHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
 
@@ -146,8 +146,8 @@ public sealed class AccountService(
 
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, string network, CancellationToken ct = default)
     {
-        // Every answer up to the password check costs one password hash and reads the same, so neither the time
-        // nor the text tells an unknown address, a wrong password and a locked pair apart. An account is found by its
+        // Every answer up to the password check costs one password hash and reads the same — an unknown address, a wrong
+        // password and a locked pair alike; a wrong password's count adds only a short write. An account is found by its
         // address, unique among the accounts; its name is its id.
         var user = await userManager.FindByEmailAsync(email);
         if (user is null)

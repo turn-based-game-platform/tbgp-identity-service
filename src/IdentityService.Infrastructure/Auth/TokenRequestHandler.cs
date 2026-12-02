@@ -8,9 +8,8 @@ using TurnBasedGame.IdentityService.Infrastructure.Logging;
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Handles the token endpoint: authorization code exchange (PKCE) and the refresh grant. The password grant is
-/// intentionally NOT supported — the BFF pattern mandates Authorization Code + PKCE, so
-/// credentials never pass through the SPA. A refresh re-checks what the sign-in checked: an account the gate refuses
+/// Runs at the token endpoint, where OpenIddict exchanges a code (PKCE) or a refresh token by itself, and stops a refresh
+/// the account no longer warrants. A refresh re-checks what the sign-in checked: an account the gate refuses
 /// (<see cref="SignInGate"/>), or one that no longer holds the role a granted scope needs, gets <c>invalid_grant</c> — the
 /// standard answer for a grant that is no longer valid (RFC 6749 §5.2), on which a client ends its session and
 /// the user signs in again, getting what the account holds now.
@@ -39,6 +38,8 @@ public sealed class TokenRequestHandler(
 
         var aborted = context.Transaction.GetHttpRequest()?.HttpContext.RequestAborted ?? CancellationToken.None;
         var user = await userManager.FindByIdAsync(userId.ToString());
+
+        // A missing account holds no refresh token: only one never confirmed is deleted, and the gate never let it in.
         if (user is not null && await gate.RefusalAsync(user, aborted) is { } refusal)
         {
             context.Reject(error: OpenIddictConstants.Errors.InvalidGrant, description: refusal.Message);
