@@ -37,6 +37,13 @@ public interface IPlayerProfileRepository
     Task HoldNicknameAsync(string nickname, CancellationToken ct = default);
 
     /// <summary>
+    /// Holds the avatar of player <paramref name="playerId"/> until the transaction ends: another upload of theirs waits for
+    /// the commit, then reads the version this one kept and removes it — so two uploads at once leave no images behind and
+    /// neither loses its write. Take it before the profile is read; needs an open transaction (a command's).
+    /// </summary>
+    Task HoldAvatarAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>
     /// Removes the players whose account never confirmed its address and registered before
     /// <paramref name="registeredBeforeUtc"/>, with their accounts — the one deletion of an account there is. Answers how
     /// many went.

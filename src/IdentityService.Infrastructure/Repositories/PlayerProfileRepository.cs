@@ -66,6 +66,9 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
     public async Task HoldNicknameAsync(string nickname, CancellationToken ct = default) =>
         await context.Database.LockForTransactionAsync($"player-nicknames:{Nicknames.Normalize(nickname)}", ct);
 
+    public async Task HoldAvatarAsync(Guid playerId, CancellationToken ct = default) =>
+        await context.Database.LockForTransactionAsync($"player-avatars:{playerId}", ct);
+
     public async Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default)
     {
         return await PlayerProfileLists.Public(context).FirstOrDefaultAsync(p => p.Id == id, ct);

@@ -15,16 +15,8 @@ public sealed class GetPlayerByIdQueryHandler(
 {
     public async Task<Result<PlayerProfileDto>> Handle(GetPlayerByIdQuery query, CancellationToken ct)
     {
-        // Read through the cache; a profile players cannot see is not cached, so an account confirming its e-mail is
-        // seen at once — and it answers as an unknown one.
-        var profile = await cache.GetOrSetAsync<PlayerProfileDto?>(
-            PlayerCacheKeys.ById(query.PlayerId),
-            async token => await repository.GetPublicByIdAsync(query.PlayerId, token) is { } found
-                ? PlayerProfileDto.FromEntity(found)
-                : null,
-            PlayerCacheKeys.Ttl,
-            ct);
-
+        // A profile players cannot see answers as an unknown one.
+        var profile = await PublicProfiles.ReadAsync(cache, repository, query.PlayerId, ct);
         return profile is null
             ? DomainErrors.PlayerProfile.NotFound(query.PlayerId)
             : Result<PlayerProfileDto>.Success(profile);

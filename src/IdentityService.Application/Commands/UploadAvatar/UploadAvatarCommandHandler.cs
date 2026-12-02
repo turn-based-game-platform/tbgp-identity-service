@@ -20,6 +20,8 @@ public sealed class UploadAvatarCommandHandler(
 {
     public async Task<AvatarUploaded> Handle(UploadAvatarCommand cmd, CancellationToken ct)
     {
+        // Held before the profile is read: an upload of the same player at once waits, then replaces this one's version.
+        await repository.HoldAvatarAsync(cmd.PlayerId, ct);
         var profile = await repository.GetByIdAsync(cmd.PlayerId, ct);
         if (profile is null)
         {

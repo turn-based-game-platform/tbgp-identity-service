@@ -130,6 +130,8 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
 
         public Task HoldNicknameAsync(string nickname, CancellationToken ct = default) => Task.CompletedTask;
 
+        public Task HoldAvatarAsync(Guid playerId, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default)
             => throw new NotSupportedException();
 

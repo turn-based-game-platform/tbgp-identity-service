@@ -23,9 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provider did not answer: the consumer retries it, and the bus writes the final failure once, as an Error.
 - **OpenIddict's lines start at Warning:** it wrote a line at Information for every request it handled — the endpoint it
   matched, the request it read — so each sign-in and refresh filled the log; the service's own lines tell them.
+- **An avatar's read asks less:** its version comes with the player's cached profile, not from the database each time,
+  and the image's tag (`ETag`) is that version — a browser naming the current one is answered 304 without the storage
+  being read (it was read first, then the 304 sent).
 
 ### Fixed
 
+- **Avatars uploaded at once:** two uploads of one player both read the version before them; one was refused (409) and
+  its images stayed in the storage for good. An upload now holds the player's avatar first, so they run one after the
+  other, each replacing the version before it.
 - **Instances starting together seed one at a time:** the seeds at start — the apps' clients with their scopes, the
   roles with the owner — each run in one transaction under a lock of their own. Two instances starting on an empty
   database both found nothing and both wrote, and one start failed on a unique index (no duplicate was ever kept).

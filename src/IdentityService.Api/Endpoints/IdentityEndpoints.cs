@@ -64,6 +64,7 @@ public static class IdentityEndpoints
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
         players.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization()
             .Produces<Stream>(StatusCodes.Status200OK, AvatarSizes.ContentType)
+            .Produces(StatusCodes.Status304NotModified)
             .ProducesProblem(StatusCodes.Status404NotFound);
         players.MapPut("/me/nickname", UpdateNickname).RequireAuthorization()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -172,12 +173,16 @@ public static class IdentityEndpoints
 
     // One size of a player's avatar. Asked with its current version (`v`, from the profile), the answer never changes,
     // and a browser keeps it for good; asked without it or with an old one, it is the current image, checked each time.
-    private static async Task<Results<FileStreamHttpResult, ProblemHttpResult>> GetAvatar(
+    // Its tag is its version, which names its content: a browser holding the current one is told so (304), the storage
+    // not asked.
+    private static async Task<Results<FileStreamHttpResult, StatusCodeHttpResult, ProblemHttpResult>> GetAvatar(
         Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
         [FromQuery] int size = 128, [FromQuery] string? v = null)
     {
+        var held = http.Request.GetTypedHeaders().IfNoneMatch.Select(tag => tag.Tag.Value!.Trim('"')).ToList();
+
         // A failure is answered as every endpoint answers one; a success is the image itself, not a body.
-        var result = await mediator.Send(new GetAvatarQuery(id, size), ct);
+        var result = await mediator.Send(new GetAvatarQuery(id, size, held), ct);
         if (result.ToResponse(http).Result is ProblemHttpResult problem)
         {
             return problem;
@@ -188,9 +193,15 @@ public static class IdentityEndpoints
         http.Response.Headers.CacheControl = v == avatar.Version
             ? "private, max-age=31536000, immutable"
             : "private, no-cache";
+        var tag = new EntityTagHeaderValue($"\"{avatar.Version}\"");
+        if (avatar.Image is null)
+        {
+            http.Response.GetTypedHeaders().ETag = tag;
+            return TypedResults.StatusCode(StatusCodes.Status304NotModified);
+        }
+
         http.Response.Headers.XContentTypeOptions = "nosniff";
-        return TypedResults.Stream(
-            avatar.Image.Content, avatar.Image.ContentType, entityTag: new EntityTagHeaderValue(avatar.Image.ETag));
+        return TypedResults.Stream(avatar.Image.Content, avatar.Image.ContentType, entityTag: tag);
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> UpdateNickname(
