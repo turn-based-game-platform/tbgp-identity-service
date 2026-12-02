@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Platform.Shared.Security;
+using Platform.Shared.Web;
 using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
@@ -70,7 +71,7 @@ public static class AccountEndpoints
     {
         var accountId = caller.RequireUserId();
         var command = new ChangePasswordCommand(
-            accountId, currentPassword ?? string.Empty, newPassword ?? string.Empty, ClientNetwork.Of(http));
+            accountId, currentPassword ?? string.Empty, newPassword ?? string.Empty, ClientNetworks.OfRequest(http));
 
         // The page shows what is wrong next to the form; the validation behaviour behind the mediator stays the guard
         // for any other caller.
@@ -111,7 +112,7 @@ public static class AccountEndpoints
     {
         var accountId = caller.RequireUserId();
         var command = new RequestEmailChangeCommand(
-            accountId, newEmail?.Trim() ?? string.Empty, currentPassword ?? string.Empty, ClientNetwork.Of(http));
+            accountId, newEmail?.Trim() ?? string.Empty, currentPassword ?? string.Empty, ClientNetworks.OfRequest(http));
 
         // The page shows what is wrong next to the form; the validation behaviour behind the mediator stays the guard
         // for any other caller.

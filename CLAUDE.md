@@ -172,9 +172,9 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   another account holds is `Account.AddressHeld` and nothing changes; `AccountLog.AccountRecovered` is a Warning. Exit codes:
   0 done, 1 refused, 2 run wrong. Never a route — access to the server is the barrier. `AccountRecoveryTests` hold it
 - **The password lockout — by the pair of an account and a client network** (`PasswordLockout`, a table of its own, not
-  Redis: a best-effort store would let a guessing run through): a client network is `ClientNetworks.Of` the request's
-  address (an IPv4 address, an IPv6 /64; `Pages/ClientNetwork.Of` — a request without an address is an error, never a
-  shared key), so a stranger's guesses lock the stranger's network out of the account, never its owner on another one.
+  Redis: a best-effort store would let a guessing run through): a client network is the platform's
+  `ClientNetworks.OfRequest` (an IPv4 address, an IPv6 /64 — a request without an address is an error, never a shared
+  key), so a stranger's guesses lock the stranger's network out of the account, never its owner on another one.
   `Auth:Lockout:MaxFailedAttempts` (5) wrong passwords in a row lock the pair for `Auth:Lockout:Duration` (5 minutes), each
   next lock twice as long, at most `Auth:Lockout:MaxDuration` (a day; `LockoutRule`); while locked nothing counts and the
   right password is answered as a wrong one (the hash checked all the same); the right password forgets the pair. The

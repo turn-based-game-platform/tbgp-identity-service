@@ -2,12 +2,13 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using Platform.Shared.Web;
 using TurnBasedGame.IdentityService.Application.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Pages;
 
 /// <summary>
-/// Limits on the account pages' form posts, per client network (<see cref="ClientNetwork"/>): signing in, with the password
+/// Limits on the account pages' form posts, per client network (<see cref="ClientNetworks.OfRequest"/>): signing in, with the password
 /// change — whose current password is a guess too — and the reset (against guessing passwords — the lock of a pair of an
 /// account and a network holds one account; this holds a network trying many) and registration with requests for the
 /// confirmation email again and for a reset link (against enumerating addresses and flooding mailboxes). A refused attempt
@@ -46,7 +47,7 @@ public static class AttemptLimits
     {
         var limit = limitOf(context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value);
         return RateLimitPartition.GetFixedWindowLimiter(
-            ClientNetwork.Of(context),
+            ClientNetworks.OfRequest(context),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limit.PermitLimit, Window = limit.Window, QueueLimit = 0 });
     }
 }

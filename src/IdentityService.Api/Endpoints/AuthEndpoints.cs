@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Platform.Shared.Web;
 using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
@@ -76,7 +77,7 @@ public static class AuthEndpoints
     {
         var local = ReturnUrls.Local(returnUrl);
 
-        var result = await accountService.ValidateLoginAsync(email, password, ClientNetwork.Of(http), ct);
+        var result = await accountService.ValidateLoginAsync(email, password, ClientNetworks.OfRequest(http), ct);
         if (result.IsFailure)
         {
             // Past a wrong address or password the gate says what stops the account (the password was right).
