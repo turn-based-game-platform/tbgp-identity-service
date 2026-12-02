@@ -455,6 +455,26 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     }
 
     /// <summary>The account's keys as the account system keeps them.</summary>
+    [Test]
+    public async Task AKeysName_AtItsLongest_ShouldBeKept_AndOneLongerRefused()
+    {
+        TestLog.Arrange("a player signed in here, the emailed link to add a key, and a device");
+        var (client, email, accountId) = await SignedInAsync("key-name");
+        using var device = new SoftwareAuthenticator();
+        (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-add")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasskeyAdditionsAsync(email))[^1];
+        var longest = new string('k', Passkeys.MaxNameLength);
+
+        TestLog.Act("the key posted under a name one past the longest, then under the longest");
+        var refused = await AddPasskeyByLinkAsync(client, link, device, longest + "k");
+        var added = await AddPasskeyByLinkAsync(client, link, device, longest);
+
+        TestLog.Assert("the first refused, the second kept under its name");
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        added.StatusCode.Should().Be(HttpStatusCode.Redirect, await added.Content.ReadAsStringAsync());
+        (await KeysAsync(accountId)).Should().ContainSingle().Which.Name.Should().Be(longest);
+    }
+
     private async Task<IList<UserPasskeyInfo>> KeysAsync(Guid accountId)
     {
         using var scope = Factory.Services.CreateScope();
