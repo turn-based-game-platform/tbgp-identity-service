@@ -61,7 +61,8 @@ public sealed class TokenRequestHandler(
 
         var user = await userManager.FindByIdAsync(userId.ToString());
         IList<string> roles = user is null ? [] : await userManager.GetRolesAsync(user);
-        var notAllowed = ScopeGrant.NotAllowed(context.Principal!.GetScopes(), roles);
+        // The refresh token keeps the whole principal of the sign-in, its method too.
+        var notAllowed = ScopeGrant.NotAllowed(context.Principal!.GetScopes(), roles, SignInClaims.MethodOf(context.Principal!));
         if (notAllowed.Count > 0)
         {
             IdentityLog.RefreshRejectedScopes(logger, userId, string.Join(' ', notAllowed));

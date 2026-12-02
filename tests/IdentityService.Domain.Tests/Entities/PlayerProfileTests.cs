@@ -379,4 +379,82 @@ public sealed class PlayerProfileTests
         profile.IsConfirmationEmailCoolingDown(cooldown, Now.Add(cooldown).AddSeconds(59)).Should().BeTrue("the second email starts it again");
         profile.DomainEvents.Should().HaveCount(2);
     }
+
+    [Test]
+    public void RequestEmailChange_ShouldSendTheLink_ThenRefuseAnyAddressWithinTheCooldown()
+    {
+        var profile = NewProfile();
+        var cooldown = TimeSpan.FromMinutes(30);
+
+        var first = profile.RequestEmailChange("new@test.com", "token-1", cooldown, Now);
+        var second = profile.RequestEmailChange("other@test.com", "token-2", cooldown, Now.AddMinutes(29));
+        var later = profile.RequestEmailChange("other@test.com", "token-3", cooldown, Now.Add(cooldown));
+
+        first.IsSuccess.Should().BeTrue();
+        second.IsFailure.Should().BeTrue("the cooldown is the account's, whatever the address");
+        second.Errors[0].Code.Should().Be("Account.EmailChangeCoolingDown");
+        later.IsSuccess.Should().BeTrue();
+        profile.DomainEvents.Should().Equal(
+            new EmailChangeRequestedDomainEvent(profile.Id, "new@test.com", "token-1"),
+            new EmailChangeRequestedDomainEvent(profile.Id, "other@test.com", "token-3"));
+    }
+
+    // A taken address sends nothing, yet answers as a free one would: the cooldown starts, and the next request waits.
+    [Test]
+    public void RequestEmailChangeToTakenAddress_ShouldSendNothing_YetStartTheCooldown()
+    {
+        var profile = NewProfile();
+        var cooldown = TimeSpan.FromMinutes(30);
+
+        var taken = profile.RequestEmailChangeToTakenAddress(cooldown, Now);
+        var next = profile.RequestEmailChange("new@test.com", "token-1", cooldown, Now.AddMinutes(1));
+
+        taken.IsSuccess.Should().BeTrue();
+        next.IsFailure.Should().BeTrue();
+        profile.DomainEvents.Should().BeEmpty();
+    }
+
+    // An account the operator gave back: activated, a link setting a new password to the new address, the sign-ins ended.
+    [Test]
+    public void Recovered_ShouldAskForANewPasswordAtTheNewAddress_AndEndTheSignIns()
+    {
+        var profile = NewProfile();
+
+        profile.Recovered("new@test.com", "token-1", Now);
+
+        profile.IsActivated.Should().BeTrue();
+        profile.DomainEvents.Should().Equal(
+            new PasswordResetRequestedDomainEvent(profile.Id, "new@test.com", "token-1", null),
+            new AccountCredentialsChangedDomainEvent(profile.Id));
+    }
+
+    // Someone tried the account's address: the account is told, once within the cooldown whatever was tried.
+    [Test]
+    public void AddressAttempted_ShouldTellTheAccount_OnceWithinTheCooldown()
+    {
+        var profile = NewProfile();
+        var cooldown = TimeSpan.FromMinutes(30);
+
+        profile.AddressAttempted(AddressAttempt.Registration, "holder@test.com", cooldown, Now);
+        profile.AddressAttempted(AddressAttempt.EmailChange, "holder@test.com", cooldown, Now.AddMinutes(29));
+        profile.AddressAttempted(AddressAttempt.EmailChange, "holder@test.com", cooldown, Now.Add(cooldown));
+
+        profile.DomainEvents.Should().Equal(
+            new AddressAttemptedDomainEvent(profile.Id, "holder@test.com", AddressAttempt.Registration),
+            new AddressAttemptedDomainEvent(profile.Id, "holder@test.com", AddressAttempt.EmailChange));
+    }
+
+    [Test]
+    public void EmailChanged_ShouldTellThePreviousAddress_TheNewOneMasked_AndEndTheSignIns()
+    {
+        var profile = NewProfile();
+
+        var (revert, token) = EmailChangeRevert.Issue(profile.Id, "old@test.com", [], Now, TimeSpan.FromDays(7));
+
+        profile.EmailChanged("old@test.com", "newcomer@test.com", revert, token);
+
+        profile.DomainEvents.Should().Equal(
+            new EmailChangedDomainEvent(profile.Id, "old@test.com", "n•••@test.com", revert.Id, token),
+            new AccountCredentialsChangedDomainEvent(profile.Id));
+    }
 }

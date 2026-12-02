@@ -1,5 +1,6 @@
 using System.Net;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -7,6 +8,8 @@ using Microsoft.Extensions.Time.Testing;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Application.Auth;
+using TurnBasedGame.IdentityService.Domain.Entities;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -58,27 +61,12 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var response = await CreateClient().PostAsync("/register", new FormUrlEncodedContent(
         [
             new KeyValuePair<string, string>("email", email),
-            new KeyValuePair<string, string>("password", "Password123"),
+            new KeyValuePair<string, string>("password", Password),
             new KeyValuePair<string, string>("nickname", "Forged")
         ]));
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await FindAccountAsync(email)).Should().BeNull("a forged form creates nothing");
-    }
-
-    [Test]
-    public async Task Register_WithATakenAddress_ShouldSaySoOnThePage()
-    {
-        var client = CreateClient();
-        var email = UniqueEmail("taken");
-        await RegisterAsync(client, email);
-
-        var response = await RegisterAsync(client, email, nickname: UniqueNickname("second"));
-
-        var page = await response.Content.ReadAsStringAsync();
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
-        page.Should().Contain("already exists");
-        (await QueuedConfirmationEmailsAsync(email)).Should().ContainSingle("only the first registration sent an email");
     }
 
     [Test]
@@ -112,6 +100,88 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
             .And.NotContain("value=\"short\"", "a password is never sent back");
     }
 
+    [Test]
+    public async Task Register_WithAPasswordOneShortOfTheRule_ShouldBeRefused_AndWithOneAsLongAsTheRule_Accepted()
+    {
+        var email = UniqueEmail("password-rule");
+
+        TestLog.Act($"register with a password of {Passwords.MinLength - 1} characters");
+        var refused = await RegisterAsync(CreateClient(), email, password: Password[..(Passwords.MinLength - 1)]);
+
+        TestLog.Assert("the page names the rule, and no account is made");
+        var page = await refused.Content.ReadAsStringAsync();
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain($"at least {Passwords.MinLength} characters");
+        (await FindAccountAsync(email)).Should().BeNull();
+
+        TestLog.Act($"the same address with a password of {Passwords.MinLength} characters");
+        var accepted = await RegisterAsync(CreateClient(), email, password: Password[..Passwords.MinLength]);
+
+        TestLog.Assert("on to \"check your email\"");
+        accepted.StatusCode.Should().Be(HttpStatusCode.Redirect, await accepted.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Register_WithAnObviousPassword_ShouldBeRefused_SayingWhy()
+    {
+        var email = UniqueEmail("obvious");
+
+        var response = await RegisterAsync(CreateClient(), email, password: "qwerty-qwerty-qwerty");
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain(DomainErrors.Account.PasswordObviousMessage);
+        (await FindAccountAsync(email)).Should().BeNull();
+    }
+
+    [Test]
+    public async Task Register_WithTheNicknameInsideThePassword_ShouldBeRefused_SayingWhy()
+    {
+        var email = UniqueEmail("holds-name");
+        var nickname = UniqueNickname("name");
+
+        var response = await RegisterAsync(CreateClient(), email, password: $"my-{nickname}-pass", nickname: nickname);
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain(DomainErrors.Account.PasswordHoldsNameMessage);
+        (await FindAccountAsync(email)).Should().BeNull();
+    }
+
+    [Test]
+    public async Task RegisterPage_ShouldOfferARandomPassword_ByAScriptServedToAnyone()
+    {
+        var page = await CreateClient().GetStringAsync("/register");
+
+        page.Should().Contain("<button type=\"button\" data-generates=\"password\" hidden>")
+            .And.Contain("<script src=\"/account.js\" defer></script>");
+        using var script = await CreateClient().GetAsync("/account.js");
+        script.StatusCode.Should().Be(HttpStatusCode.OK);
+        script.Content.Headers.ContentType!.MediaType.Should().Be("text/javascript");
+    }
+
+    [Test]
+    public void TheWebRoot_ShouldHoldTheAccountPagesScriptAlone()
+    {
+        // Whatever lies in wwwroot is served to anyone, before authentication: a file is put there only on purpose.
+        var entries = Factory.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider
+            .GetDirectoryContents(string.Empty)
+            .Select(entry => entry.Name);
+
+        entries.Should().BeEquivalentTo(["account.js"]);
+    }
+
+    [Test]
+    public async Task RegisterPage_ShouldTellTheBrowserTheRulesOfThePasswordAndTheNickname()
+    {
+        var page = await CreateClient().GetStringAsync("/register");
+
+        InputOf(page, "password").Should()
+            .Contain($"minlength=\"{Passwords.MinLength}\"").And.Contain($"maxlength=\"{Passwords.MaxLength}\"");
+        InputOf(page, "nickname").Should()
+            .Contain($"minlength=\"{Nicknames.MinLength}\"").And.Contain($"maxlength=\"{Nicknames.MaxLength}\"");
+    }
+
     // ── confirmation by the link ─────────────────────────────────────────────────────────────────
 
     [Test]
@@ -130,7 +200,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         TestLog.Assert("on to sign-in, which now works");
         response.StatusCode.Should().Be(HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync());
         response.Headers.Location!.OriginalString.Should().Be(signIn);
-        (await PostLoginAsync(CreateClient(), email, "Password123")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await PostLoginAsync(CreateClient(), email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
 
         TestLog.Act("open it again (a second click, or a mail scanner first)");
         var again = await CreateClient().GetAsync(link);
@@ -235,7 +305,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var email = UniqueEmail("redirect");
         await RegisterAndConfirmAsync(client, email);
 
-        var response = await PostLoginAsync(client, email, "Password123", returnUrl);
+        var response = await PostLoginAsync(client, email, Password, returnUrl);
 
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         response.Headers.Location!.OriginalString.Should().Be(DefaultReturnUrl, "an address off this host is not followed");
@@ -248,7 +318,7 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var email = UniqueEmail("local");
         await RegisterAndConfirmAsync(client, email);
 
-        var response = await PostLoginAsync(client, email, "Password123", AuthorizeReturnUrl);
+        var response = await PostLoginAsync(client, email, Password, AuthorizeReturnUrl);
 
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         response.Headers.Location!.OriginalString.Should().Be(AuthorizeReturnUrl);
@@ -258,6 +328,9 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     [TestCase("/register")]
     [TestCase("/register/sent")]
     [TestCase("/confirm-email")]
+    [TestCase("/forgot-password")]
+    [TestCase("/forgot-password/sent")]
+    [TestCase("/reset-password")]
     public async Task Pages_ShouldEncodeTheReturnAddress(string page)
     {
         const string markup = "/\"><script>alert(1)</script>";

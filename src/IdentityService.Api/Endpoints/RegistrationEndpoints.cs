@@ -18,18 +18,20 @@ public static class RegistrationEndpoints
 {
     public static IEndpointRouteBuilder MapRegistrationEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.Register, (string? returnUrl) =>
+        var pages = app.MapAccountPages();
+
+        pages.MapGet(PageLinks.Register, (string? returnUrl) =>
             new RazorComponentResult<RegisterPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl) }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.Register, Register).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
+        pages.MapPost(PageLinks.Register, Register).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
 
-        app.MapGet(PageLinks.RegisterSent, (string? returnUrl, bool? resent) =>
+        pages.MapGet(PageLinks.RegisterSent, (string? returnUrl, bool? resent) =>
             new RazorComponentResult<RegisterSentPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Resent = resent == true }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.ResendConfirmation, ResendConfirmation).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
-        app.MapGet(PageLinks.ConfirmEmail, ConfirmEmail).AllowAnonymous();
+        pages.MapPost(PageLinks.ResendConfirmation, ResendConfirmation).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
+        pages.MapGet(PageLinks.ConfirmEmail, ConfirmEmail).AllowAnonymous();
 
         return app;
     }

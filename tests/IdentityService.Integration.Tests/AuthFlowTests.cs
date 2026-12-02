@@ -62,6 +62,45 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Authorize_WithoutASignInHere_ShouldLeadToTheSignIn_WhichReturnsToTheRequest()
+    {
+        TestLog.Arrange("a confirmed player not signed in here");
+        var client = CreateClient();
+        var email = UniqueEmail("authorize-first");
+        await RegisterAndConfirmAsync(client, email);
+        var (request, _) = AuthorizationRequest(BffClient.User);
+
+        TestLog.Act("an app asks for a sign-in");
+        var authorize = await client.GetAsync(request);
+
+        TestLog.Assert("on to the sign-in page, carrying the very request back; signing in there returns the app its code");
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var signIn = authorize.Headers.Location!;
+        signIn.AbsolutePath.Should().Be("/login");
+        var returnUrl = System.Web.HttpUtility.ParseQueryString(signIn.Query)["returnUrl"];
+        returnUrl.Should().Be(request);
+        var signedIn = await PostLoginAsync(client, email, Password, returnUrl);
+        signedIn.Headers.Location!.OriginalString.Should().Be(request);
+        (await client.GetAsync(request)).Headers.Location!.ToString().Should()
+            .StartWith(BffClient.User.RedirectUri).And.Contain("code=");
+    }
+
+    [Test]
+    public async Task Authorize_WithoutASignInHere_AskingForNoPage_ShouldTellTheAppTheSignInIsRequired()
+    {
+        // prompt=none: the app asks to show the player no page; with no sign-in here the answer is the app's to handle
+        // (OpenID Connect Core 3.1.2.6), never the sign-in page.
+        var (request, _) = AuthorizationRequest(BffClient.User);
+
+        var authorize = await CreateClient().GetAsync($"{request}&prompt=none");
+
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var location = authorize.Headers.Location!.ToString();
+        location.Should().StartWith(BffClient.User.RedirectUri);
+        location.Should().Contain($"error={OpenIddictConstants.Errors.LoginRequired}").And.NotContain("code=");
+    }
+
+    [Test]
     public async Task RefreshToken_ShouldIssueNewAccessToken()
     {
         var client = CreateClient();
@@ -101,16 +140,63 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
     // ── scopes per client and account ────────────────────────────────────────────────────────────
 
     [Test]
-    public async Task Admin_ThroughTheAdminApp_ShouldGetTheAdminScope()
+    public async Task Admin_SignedInWithAKey_ThroughTheAdminApp_ShouldGetTheAdminScope_AndKeepItOnARefresh()
     {
+        TestLog.Arrange("an admin");
         var client = CreateClient();
         var userId = await RegisterAndConfirmAsync(client, Email("henry"));
         await AssignAdminRoleAsync(userId);
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("henry"), bff: BffClient.Admin);
+        TestLog.Act("signed in with a key, the admin app gets its tokens, then refreshes them");
+        var token = await AdminTokensAsync(client, Email("henry"));
+        var refresh = await RefreshAsync(CreateClient(), token.refresh_token!, BffClient.Admin);
 
+        TestLog.Assert("the admin scope, and again after the refresh — the refresh token keeps the sign-in's method");
         DecodeJwtScopes(token.access_token).Should().Contain(PlatformAdminRequirement.RequiredScope);
+        refresh.StatusCode.Should().Be(HttpStatusCode.OK, await refresh.Content.ReadAsStringAsync());
+        DecodeJwtScopes((await refresh.Content.ReadFromJsonAsync<TokenResponse>())!.access_token)
+            .Should().Contain(PlatformAdminRequirement.RequiredScope);
     }
+
+    [Test]
+    public async Task Admin_SignedInWithThePassword_ShouldBeDeniedTheAdminApp_ButNotThePlayerApp()
+    {
+        TestLog.Arrange("an admin signed in here with the password");
+        var client = CreateClient();
+        var userId = await RegisterAndConfirmAsync(client, Email("helen"));
+        await AssignAdminRoleAsync(userId);
+        (await PostLoginAsync(client, Email("helen"), Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Act("the admin app, then the player app ask for a sign-in");
+        var admin = await client.GetAsync(AuthorizationRequest(BffClient.Admin).Path);
+        var player = await TokensOfSignInAsync(client);
+
+        TestLog.Assert("the admin app is refused — a password opens no admin app; the player app gets its tokens");
+        var location = admin.Headers.Location!.ToString();
+        location.Should().StartWith(BffClient.Admin.RedirectUri);
+        location.Should().Contain($"error={OpenIddictConstants.Errors.AccessDenied}").And.NotContain("code=");
+        player.access_token.Should().NotBeNullOrEmpty();
+    }
+
+    [Test]
+    public async Task TheSignInPage_OfTheAdminApp_ShouldOfferAPasskeyAlone_AndTheWayToAddOne()
+    {
+        // What the page offers is read from the request it returns to; the player app's page offers the password too.
+        var (adminRequest, _) = AuthorizationRequest(BffClient.Admin);
+        var (playerRequest, _) = AuthorizationRequest(BffClient.User);
+
+        var adminPage = await CreateClient().GetStringAsync(PageLinkToSignIn(adminRequest));
+        var playerPage = await CreateClient().GetStringAsync(PageLinkToSignIn(playerRequest));
+
+        adminPage.Should().Contain("The admin app signs in with a passkey.")
+            .And.Contain("data-signs-in-with-passkey")
+            .And.NotContain("name=\"password\"")
+            .And.Contain($"href=\"/login?returnUrl={Uri.EscapeDataString("/account/security")}\"");
+        playerPage.Should().Contain("name=\"password\"").And.Contain("data-signs-in-with-passkey")
+            .And.NotContain("The admin app signs in with a passkey.");
+    }
+
+    private static string PageLinkToSignIn(string returnUrl) => $"/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
 
     [Test]
     public async Task Admin_ThroughThePlayerApp_ShouldNotGetTheAdminScope()
@@ -123,6 +209,26 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
 
         DecodeJwtScopes(token.access_token).Should().NotContain(PlatformAdminRequirement.RequiredScope,
             "the player app is never granted admin rights, even for an admin");
+    }
+
+    [Test]
+    public async Task ThePlayerApp_AskingForTheAdminScope_ShouldBeRefusedByItsPermissions_EvenForAnAdmin()
+    {
+        // The client's part of the grant is the server's own: a scope the client is not permitted (its application's
+        // permissions) is refused before any handler of this service runs — an invalid request, on the server's page,
+        // not back to the app; the account's part is ScopeGrant's.
+        var client = CreateClient();
+        var email = UniqueEmail("player-app-admin-scope");
+        var userId = await RegisterAndConfirmAsync(client, email);
+        await AssignAdminRoleAsync(userId);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        var authorize = await client.GetAsync(AuthorizationRequest(BffClient.User with { Scope = BffClient.Admin.Scope }).Path);
+
+        authorize.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await authorize.Content.ReadAsStringAsync()).Should()
+            .Contain($"error:{OpenIddictConstants.Errors.InvalidRequest}")
+            .And.Contain("This client application is not allowed to use the specified scope.");
     }
 
     [Test]
@@ -150,7 +256,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var response = await client.SendAsync(
             Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", adminToken, new { reason = "Griefing" }));
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     // ── a refresh re-checks the sign-in ──────────────────────────────────────────────────────────
@@ -178,7 +284,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var userId = await RegisterAndConfirmAsync(client, Email("kate"));
         await AssignAdminRoleAsync(userId);
-        var token = await CompleteAuthorizationCodeFlowAsync(client, Email("kate"), bff: BffClient.Admin);
+        var token = await AdminTokensAsync(client, Email("kate"));
         await RemoveAdminRoleAsync(userId);
 
         TestLog.Act("the admin app refreshes the session's token");
@@ -196,7 +302,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var client = CreateClient();
         await RegisterAsync(client, Email("bob"));
 
-        var loginResponse = await PostLoginAsync(client, Email("bob"), "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("bob"), Password);
 
         var page = await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.EmailNotConfirmed());
         page.Should().Contain("href=\"/register/sent\"", "the page offers to send the confirmation email again");
@@ -220,7 +326,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var userId = await RegisterAndConfirmAsync(client, Email("dave"));
         await BanAsync(userId);
 
-        var loginResponse = await PostLoginAsync(client, Email("dave"), "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("dave"), Password);
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Banned());
     }
@@ -237,7 +343,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
             await db.SaveChangesAsync();
         }
 
-        var loginResponse = await PostLoginAsync(client, Email("deact-login"), "Password123");
+        var loginResponse = await PostLoginAsync(client, Email("deact-login"), Password);
 
         await ShouldBeRejectedAsync(loginResponse, DomainErrors.Account.Deactivated());
     }

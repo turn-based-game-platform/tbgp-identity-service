@@ -12,7 +12,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 /// (<see cref="ClientsOptions"/>) at every start: a client that exists gets the redirect URI and the secret of the
 /// settings, so changing either is a change of the environment file and a restart. Each BFF is a confidential client
 /// using Authorization Code + PKCE; only the Admin BFF is permitted the admin scope (an admin signing in through the User
-/// BFF never gets admin rights — least privilege per client). Invoked from Program.cs after migrations are applied (not a
+/// BFF never gets admin rights — least privilege per client): the server refuses a scope its client is not permitted
+/// before any handler of this service runs. Invoked from Program.cs after migrations are applied (not a
 /// hosted service, to avoid racing schema creation).
 /// </summary>
 public static class OpenIddictClientSeeder
@@ -89,7 +90,9 @@ public static class OpenIddictClientSeeder
             ClientId = clientId,
             ClientSecret = settings.ClientSecret,
             ClientType = OpenIddictConstants.ClientTypes.Confidential,
-            ConsentType = OpenIddictConstants.ConsentTypes.Explicit,
+
+            // The platform's own apps: no page asks the player's consent to them, so it is implied.
+            ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
             DisplayName = clientId,
             RedirectUris = { new Uri(settings.RedirectUri, UriKind.Absolute) },
             PostLogoutRedirectUris = { new Uri(settings.PostLogoutRedirectUri, UriKind.Absolute) },

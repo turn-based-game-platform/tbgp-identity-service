@@ -6,6 +6,7 @@ using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.IdentityService.Api.Endpoints;
+using TurnBasedGame.IdentityService.Api.Operator;
 using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Commands.Register;
 using TurnBasedGame.IdentityService.Infrastructure;
@@ -38,6 +39,13 @@ try
     builder.Services.AddIdentityMessaging(builder.Configuration);
     builder.Services.AddIdentityOpenIddict();
 
+    // Where the sign-in here asks a browser without it to sign in: the sign-in page, which returns it where it was.
+    builder.Services.ConfigureApplicationCookie(cookie =>
+    {
+        cookie.LoginPath = PageLinks.Login;
+        cookie.ReturnUrlParameter = PageLinks.ReturnUrlParameter;
+    });
+
     // Shared Redis for read-through profile caching (IPlatformCache) + the eviction collector. Redis is only a
     // cache here: while it is down the reads go to the database and /ready reports it degraded.
     builder.Services.AddPlatformRedisCache(builder.Configuration);
@@ -45,7 +53,7 @@ try
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
     // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
-    builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
+    builder.Services.AddPlatformBehaviors();
 
     // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
     // override, if ever needed, goes here and nowhere else.
@@ -63,6 +71,13 @@ try
 
     var app = builder.Build();
 
+    // The operator's recovery of an account (--recover-account): the service's own code against its database, on the
+    // server; the web host never starts.
+    if (RecoverAccountCommandLine.IsAsked(args))
+    {
+        return await RecoverAccountCommandLine.RunAsync(args, app.Services, Console.In, Console.Out);
+    }
+
     app.UsePlatformRequestLogging();
 
     // The error middleware first, so a failure anywhere below (authentication, antiforgery, an endpoint)
@@ -72,10 +87,11 @@ try
     // Refuse an attempt over its limit before any work on it (authentication, anti-forgery, the endpoint).
     app.UseRateLimiter();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UsePlatformSwagger();
-    }
+    // The API document and the page that reads it, where the deployment publishes them (Diagnostics:ApiDocument).
+    app.MapPlatformOpenApi();
+
+    // The account pages' script (wwwroot): before authentication, since the pages that load it are open to anyone.
+    app.UseStaticFiles();
 
     app.UseAuthentication();
     app.UseAuthorization();
@@ -83,6 +99,9 @@ try
 
     app.MapAuthEndpoints();
     app.MapRegistrationEndpoints();
+    app.MapPasswordResetEndpoints();
+    app.MapAccountEndpoints();
+    app.MapSecurityEndpoints();
     app.MapIdentityEndpoints();
     app.MapEmailTemplateEndpoints();
     app.MapPlatformVersion("identity-service");
@@ -93,9 +112,13 @@ try
     // Seed BFF confidential clients after the schema exists.
     await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
 
-    // The roles, and the owner while the platform has none; production does not start without its owner.
+    // The roles, and the owner while the platform has none. A deployment — whatever its environment's name, the one that
+    // mounts its environment file — does not start without its owner; the local stack and the tests seed one when named.
     await OwnerSeeder.SeedAsync(
-        app.Services, app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value, app.Environment.IsProduction(), app.Logger);
+        app.Services,
+        app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value,
+        ownerRequired: File.Exists(EnvironmentFileExtensions.DefaultPath),
+        app.Logger);
 
     app.Run();
 }

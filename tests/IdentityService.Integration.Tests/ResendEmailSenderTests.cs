@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Testing;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -50,6 +51,86 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
         // The contract marks the subject required, but the provider's sending documentation lets a template's own
         // subject stand in for it; the subject is the template's, so an admin changes it with the template.
         body.ContainsKey("subject").Should().BeFalse();
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
+    }
+
+    [TestCase("password-reset", "resetUrl")]
+    [TestCase("password-reset-notice", "forgotPasswordUrl")]
+    [TestCase("email-change-confirmation", "confirmationUrl")]
+    [TestCase("passkey-addition", "confirmationUrl")]
+    [TestCase("passkey-removal", "confirmationUrl")]
+    public async Task AnAccountsEmail_ShouldReachTheProvider_ByItsTemplate_AsItsContractSays(string template, string variable)
+    {
+        TestLog.Arrange("a player's address");
+        var email = UniqueEmail(template);
+
+        TestLog.Act($"the service sends the email of the template {template}");
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+            await (template switch
+            {
+                "password-reset" => sender.SendPasswordResetAsync(email, Link),
+                "password-reset-notice" => sender.SendPasswordResetNoticeAsync(email, Link),
+                "email-change-confirmation" => sender.SendEmailChangeAsync(email, Link),
+                "passkey-addition" => sender.SendPasskeyAdditionAsync(email, Link),
+                _ => sender.SendPasskeyRemovalAsync(email, Link)
+            });
+        }
+
+        TestLog.Assert("the provider got one email by that template, its link in its one variable, as the contract says");
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["template"]!["id"]!.GetValue<string>().Should().Be(template);
+        body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal(variable);
+        body["template"]!["variables"]![variable]!.GetValue<string>().Should().Be(Link);
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
+    }
+
+    [Test]
+    public async Task TheEmailChangeNotice_ShouldReachTheProvider_NamingTheNewAddress_AndTheLinkGivingTheOldOneBack()
+    {
+        var email = UniqueEmail("email-change-notice");
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendEmailChangeNoticeAsync(email, "n•••@example.com", Link);
+        }
+
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["template"]!["id"]!.GetValue<string>().Should().Be("email-change-notice");
+        body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal("newEmail", "revertUrl");
+        body["template"]!["variables"]!["revertUrl"]!.GetValue<string>().Should().Be(Link);
+        body["subject"] = "the template's subject";
+        ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
+    }
+
+    [TestCase(AddressAttempt.Registration, "register a new account with this address")]
+    [TestCase(AddressAttempt.EmailChange, "change another account's email to this address")]
+    public async Task TheAddressAttemptNotice_ShouldReachTheProvider_NamingWhatWasTried_AsItsContractSays(AddressAttempt attempt, string tried)
+    {
+        TestLog.Arrange("an account's address");
+        var email = UniqueEmail("address-attempt");
+
+        TestLog.Act($"the service tells the address someone tried it: {attempt}");
+        using (var scope = Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAddressAttemptNoticeAsync(email, attempt, Link);
+        }
+
+        TestLog.Assert("the provider got one email by its template: what was tried, as the template's sentence takes it, and the reset page");
+        var request = EmailProvider.Requests.Select(exchange => exchange.Request)
+            .Single(message => message.Path == "/emails" && message.Body?.Contains(email) == true);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        body["template"]!["id"]!.GetValue<string>().Should().Be("address-attempt-notice");
+        body["template"]!["variables"]!.AsObject().Select(pair => pair.Key).Should().Equal("attempt", "forgotPasswordUrl");
+        body["template"]!["variables"]!["attempt"]!.GetValue<string>().Should().Be(tried);
+        body["template"]!["variables"]!["forgotPasswordUrl"]!.GetValue<string>().Should().Be(Link);
         body["subject"] = "the template's subject";
         ResendContract.CheckRequest("emails/send", JsonSerializer.SerializeToElement(body)).ShouldBeNone();
     }
@@ -115,7 +196,14 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     [TestCase("Resend:ApiUrl", "http://email.example", "Resend:ApiUrl must be an https address")]
     [TestCase("Resend:ApiKey", "", "Resend:ApiKey is required")]
     [TestCase("Resend:SenderEmail", "not-an-address", "Resend:SenderEmail must be an email address")]
-    [TestCase("Resend:ConfirmationTemplateId", "", "Resend:ConfirmationTemplateId is required")]
+    [TestCase("Resend:Templates:Confirmation", "", "Resend:Templates:Confirmation is required")]
+    [TestCase("Resend:Templates:PasswordReset", "", "Resend:Templates:PasswordReset is required")]
+    [TestCase("Resend:Templates:PasswordResetNotice", "", "Resend:Templates:PasswordResetNotice is required")]
+    [TestCase("Resend:Templates:EmailChange", "", "Resend:Templates:EmailChange is required")]
+    [TestCase("Resend:Templates:EmailChangeNotice", "", "Resend:Templates:EmailChangeNotice is required")]
+    [TestCase("Resend:Templates:PasskeyAddition", "", "Resend:Templates:PasskeyAddition is required")]
+    [TestCase("Resend:Templates:PasskeyRemoval", "", "Resend:Templates:PasskeyRemoval is required")]
+    [TestCase("Resend:Templates:AddressAttemptNotice", "", "Resend:Templates:AddressAttemptNotice is required")]
     public void AnInvalidProviderSetting_ShouldStopTheStart_NamingItsKey(string key, string value, string named)
     {
         using var service = Factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));

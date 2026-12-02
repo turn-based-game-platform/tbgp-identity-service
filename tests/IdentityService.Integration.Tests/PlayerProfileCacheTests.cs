@@ -128,6 +128,11 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default)
             => Task.FromResult(false);
 
+        public Task HoldNicknameAsync(string nickname, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<List<PlayerProfile>> GetPublicByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
             => Task.FromResult(ids.Contains(profile.Id) ? new List<PlayerProfile> { profile } : []);
 
@@ -145,7 +150,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
             => Task.FromResult(AccountRole.Player);
 
-        public Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct = default)
+        public Task<Result<Registration>> RegisterAsync(string email, string password, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
@@ -160,10 +165,51 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
+        public Task<Result<Guid>> ValidateLoginAsync(string email, string password, string network, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<RegisteredAccount?> FindAccountAsync(string email, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<string> GeneratePasswordResetTokenAsync(Guid userId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> IsPasswordResetTokenValidAsync(Guid userId, string token, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> ResetPasswordAsync(Guid userId, string token, string newPassword, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> ChangePasswordAsync(
+            Guid userId, string currentPassword, string newPassword, string network, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> CheckPasswordAsync(Guid userId, string password, string network, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> IsEmailChangeTokenValidAsync(Guid userId, string newEmail, string token, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> ChangeEmailAsync(Guid userId, string newEmail, string token, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task RecoverAsync(Guid userId, string newEmail, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> RevertEmailAsync(
+            Guid userId, string previousEmail, string newPassword, IReadOnlyCollection<string> keptPasskeyIds, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task RevokeTokensAsync(Guid userId, CancellationToken ct = default)
             => throw new NotSupportedException();
     }
 }

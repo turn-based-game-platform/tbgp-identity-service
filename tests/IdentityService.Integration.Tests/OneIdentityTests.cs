@@ -48,7 +48,7 @@ public sealed class OneIdentityTests : IdentityIntegrationTestBase
         var ban = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", adminToken, new { reason }));
 
         TestLog.Assert("the ban's event names the account — the subject the hub knows the player by");
-        ban.StatusCode.Should().Be(HttpStatusCode.OK, await ban.Content.ReadAsStringAsync());
+        ban.StatusCode.Should().Be(HttpStatusCode.NoContent, await ban.Content.ReadAsStringAsync());
         (await BanEventAsync(reason)).PlayerId.Should().Be(SubjectOf(playerToken));
     }
 

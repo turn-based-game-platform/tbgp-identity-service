@@ -29,16 +29,16 @@ Clean Architecture / DDD / CQRS — four layers:
 | **Domain** | `TurnBasedGame.IdentityService.Domain` | `PlayerProfile` aggregate, domain errors, repository interfaces |
 | **Application** | `TurnBasedGame.IdentityService.Application` | Commands, Queries, DTOs, FluentValidation validators, MediatR pipeline |
 | **Infrastructure** | `TurnBasedGame.IdentityService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations |
-| **Api** | `TurnBasedGame.IdentityService.Api` | Minimal API endpoints, Serilog, Swagger, health checks |
+| **Api** | `TurnBasedGame.IdentityService.Api` | Minimal API endpoints and the account pages, Serilog, the API document, health checks |
 
 ## Settings
 
-`appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name,
-the token and link lifetimes, the lockout, the attempt limits, how long a call waits for the email provider, the
-console log — and is the same everywhere. A
-deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like
-`appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment
-variables. A missing or invalid value stops the start, naming the key.
+`appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name
+and its jobs' schedules, the token and link lifetimes, the password lockout, the attempt limits, how long a call waits for
+the email provider, the console log — and is the same everywhere. A deployment's environment comes from its environment
+file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it when it exists,
+whatever the environment's name; the local stack gives the same keys as environment variables. A missing or invalid value
+stops the start, naming the key.
 
 | Key | What |
 |---|---|
@@ -52,11 +52,13 @@ variables. A missing or invalid value stops the start, naming the key.
 | `DataProtection:Certificate`, `DataProtection:CertificateKey` | The certificate the Data Protection keys are encrypted under in the database, and its RSA private key — PEM |
 | `Clients:UserBff:RedirectUri`, `Clients:UserBff:PostLogoutRedirectUri`, `Clients:UserBff:ClientSecret`, `Clients:AdminBff:RedirectUri`, `Clients:AdminBff:PostLogoutRedirectUri`, `Clients:AdminBff:ClientSecret` | The BFFs' clients — the return address of their sign-in, the return address once their sign-out ended the sign-in here, and their secret: the values each BFF reads too |
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
-| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail`, `Resend:ConfirmationTemplateId` | The email provider's key, the sender (the name may be empty) and the confirmation template |
+| `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail` | The email provider's key and the sender (the name may be empty); the templates the emails are made of are the service's own setting (`Resend:Templates` in `appsettings.json`, their aliases) |
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
-| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in Production until then |
-| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
-| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
+| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in a deployment (where its environment file is) until then; a password outside the rule (below) stops the start |
+| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — the logs go to Seq where the deployment names it |
+| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress`, and for the client's own address, by whose network the attempt limits and the password lockout count |
+| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/swagger`), anonymous; off without the key |
+| `Diagnostics:StackTraces` | `true` puts an exception's stack into its error answer — a developer's setting; off without the key |
 
 ## Endpoints
 
@@ -64,12 +66,23 @@ variables. A missing or invalid value stops the start, naming the key.
 
 | Method | Route | Access |
 |---|---|---|
-| `GET`/`POST` | `/register` | Anonymous (page; POST limited per address) |
+| `GET`/`POST` | `/register` | Anonymous (page; POST limited per client network) |
 | `GET` | `/register/sent` | Anonymous (page: "check your email" + send again) |
 | `POST` | `/resend-confirmation` | Anonymous (form; the same answer for any address) |
 | `GET` | `/confirm-email?userId=&token=&returnUrl=` | Anonymous (the emailed link) |
 | `GET` | `/login` | Anonymous (renders login form) |
-| `POST` | `/login` | Anonymous (sets login cookie; limited per address; lockout) |
+| `POST` | `/login` | Anonymous (sets login cookie; limited per client network; the lockout of the account and the network) |
+| `GET`/`POST` | `/account/password` | Signed in here (page: the sign-in cookie, never an app's token; POST limited with the sign-in; the lockout of the account and the network) |
+| `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST limited with the sign-in; the lockout of the account and the network) |
+| `GET`/`POST` | `/account/email/confirm?email=&token=` | Signed in here, to the link's account (the emailed link: the button changes the address; POST limited with the sign-in) |
+| `GET` | `/account/security` | Signed in here (page: the account's passkeys) |
+| `POST` | `/account/security/passkeys/ask-to-add`, `/ask-to-remove` | Signed in here (an emailed link to the account's address; limited with `/register`) |
+| `GET`/`POST` | `/account/security/passkeys/add?token=`, `/remove?id=&token=` | Signed in here, to the link's account (the emailed links' pages; limited with the sign-in) |
+| `POST` | `/account/security/passkeys/creation-options` | Signed in here (a new key's options for the add page's script) |
+| `GET`/`POST` | `/forgot-password` | Anonymous (page; the same answer for any address; POST limited with `/register`) |
+| `GET` | `/forgot-password/sent` | Anonymous (page: "check your email") |
+| `GET`/`POST` | `/reset-password?userId=&token=&returnUrl=` | Anonymous (the emailed link: a new password; POST limited with the sign-in) |
+| `GET`/`POST` | `/restore-email?id=&token=` | Anonymous (the e-mail change notice's link: a new password gives the previous address back; POST limited with the sign-in) |
 | `GET` | `/connect/authorize` | OpenIddict (PKCE) |
 | `POST` | `/connect/token` | OpenIddict (code/refresh exchange) |
 | `POST` | `/connect/revoke` | OpenIddict (RFC 7009) |
@@ -104,6 +117,16 @@ variables. A missing or invalid value stops the start, naming the key.
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
+- **The password lockout locks the pair of an account and a client network,** never the account: a client network is an
+  IPv4 address or an IPv6 /64, so a stranger's guesses lock the stranger's network out, not the account's owner on
+  another. Five wrong passwords in a row lock the pair for five minutes, each next lock twice as long, at most a day; a
+  locked pair is answered as a wrong password; the sign-in, the password change and the e-mail change count alike, and a
+  passkey's sign-in is not locked. A reset, an e-mail address given back and the operator's recovery lift every lock of the
+  account; the scheduler forgets a pair a day after its last wrong password. The attempt limits count a client by the same
+  network.
+- **The API document** names every answer — the success's type and each refusal as the platform's problem — and the rules
+  of the fields a request body carries; it leaves the account pages out (forms, not the API) and is published where the
+  deployment says so (`Diagnostics:ApiDocument`). A success with nothing to say is 204.
 - **Request bodies:** at most 64 KB on any route; the avatar's upload takes its picture and form, an email template
   256 KB; a larger body is a 413 as it is read.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks
@@ -113,10 +136,38 @@ variables. A missing or invalid value stops the start, naming the key.
   one size: at the current version (`v`, from the profile's `avatarVersion`) cached by the browser for good
   (`immutable`), otherwise checked each time.
 - **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /accounts/me`, admin via `/admin/accounts/{id}/deactivate` + `/admin/accounts/{id}/reactivate`; a global query filter hides deactivated profiles.
-- **Registration and sign-in are pages of this service,** so a password never passes through an app.
+- **Registration, sign-in and the password change are pages of this service,** so a password never passes through an
+  app. The sign-in here lives 30 minutes without use (`Auth:SignInLifetime`) and is checked against the account's
+  security stamp at every use. A player signed in here changes the password on `/account/password` — the current one
+  asked, the new one by the rule and not the current one; the change ends every other sign-in of the account at once:
+  this service's own (the stamp), the apps' (their tokens revoked, and `identity-service.account-credentials-changed`
+  ends their sessions and hub connections), while the browser that made it stays signed in. A forgotten password is
+  reset by an emailed link (`/forgot-password`): one answer for any address, a link living an hour
+  (`Auth:PasswordResetTokenLifetime`) and working once; the reset ends every sign-in the same way, lifts every lock and
+  tells the account by a second email. An address another account holds says nothing of itself: a registration with it
+  is answered as any registration, an e-mail change to it as to a free address, and the account holding it gets an
+  email that someone tried, with the way to sign in or set a new password — at most one every half hour
+  (`Auth:AddressAttemptEmailCooldown`). The e-mail address changes on `/account/email`: the current password asked, a
+  link goes to the new address — another account's address gets no link, one link per account in
+  half an hour (`Auth:EmailChangeEmailCooldown`) — and the address changes when the link's page is confirmed, signed in
+  to the same account; the change ends every other sign-in the same way and tells the previous address, the new one
+  masked, with a link giving it back if the change was not its owner's: a week (`Auth:EmailRevertLifetime`), once, no
+  sign-in asked — its page sets a new password, makes the previous address the account's again, ends every sign-in and
+  removes the passkeys added since the change; each change has a link of its own, and using one stops those of the later
+  changes. An account's name is its id, never its address, so the address lives in one place. Passkeys (ASP.NET Core
+  Identity's own WebAuthn) are kept on `/account/security`, at most 20: adding and removing one are each confirmed by a
+  link emailed to the account's address, working signed in to the same account; the device makes a findable key, the
+  person verified, no attestation asked, and the raw registration is not kept; removing a key ends the account's other
+  sign-ins. Whoever lost both the mailbox and the password gets the account back from the operator: the service's
+  program run with `--recover-account <account id>` on the server asks the new address on its console, makes it the
+  account's, ends every sign-in, removes the passkeys and sends a link setting a new password there — no route does it.
 - **Email confirmation gates login:** register → unconfirmed → the emailed link opens `/confirm-email` → login; a resend kills the earlier links, at most one email per cooldown. The email goes through Resend's API at `Resend:ApiUrl` in every environment — Resend in production, its stub everywhere else (`stubs/resend`: WireMock mappings and a pinned copy of Resend's OpenAPI document, which the tests check the stub's answers against).
 - **The owner and the admins:** two roles, admin rights being either; the one owner is seeded from configuration, and only the owner makes and unmakes admins. An account whose e-mail is not confirmed does not exist for players.
-- **Display names:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case.
+- **Nicknames:** 3 to 50 Latin letters, digits, `_`, `-`, `.`, unique whatever the case; beside it an optional display
+  name of the player's own — any language, at most 64 characters, not unique.
+- **Passwords:** 16 to 100 characters, any of them — no rule of composition — and not an obvious one: not made mostly
+  of runs (one character repeated, a sequence, a stretch of a keyboard row), not holding the nickname or the e-mail
+  address's name. The registration, password and reset pages suggest a random one (their one script, `/account.js`).
 - **Access tokens live 5 minutes,** so a ban or a revoked role reaches the services within minutes; expired token entries are pruned hourly on the platform scheduler.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.

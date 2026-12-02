@@ -77,16 +77,16 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var playerId = await RegisterAndConfirmAsync(playerClient, email);
 
         TestLog.Act("the owner grants the admin role");
-        (await OwnerActionAsync(ownerToken, playerId, "grant-admin")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await OwnerActionAsync(ownerToken, playerId, "grant-admin")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Assert("the badge shows at once, the admin app grants the admin scope, the grant is logged");
         (await ProfileAsync(ownerToken, playerId)).GetProperty("isAdmin").GetBoolean().Should().BeTrue();
-        var adminSession = await CompleteAuthorizationCodeFlowAsync(playerClient, email, bff: BffClient.Admin);
+        var adminSession = await AdminTokensAsync(playerClient, email);
         DecodeJwtScopes(adminSession.access_token).Should().Contain(PlatformAdminRequirement.RequiredScope);
         BusinessLine("AdminRoleGranted", playerId).Should().NotBeNull();
 
         TestLog.Act("the owner takes the role back");
-        (await OwnerActionAsync(ownerToken, playerId, "revoke-admin")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await OwnerActionAsync(ownerToken, playerId, "revoke-admin")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Assert("the badge goes at once, the admin session's refresh is refused, both are logged");
         (await ProfileAsync(ownerToken, playerId)).GetProperty("isAdmin").GetBoolean().Should().BeFalse();
@@ -111,8 +111,7 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var revoke = await OwnerActionAsync(adminToken, adminId, "revoke-admin");
 
         TestLog.Assert("both refused — managing the admins is the owner's");
-        grant.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        revoke.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await new[] { grant, revoke }.ShouldAllBeProblemsAsync(HttpStatusCode.Forbidden, "General.Forbidden");
     }
 
     [Test]
@@ -144,7 +143,7 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var ownerId = (await MeAsync(ownerToken)).GetProperty("id").GetGuid();
         var (_, bannedId) = await PlayerAsync("banned-not-promoted");
         (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{bannedId}/ban", new { reason = "spam" }))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Act("the owner deactivates their own account, changes their own rights, makes the banned player an admin");
         var deactivate = await SendAsync(ownerToken, HttpMethod.Delete, "/accounts/me");
@@ -158,6 +157,26 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task TheOwner_ShouldNotMakeAnUnconfirmedAccountAnAdmin()
+    {
+        TestLog.Arrange("the owner, and an account whose e-mail is not confirmed yet");
+        var ownerToken = await OwnerTokenAsync();
+        var email = UniqueEmail("unconfirmed-not-promoted");
+        (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Guid accountId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            accountId = (await scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>().FindByEmailAsync(email))!.Id;
+        }
+
+        TestLog.Act("the owner makes it an admin");
+        var grant = await OwnerActionAsync(ownerToken, accountId, "grant-admin");
+
+        TestLog.Assert("refused: admin rights are only a confirmed, active account's");
+        await grant.ShouldBeProblemAsync(HttpStatusCode.Conflict, "Roles.NotEligible");
+    }
+
+    [Test]
     public async Task TheAccountActions_ShouldBeLogged_WithTheirTarget_AndNeverTheBanReason()
     {
         TestLog.Arrange("a player, and the owner acting as an admin");
@@ -166,10 +185,10 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var reason = $"reason-{Guid.NewGuid():N}";
 
         TestLog.Act("ban, unban, deactivate and reactivate the player; another player deactivates their own account");
-        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/ban", new { reason })).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/unban")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/deactivate")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/reactivate")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/ban", new { reason })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/unban")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/deactivate")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await SendAsync(ownerToken, HttpMethod.Post, $"/admin/accounts/{playerId}/reactivate")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         var (leaverToken, leaverId) = await PlayerAsync("leaver");
         (await SendAsync(leaverToken, HttpMethod.Delete, "/accounts/me")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
@@ -188,7 +207,7 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
     }
 
     private static OwnerOptions OwnerOptions(string email) =>
-        new() { Email = email, Password = OwnerPassword, Nickname = OwnerNickname };
+        new() { Email = email, Password = Password, Nickname = OwnerNickname };
 
     /// <summary>A confirmed player signed in through the player app: their token and id.</summary>
     private async Task<(string Token, Guid Id)> PlayerAsync(string prefix)
@@ -206,8 +225,8 @@ public sealed class OwnerAndAdminsTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var email = UniqueEmail(prefix);
         var id = await RegisterAndConfirmAsync(client, email);
-        (await OwnerActionAsync(ownerToken, id, "grant-admin")).StatusCode.Should().Be(HttpStatusCode.OK);
-        var token = await CompleteAuthorizationCodeFlowAsync(client, email, bff: BffClient.Admin);
+        (await OwnerActionAsync(ownerToken, id, "grant-admin")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var token = await AdminTokensAsync(client, email);
         return (token.access_token, id);
     }
 

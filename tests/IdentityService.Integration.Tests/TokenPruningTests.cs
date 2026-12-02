@@ -19,7 +19,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 /// <summary>
 /// OpenIddict keeps an entry for every token it issues and never deletes one itself: its Quartz job, run by the
 /// platform scheduler in this service, removes the entries that can no longer be used and are older than 14 days, and
-/// keeps the live ones — reading only the old entries, by the creation-date indexes.
+/// keeps the live ones — reading only the old entries, by the creation-date indexes. The revocation of one account's
+/// tokens — what a changed password, a reset, a changed or given back address, a removed key and a recovery do, in the
+/// command's transaction — reads only that account's entries too.
 /// </summary>
 [TestFixture]
 public sealed class TokenPruningTests : IdentityIntegrationTestBase
@@ -82,6 +84,67 @@ public sealed class TokenPruningTests : IdentityIntegrationTestBase
         TestLog.Assert("each pruning query reads its table by the creation-date index");
         await AssertReadByIndexAsync(db, tokenCommands, tokens, TokenPruningIndexes.Tokens);
         await AssertReadByIndexAsync(db, authorizationCommands, authorizations, TokenPruningIndexes.Authorizations);
+    }
+
+    [Test]
+    public async Task TheRevocationOfAnAccountsTokens_ShouldReadThemByAnIndex_NotTheWholeTable()
+    {
+        // The SQL is OpenIddict's own, recorded as EF Core sends it.
+        TestLog.Arrange("two weeks of the tokens of many accounts signed in to both apps, with fresh statistics");
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var subject = await SeedTwoWeeksOfSessionsAsync(db);
+        var tokens = Table<OpenIddictEntityFrameworkCoreToken<Guid>>(db);
+        var subjectColumn = db.Model.FindEntityType(typeof(OpenIddictEntityFrameworkCoreToken<Guid>))!
+            .FindProperty(nameof(OpenIddictEntityFrameworkCoreToken<Guid>.Subject))!.GetColumnName();
+        await AnalyzeAsync(db, tokens.Name);
+
+        TestLog.Act("one account's tokens are revoked as a changed password revokes them, the commands recorded");
+        var commands = await RecordCommandsAsync(services =>
+            services.GetRequiredService<IOpenIddictTokenManager>().RevokeBySubjectAsync(subject).AsTask());
+
+        TestLog.Assert("the revocation reads the tokens by an index");
+        var revoking = commands.Where(c => c.CommandText.Contains(tokens.Name) && c.CommandText.Contains(subjectColumn)).ToList();
+        revoking.Should().NotBeEmpty($"OpenIddict revokes by {subjectColumn}");
+        foreach (var command in revoking)
+        {
+            var plan = await ExplainAsync(db, command);
+            plan.Should().NotContain("Seq Scan", $"an account's revocation should not read every token:\n{command.CommandText}\n{plan}");
+        }
+    }
+
+    /// <summary>
+    /// The token entries of two weeks of sign-ins — many accounts, each signed in to one of the platform's two apps, its
+    /// access tokens and refresh tokens, most of them redeemed or expired by now — what a revocation meets; returns one
+    /// account's subject.
+    /// </summary>
+    private static async Task<string> SeedTwoWeeksOfSessionsAsync(IdentityDbContext db)
+    {
+        const int accounts = 800;
+        const int tokensEach = 10;
+        var applications = await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>().ToListAsync();
+        applications.Should().NotBeEmpty("the service seeds the apps' clients at its start");
+        string[] statuses = [OpenIddictConstants.Statuses.Redeemed, OpenIddictConstants.Statuses.Valid, OpenIddictConstants.Statuses.Revoked];
+        string[] types = [OpenIddictConstants.TokenTypeHints.AccessToken, OpenIddictConstants.TokenTypeHints.RefreshToken];
+        var now = DateTime.UtcNow;
+        var subjects = Enumerable.Range(0, accounts).Select(_ => Guid.NewGuid().ToString()).ToList();
+
+        for (var i = 0; i < accounts * tokensEach; i++)
+        {
+            var created = now - Kept * i / (accounts * tokensEach);
+            db.Add(new OpenIddictEntityFrameworkCoreToken<Guid>
+            {
+                Application = applications[i % applications.Count],
+                CreationDate = created,
+                ExpirationDate = created.AddDays(14),
+                Status = statuses[i % statuses.Length],
+                Subject = subjects[i % accounts],
+                Type = types[i % types.Length]
+            });
+        }
+
+        await db.SaveChangesAsync();
+        return subjects[0];
     }
 
     private async Task<string> CreateTokenAsync(DateTimeOffset created, DateTimeOffset expires)

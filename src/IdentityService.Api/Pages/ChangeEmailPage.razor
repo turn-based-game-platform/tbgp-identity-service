@@ -1,0 +1,48 @@
+@using TurnBasedGame.IdentityService.Domain.Entities
+
+<AuthLayout Title="Change your email address">
+    @if (Sent)
+    {
+        <p class="notice" role="status">We sent a link to the new address. Open it signed in to this account, and the address changes; until then nothing does.</p>
+    }
+    @if (Changed)
+    {
+        <p class="notice" role="status">Your email address is changed: your account signs in with it from now on. Wherever else it was signed in, it signs in again.</p>
+    }
+    @if (Errors.Count > 0)
+    {
+        <ul class="alert" role="alert">
+            @foreach (var error in Errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    }
+    <p>Your account signs in with <strong>@CurrentEmail</strong>.</p>
+    <form method="post" action="@PageLinks.ChangeEmail">
+        <AntiforgeryToken />
+        <label for="new-email">New email address</label>
+        <input id="new-email" type="email" name="newEmail" required maxlength="@EmailAddresses.MaxLength" autocomplete="email" />
+        <label for="current-password">Current password</label>
+        <input id="current-password" type="password" name="currentPassword" required autocomplete="current-password" />
+        <button type="submit">Send the link</button>
+    </form>
+    <p><a href="@AppUrl">Back to the app</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>The address the account signs in with now — the signed-in person's own.</summary>
+    [Parameter, EditorRequired] public string CurrentEmail { get; set; } = string.Empty;
+
+    /// <summary>The link to a new address has just been asked for.</summary>
+    [Parameter] public bool Sent { get; set; }
+
+    /// <summary>The address has just been changed.</summary>
+    [Parameter] public bool Changed { get; set; }
+
+    /// <summary>What was wrong with the last submission. A password is never sent back.</summary>
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+
+    /// <summary>The player app, where the page leads back to.</summary>
+    [Parameter, EditorRequired] public string AppUrl { get; set; } = string.Empty;
+}

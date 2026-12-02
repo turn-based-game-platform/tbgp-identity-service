@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
@@ -22,7 +23,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 public sealed class AuthorizationRequestHandler(
     UserManager<IdentityUser<Guid>> userManager,
     IPlayerProfileRepository profiles,
-    ISender sender)
+    ISender sender,
+    TimeProvider clock)
     : IOpenIddictServerHandler<OpenIddictServerEvents.HandleAuthorizationRequestContext>
 {
     public async ValueTask HandleAsync(OpenIddictServerEvents.HandleAuthorizationRequestContext context)
@@ -39,19 +41,28 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        var authResult = await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-        var user = authResult?.Principal is null ? null : await userManager.GetUserAsync(authResult.Principal);
-        if (user is null)
+        var signIn = (await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme))?.Principal;
+        var user = signIn is null ? null : await userManager.GetUserAsync(signIn);
+
+        // A sign-in the app asks to be made anew — prompt=login, or one older than max_age (OpenID Connect Core 3.1.2.1)
+        // — counts as none: OpenIddict checks the values, this applies them.
+        if (signIn is null || user is null || AsksForANewSignIn(context.Request, signIn, clock.GetUtcNow()))
         {
-            // Not authenticated: redirect to the login page, preserving the original
-            // authorize request so the user returns here after signing in. Rejecting
-            // with LoginRequired would instead bounce straight back to the client's
-            // redirect_uri with an error, which is not the interactive login flow.
-            // The return address is a local path: the pages follow nothing else (no open redirect).
-            var request = httpContext.Request;
-            var returnUrl = $"{request.PathBase}{request.Path}{request.QueryString}";
-            var loginUrl = $"{request.Scheme}://{request.Host}{request.PathBase}/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
-            httpContext.Response.Redirect(loginUrl);
+            if (context.Request.HasPromptValue(OpenIddictConstants.PromptValues.None))
+            {
+                // The app asked to show no page (OpenID Connect Core 3.1.2.6): without a sign-in that does, it is told so.
+                context.Reject(
+                    error: OpenIddictConstants.Errors.LoginRequired,
+                    description: "The user is not signed in.");
+                return;
+            }
+
+            // The cookie's own challenge leads to the sign-in page, which returns to this authorize request (a local path
+            // — the pages follow nothing else); rejecting with LoginRequired would bounce straight back to the app with an
+            // error, which is not the interactive sign-in.
+            await httpContext.ChallengeAsync(
+                IdentityConstants.ApplicationScheme,
+                new AuthenticationProperties { RedirectUri = ReturnAfterSignIn(httpContext.Request, context.Request) });
             context.HandleRequest();
             return;
         }
@@ -86,21 +97,57 @@ public sealed class AuthorizationRequestHandler(
         var roles = await userManager.GetRolesAsync(user);
         await sender.Send(new SyncAdminBadgeCommand(user.Id, AccountRoles.RoleOf(roles).HoldsAdminRights()));
 
-        // Granted = requested ∩ allowed for the client (OpenIddict has checked it) ∩ allowed for the account.
+        // Granted = requested ∩ allowed for the client (OpenIddict has checked it) ∩ allowed for the account and its sign-in.
         var requested = context.Request.GetScopes();
-        var notAllowed = ScopeGrant.NotAllowed(requested, roles);
+        var notAllowed = ScopeGrant.NotAllowed(requested, roles, SignInClaims.MethodOf(signIn));
         if (notAllowed.Count > 0)
         {
             context.Reject(
                 error: OpenIddictConstants.Errors.AccessDenied,
-                description: $"This account may not be granted {string.Join(' ', notAllowed)}.");
+                description: $"This sign-in may not be granted {string.Join(' ', notAllowed)}: it takes admin rights and a passkey.");
             return;
         }
 
-        context.SignIn(CreatePrincipal(user, requested));
+        context.SignIn(CreatePrincipal(user, requested, signIn));
     }
 
-    private static ClaimsPrincipal CreatePrincipal(IdentityUser<Guid> user, IEnumerable<string> scopes)
+    /// <summary>
+    /// Whether the app asks for a sign-in made anew — <c>prompt=login</c> — or for one younger than <c>max_age</c>
+    /// seconds, which a sign-in that does not say when it was made is not.
+    /// </summary>
+    private static bool AsksForANewSignIn(OpenIddictRequest request, ClaimsPrincipal signIn, DateTimeOffset now) =>
+        request.HasPromptValue(OpenIddictConstants.PromptValues.Login)
+        || request.MaxAge is { } maxAge
+            && (SignInClaims.TimeOf(signIn) is not { } signedInAt || now - signedInAt > TimeSpan.FromSeconds(maxAge));
+
+    /// <summary>
+    /// Where the sign-in page returns: this authorize request — without <c>login</c> in its prompt when it has one, or the
+    /// sign-in it asked for would be asked for once more; otherwise as it came (the challenge's own default, null).
+    /// </summary>
+    private static string? ReturnAfterSignIn(HttpRequest http, OpenIddictRequest request)
+    {
+        if (!request.HasPromptValue(OpenIddictConstants.PromptValues.Login))
+        {
+            return null;
+        }
+
+        var parameters = (http.HasFormContentType ? http.Form.AsEnumerable() : http.Query.AsEnumerable())
+            .Where(parameter => parameter.Key != OpenIddictConstants.Parameters.Prompt)
+            .ToList();
+        var prompt = string.Join(' ', request.GetPromptValues().Remove(OpenIddictConstants.PromptValues.Login));
+        if (prompt.Length > 0)
+        {
+            parameters.Add(new(OpenIddictConstants.Parameters.Prompt, prompt));
+        }
+
+        return http.PathBase + http.Path + QueryString.Create(parameters);
+    }
+
+    /// <summary>
+    /// The principal of the code, and so of the tokens: the account, its scopes, and how and when it signed in here
+    /// (<see cref="SignInClaims"/>) — kept through every refresh, which restores this principal from the refresh token.
+    /// </summary>
+    private static ClaimsPrincipal CreatePrincipal(IdentityUser<Guid> user, IEnumerable<string> scopes, ClaimsPrincipal signIn)
     {
         var identity = new ClaimsIdentity(
             authenticationType: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
@@ -108,8 +155,14 @@ public sealed class AuthorizationRequestHandler(
             roleType: OpenIddictConstants.Claims.Role);
 
         identity.SetClaim(OpenIddictConstants.Claims.Subject, user.Id.ToString());
-        identity.SetClaim(OpenIddictConstants.Claims.Name, user.UserName ?? user.Email ?? user.Id.ToString());
+        // The account's name is its id; the apps show its address.
+        identity.SetClaim(OpenIddictConstants.Claims.Name, user.Email ?? user.Id.ToString());
         identity.SetClaim(OpenIddictConstants.Claims.Email, user.Email ?? string.Empty);
+
+        // How and when the sign-in here was made — the identity token's, where OpenID Connect defines them (OpenIddict writes
+        // amr there as the array it must be); the code and the refresh token keep the whole principal.
+        identity.SetClaim(OpenIddictConstants.Claims.AuthenticationMethodReference, SignInClaims.MethodOf(signIn));
+        identity.SetClaim(OpenIddictConstants.Claims.AuthenticationTime, SignInClaims.TimeOf(signIn)?.ToUnixTimeSeconds());
 
         // SetScopes (not a raw "scope" claim) so OpenIddict tracks offline_access and
         // issues a refresh token.
@@ -119,6 +172,8 @@ public sealed class AuthorizationRequestHandler(
         {
             OpenIddictConstants.Claims.Name or OpenIddictConstants.Claims.Email
                 => [OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken],
+            OpenIddictConstants.Claims.AuthenticationMethodReference or OpenIddictConstants.Claims.AuthenticationTime
+                => [OpenIddictConstants.Destinations.IdentityToken],
             _ => [OpenIddictConstants.Destinations.AccessToken]
         });
 

@@ -20,7 +20,7 @@ public sealed class EndSessionTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var email = UniqueEmail("end-session");
         await RegisterAndConfirmAsync(client, email);
-        (await PostLoginAsync(client, email, "Password123")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await PostLoginAsync(client, email, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
 
         TestLog.Act("the player app's BFF sends the browser to end the sign-in");
         var response = await client.GetAsync(EndSession(BffClient.User.PostLogoutRedirectUri, "state-1"));

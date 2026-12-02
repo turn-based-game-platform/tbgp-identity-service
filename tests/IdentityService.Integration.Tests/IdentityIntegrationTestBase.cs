@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.AspNetCore.Builder;
@@ -15,6 +16,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Platform.Shared.Contracts;
 using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
@@ -35,6 +37,9 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 public abstract class IdentityIntegrationTestBase
 {
     private const string ClientSecret = "dev-secret-change-me";
+
+    /// <summary>The password of every account a test makes, the run's owner's too — as long as the rule asks.</summary>
+    protected const string Password = "a-test-passphrase";
 
     /// <summary>The run's key that signs the tokens (an RSA private key in PEM).</summary>
     protected static readonly string SigningKey = NewRsaKey();
@@ -99,7 +104,7 @@ public abstract class IdentityIntegrationTestBase
                 // Where a sign-in without a return address lands (the player app), and this service's own public address —
                 // the test server's, local and plain http: the deployment's environment.
                 builder.UseSetting("Auth:DefaultReturnUrl", "http://localhost:5200/");
-                builder.UseSetting("Auth:PublicAddress", "http://localhost");
+                builder.UseSetting("Auth:PublicAddress", Origin);
 
                 // The keys of the tokens, made for this run in memory.
                 builder.UseSetting("Auth:Keys:Signing", SigningKey);
@@ -117,7 +122,6 @@ public abstract class IdentityIntegrationTestBase
                 builder.UseSetting("Resend:ApiKey", ResendStub.ApiKey);
                 builder.UseSetting("Resend:SenderName", "Platform");
                 builder.UseSetting("Resend:SenderEmail", "noreply@stub.invalid");
-                builder.UseSetting("Resend:ConfirmationTemplateId", "email-confirmation");
 
                 // The BFFs' clients, as the environment names them (the BFFs read the same values).
                 builder.UseSetting("Clients:UserBff:RedirectUri", BffClient.User.RedirectUri);
@@ -135,6 +139,9 @@ public abstract class IdentityIntegrationTestBase
 
                 builder.ConfigureTestServices(services =>
                 {
+                    // A test server has no connection: every request comes from the loopback, as a local client's would,
+                    // unless a test names an address of its own (the filter added second runs after the first).
+                    services.AddPlatformTestRemoteAddress(IPAddress.Loopback);
                     services.AddSingleton<IStartupFilter, ClientAddressFromHeader>();
                     ConfigureTestServices(services);
                 });
@@ -176,24 +183,66 @@ public abstract class IdentityIntegrationTestBase
     // The run's owner. The fixtures share one database, which holds one owner: every fixture that needs the owner names
     // this one (ConfigureTheRunsOwner) — the first of them to start seeds it, the others find it there.
     protected static readonly string OwnerEmail = UniqueEmail("owner");
-    protected const string OwnerPassword = "Password123";
     protected const string OwnerNickname = "platform-owner";
 
     /// <summary>Names the run's owner in the <c>Owner</c> section, as the deployment's environment would.</summary>
     protected static void ConfigureTheRunsOwner(IWebHostBuilder builder)
     {
         builder.UseSetting("Owner:Email", OwnerEmail);
-        builder.UseSetting("Owner:Password", OwnerPassword);
+        builder.UseSetting("Owner:Password", Password);
         builder.UseSetting("Owner:Nickname", OwnerNickname);
     }
 
-    /// <summary>The run's owner's access token through the admin app, as the admin SPA would hold it.</summary>
-    protected async Task<string> OwnerTokenAsync() =>
-        (await CompleteAuthorizationCodeFlowAsync(CreateClient(), OwnerEmail, OwnerPassword, BffClient.Admin)).access_token;
+    // The run's owner's device: one for the run, its key added once to each database the owner is seeded in (the run's, or
+    // a fixture's own).
+    private static readonly SoftwareAuthenticator OwnerDevice = new();
+
+    /// <summary>
+    /// The run's owner's access token through the admin app, as the admin SPA would hold it: signed in with the owner's key,
+    /// added first if this database's owner has none of it.
+    /// </summary>
+    protected async Task<string> OwnerTokenAsync()
+    {
+        var client = CreateClient();
+        var ownerId = await AccountIdAsync(OwnerEmail);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+            if (await users.GetPasskeyAsync((await users.FindByIdAsync(ownerId.ToString()))!, OwnerDevice.CredentialId) is null)
+            {
+                await LoginAsync(client, OwnerEmail, Password);
+                (await AddPasskeyAsync(client, OwnerEmail, OwnerDevice)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+            }
+        }
+
+        (await SignInWithPasskeyAsync(client, OwnerDevice, ownerId)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return (await TokensOfSignInAsync(client, BffClient.Admin)).access_token;
+    }
+
+    /// <summary>
+    /// The admin app's tokens of an account with admin rights and no key yet, as such an admin gets them: signed in with the
+    /// password, a first key added by the emailed link, then signed in with it — the admin app takes no other sign-in.
+    /// </summary>
+    protected async Task<TokenResponse> AdminTokensAsync(HttpClient client, string email)
+    {
+        await LoginAsync(client, email, Password);
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        (await SignInWithPasskeyAsync(client, device, await AccountIdAsync(email))).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return await TokensOfSignInAsync(client, BffClient.Admin);
+    }
+
+    /// <summary>The id of the account an address signs in.</summary>
+    protected async Task<Guid> AccountIdAsync(string email)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+        return (await users.FindByEmailAsync(email))!.Id;
+    }
 
     /// <summary>
     /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
-    /// <paramref name="clientAddress"/> when given (the test server has no client address of its own).
+    /// <paramref name="clientAddress"/> when given, from the loopback otherwise.
     /// </summary>
     protected HttpClient CreateClient(string? clientAddress = null)
     {
@@ -206,7 +255,7 @@ public abstract class IdentityIntegrationTestBase
         return client;
     }
 
-    /// <summary>Gives a request the client address a test chose (the test server leaves it empty).</summary>
+    /// <summary>Gives a request the client address a test chose.</summary>
     private sealed class ClientAddressFromHeader : IStartupFilter
     {
         public const string Header = "X-Test-Client-Address";
@@ -236,7 +285,7 @@ public abstract class IdentityIntegrationTestBase
     /// Registers a player through the registration page (a unique nickname unless <paramref name="nickname"/> gives one)
     /// and confirms through the link of the email it queued; returns the account's id — its player's too.
     /// </summary>
-    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = "Password123", string? nickname = null)
+    protected async Task<Guid> RegisterAndConfirmAsync(HttpClient client, string email, string password = Password, string? nickname = null)
     {
         var register = await RegisterAsync(client, email, password, nickname);
         register.StatusCode.Should().Be(HttpStatusCode.Redirect, await register.Content.ReadAsStringAsync());
@@ -253,7 +302,7 @@ public abstract class IdentityIntegrationTestBase
     /// <paramref name="nickname"/> gives one.
     /// </summary>
     protected Task<HttpResponseMessage> RegisterAsync(
-        HttpClient client, string email, string password = "Password123", string? nickname = null, string? returnUrl = null)
+        HttpClient client, string email, string password = Password, string? nickname = null, string? returnUrl = null)
         => SubmitFormAsync(client, "/register", "/register",
             ("email", email), ("password", password), ("nickname", nickname ?? UniqueNickname()), ("returnUrl", returnUrl));
 
@@ -268,17 +317,80 @@ public abstract class IdentityIntegrationTestBase
         pageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var token = ExtractAntiforgeryToken(await pageResponse.Content.ReadAsStringAsync());
 
-        return await client.PostAsync(action, new FormUrlEncodedContent(
-            fields.Where(f => f.Value is not null)
-                .Select(f => new KeyValuePair<string, string>(f.Name, f.Value!))
-                .Append(new KeyValuePair<string, string>("__RequestVerificationToken", token))));
+        // A browser names the page's origin on every form it posts; a passkey's ceremony checks it.
+        using var post = new HttpRequestMessage(HttpMethod.Post, action)
+        {
+            Content = new FormUrlEncodedContent(
+                fields.Where(f => f.Value is not null)
+                    .Select(f => new KeyValuePair<string, string>(f.Name, f.Value!))
+                    .Append(new KeyValuePair<string, string>("__RequestVerificationToken", token))),
+            Headers = { { "Origin", Origin } }
+        };
+        return await client.SendAsync(post);
+    }
+
+    /// <summary>The origin of this service's pages in the tests — its public address.</summary>
+    protected const string Origin = "http://localhost";
+
+    /// <summary>
+    /// Adds a passkey to the account <paramref name="client"/> is signed in here with, as a person would: asks for the
+    /// link, opens the emailed link, has <paramref name="device"/> make the key for the options the page fetches, and posts
+    /// it. Returns the last response — a redirect to the security page when the key was added.
+    /// </summary>
+    protected async Task<HttpResponseMessage> AddPasskeyAsync(
+        HttpClient client, string email, SoftwareAuthenticator device, string? name = null, string origin = Origin)
+    {
+        (await SubmitFormAsync(client, "/account/security", "/account/security/passkeys/ask-to-add"))
+            .StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return await AddPasskeyByLinkAsync(client, (await QueuedPasskeyAdditionsAsync(email))[^1], device, name, origin);
+    }
+
+    /// <summary>Opens an emailed link to add a passkey, has <paramref name="device"/> make the key, and posts it.</summary>
+    protected static async Task<HttpResponseMessage> AddPasskeyByLinkAsync(
+        HttpClient client, string link, SoftwareAuthenticator device, string? name = null, string origin = Origin)
+    {
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query)["token"];
+        var options = await SubmitFormAsync(client, link, "/account/security/passkeys/creation-options", ("token", token));
+        options.StatusCode.Should().Be(HttpStatusCode.OK, await options.Content.ReadAsStringAsync());
+        var credential = device.Create(await options.Content.ReadAsStringAsync(), origin);
+        return await SubmitFormAsync(client, link, "/account/security/passkeys/add",
+            ("token", token), ("name", name), ("credentialJson", credential));
+    }
+
+    /// <summary>The links to add a passkey emailed to an address, oldest first — each relative to this service.</summary>
+    protected async Task<IReadOnlyList<string>> QueuedPasskeyAdditionsAsync(string email) =>
+        [.. (await OutboxEventsAsync<PasskeyAdditionRequestedEvent>())
+            .Where(message => message.Email == email)
+            .Select(message => PasskeyChangeLink.ToAdd(string.Empty, message))];
+
+    /// <summary>The links to remove a passkey emailed to an address, oldest first — each relative to this service.</summary>
+    protected async Task<IReadOnlyList<string>> QueuedPasskeyRemovalsAsync(string email) =>
+        [.. (await OutboxEventsAsync<PasskeyRemovalRequestedEvent>())
+            .Where(message => message.Email == email)
+            .Select(message => PasskeyChangeLink.ToRemove(string.Empty, message))];
+
+    /// <summary>Signs in with <paramref name="device"/>'s key from the sign-in page, as its script does.</summary>
+    protected static async Task<HttpResponseMessage> SignInWithPasskeyAsync(
+        HttpClient client, SoftwareAuthenticator device, Guid accountId, string origin = Origin)
+    {
+        var options = await SubmitFormAsync(client, "/login", "/login/passkey/request-options");
+        options.StatusCode.Should().Be(HttpStatusCode.OK);
+        var credential = device.Get(await options.Content.ReadAsStringAsync(), origin, accountId);
+        return await SubmitFormAsync(client, "/login", "/login/passkey", ("credentialJson", credential));
+    }
+
+    /// <summary>Opens an emailed link to remove a passkey as a browser would, then presses its button.</summary>
+    protected static Task<HttpResponseMessage> RemovePasskeyByLinkAsync(HttpClient client, string link)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+        return SubmitFormAsync(client, link, "/account/security/passkeys/remove", ("id", query["id"]), ("token", query["token"]));
     }
 
     /// <summary>
     /// The confirmation emails queued for an address, oldest first, as their outbox messages (no broker runs here,
     /// so they stay in the outbox). Each carries the link the email will hold, relative to this service.
     /// </summary>
-    protected async Task<IReadOnlyList<QueuedConfirmation>> QueuedConfirmationEmailsAsync(string email)
+    protected async Task<IReadOnlyList<QueuedLink>> QueuedConfirmationEmailsAsync(string email)
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
@@ -292,7 +404,7 @@ public abstract class IdentityIntegrationTestBase
         return bodies
             .Select(body => JsonDocument.Parse(body).RootElement.GetProperty("message").Deserialize<EmailConfirmationRequestedEvent>(options)!)
             .Where(message => message.Email == email)
-            .Select(message => new QueuedConfirmation(message.UserId, ConfirmationLink.For(string.Empty, message), message.ReturnUrl))
+            .Select(message => new QueuedLink(message.UserId, ConfirmationLink.For(string.Empty, message), message.ReturnUrl))
             .ToList();
     }
 
@@ -301,7 +413,7 @@ public abstract class IdentityIntegrationTestBase
     /// redirect to the client carrying either the code or the error — and the PKCE verifier.
     /// </summary>
     protected async Task<(HttpResponseMessage Response, string Verifier)> AuthorizeAsync(
-        HttpClient client, string email, BffClient bff, string password = "Password123")
+        HttpClient client, string email, BffClient bff, string password = Password)
     {
         await LoginAsync(client, email, password);
 
@@ -323,10 +435,22 @@ public abstract class IdentityIntegrationTestBase
     /// <summary>Full Authorization Code + PKCE flow through the real endpoints (the player app unless
     /// <paramref name="bff"/> says otherwise); returns the token pair.</summary>
     protected async Task<TokenResponse> CompleteAuthorizationCodeFlowAsync(
-        HttpClient client, string email, string password = "Password123", BffClient? bff = null)
+        HttpClient client, string email, string password = Password, BffClient? bff = null)
+    {
+        await LoginAsync(client, email, password);
+        return await TokensOfSignInAsync(client, bff);
+    }
+
+    /// <summary>
+    /// The authorization request of a BFF client (the player app unless <paramref name="bff"/> says otherwise) on the sign-in
+    /// <paramref name="client"/> already holds here, and its code redeemed; returns the tokens.
+    /// </summary>
+    protected static async Task<TokenResponse> TokensOfSignInAsync(HttpClient client, BffClient? bff = null)
     {
         bff ??= BffClient.User;
-        var (authorize, verifier) = await AuthorizeAsync(client, email, bff, password);
+        var (path, verifier) = AuthorizationRequest(bff);
+        var authorize = await client.GetAsync(path);
+        authorize.StatusCode.Should().Be(HttpStatusCode.Redirect, await authorize.Content.ReadAsStringAsync());
         var code = ExtractCode(authorize.Headers.Location!.ToString());
 
         var tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(
@@ -353,19 +477,19 @@ public abstract class IdentityIntegrationTestBase
         ]));
 
     /// <summary>
-    /// Registers + confirms a player and returns an access token: an admin signs in through the admin app (the
-    /// player app never grants admin rights).
+    /// Registers + confirms a player and returns an access token: an admin signs in through the admin app, with a key
+    /// (the player app never grants admin rights).
     /// </summary>
     protected async Task<string> RegisterConfirmAndGetTokenAsync(HttpClient client, string email, bool admin = false)
     {
         var userId = await RegisterAndConfirmAsync(client, email);
-        if (admin)
+        if (!admin)
         {
-            await AssignAdminRoleAsync(userId);
+            return (await CompleteAuthorizationCodeFlowAsync(client, email)).access_token;
         }
 
-        var token = await CompleteAuthorizationCodeFlowAsync(client, email, bff: admin ? BffClient.Admin : BffClient.User);
-        return token.access_token;
+        await AssignAdminRoleAsync(userId);
+        return (await AdminTokensAsync(client, email)).access_token;
     }
 
     protected async Task AssignAdminRoleAsync(Guid userId)
@@ -397,11 +521,12 @@ public abstract class IdentityIntegrationTestBase
     protected static IdentityUser<Guid> NewBareAccount(string prefix = "bare")
     {
         var email = UniqueEmail(prefix);
+        var id = Guid.CreateVersion7();
         return new IdentityUser<Guid>
         {
-            Id = Guid.CreateVersion7(),
-            UserName = email,
-            NormalizedUserName = email.ToUpperInvariant(),
+            Id = id,
+            UserName = id.ToString(),
+            NormalizedUserName = id.ToString().ToUpperInvariant(),
             Email = email,
             NormalizedEmail = email.ToUpperInvariant(),
             SecurityStamp = Guid.NewGuid().ToString("N")
@@ -475,6 +600,78 @@ public abstract class IdentityIntegrationTestBase
     protected static Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string email, string password, string? returnUrl = null)
         => SubmitFormAsync(client, "/login", "/login", ("email", email), ("password", password), ("returnUrl", returnUrl));
 
+    /// <summary>Submits the password page of the account <paramref name="client"/> is signed in here with.</summary>
+    protected static Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client, string currentPassword, string newPassword)
+        => SubmitFormAsync(client, "/account/password", "/account/password",
+            ("currentPassword", currentPassword), ("newPassword", newPassword));
+
+    /// <summary>Submits the e-mail address page of the account <paramref name="client"/> is signed in here with.</summary>
+    protected static Task<HttpResponseMessage> ChangeEmailAsync(HttpClient client, string newEmail, string currentPassword = Password)
+        => SubmitFormAsync(client, "/account/email", "/account/email",
+            ("newEmail", newEmail), ("currentPassword", currentPassword));
+
+    /// <summary>
+    /// The links to a new address queued for it, oldest first, as their outbox messages — each relative to this service.
+    /// </summary>
+    protected async Task<IReadOnlyList<string>> QueuedEmailChangesAsync(string newEmail) =>
+        [.. (await OutboxEventsAsync<EmailChangeRequestedEvent>())
+            .Where(message => message.Email == newEmail)
+            .Select(message => EmailChangeLink.For(string.Empty, message))];
+
+    /// <summary>
+    /// Opens an emailed link to a new address as a browser would, then submits its page — the address and the token as the
+    /// link carries them.
+    /// </summary>
+    protected static Task<HttpResponseMessage> ConfirmEmailChangeAsync(HttpClient client, string link)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri("http://localhost"), link).Query);
+        return SubmitFormAsync(client, link, "/account/email/confirm", ("email", query["email"]), ("token", query["token"]));
+    }
+
+    /// <summary>Submits the "forgot your password" page (with its anti-forgery token).</summary>
+    protected static Task<HttpResponseMessage> ForgotPasswordAsync(HttpClient client, string email, string? returnUrl = null)
+        => SubmitFormAsync(client, "/forgot-password", "/forgot-password", ("email", email), ("returnUrl", returnUrl));
+
+    /// <summary>
+    /// Opens an emailed reset link as a browser would, then submits its page with <paramref name="newPassword"/> — the
+    /// account, the token and the return address as the link carries them.
+    /// </summary>
+    protected static Task<HttpResponseMessage> ResetPasswordAsync(HttpClient client, string link, string newPassword)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri("http://localhost"), link).Query);
+        return SubmitFormAsync(client, link, "/reset-password",
+            ("userId", query["userId"]), ("token", query["token"]), ("returnUrl", query["returnUrl"]), ("newPassword", newPassword));
+    }
+
+    /// <summary>
+    /// The password reset emails queued for an address, oldest first, as their outbox messages — each with the link it
+    /// will hold, relative to this service.
+    /// </summary>
+    protected async Task<IReadOnlyList<QueuedLink>> QueuedPasswordResetsAsync(string email) =>
+        [.. (await OutboxEventsAsync<PasswordResetRequestedEvent>())
+            .Where(message => message.Email == email)
+            .Select(message => new QueuedLink(message.UserId, ResetLink.For(string.Empty, message), message.ReturnUrl))];
+
+    /// <summary>The events of a type as they wait in the outbox (no broker runs here).</summary>
+    protected async Task<List<TEvent>> OutboxEventsAsync<TEvent>()
+        where TEvent : IntegrationEvent
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var bodies = await db.Set<OutboxMessage>()
+            .Where(m => m.MessageType.Contains(typeof(TEvent).Name))
+            .OrderBy(m => m.SequenceNumber)
+            .Select(m => m.Body)
+            .ToListAsync();
+
+        var options = PlatformJson.CreateDefault();
+        return [.. bodies.Select(body => JsonDocument.Parse(body).RootElement.GetProperty("message").Deserialize<TEvent>(options)!)];
+    }
+
+    /// <summary>The markup of the page's input with the id <paramref name="id"/>.</summary>
+    protected static string InputOf(string page, string id)
+        => Regex.Match(page, $"<input id=\"{id}\"[^>]*>").Value;
+
     private static string ExtractAntiforgeryToken(string html)
     {
         const string marker = "name=\"__RequestVerificationToken\" value=\"";
@@ -530,10 +727,10 @@ public abstract class IdentityIntegrationTestBase
             $"openid profile offline_access {PlatformAdminRequirement.RequiredScope}");
     }
 
-    /// <summary>A confirmation email waiting in the outbox: its account, its link and the return address it carries.</summary>
-    protected sealed record QueuedConfirmation(Guid UserId, string Link, string? ReturnUrl);
+    /// <summary>An email with a link waiting in the outbox: its account, its link and the return address it carries.</summary>
+    protected sealed record QueuedLink(Guid UserId, string Link, string? ReturnUrl);
 
-    protected sealed record TokenResponse(string access_token, string? refresh_token);
+    protected sealed record TokenResponse(string access_token, string? refresh_token, string? id_token);
 
     /// <summary>A token endpoint error (RFC 6749 §5.2).</summary>
     protected sealed record TokenErrorResponse(string error, string? error_description);

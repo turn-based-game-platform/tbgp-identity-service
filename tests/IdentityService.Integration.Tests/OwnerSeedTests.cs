@@ -4,14 +4,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// The owner seed's refusals, on a platform that has no owner yet (this fixture configures none): a start that requires
-/// an owner and names none, a section naming the owner in part, a nickname outside the rule or another account's,
-/// and an address that belongs to an account — never promoted. No case here seeds an owner, so they leave the platform
+/// an owner and names none, a section naming the owner in part, a password or a nickname outside the rule, a nickname
+/// another account holds, and an address that belongs to an account — never promoted. No case here seeds an owner, so they leave the platform
 /// ownerless for one another. The seed that succeeds, once, is the run's owner's
 /// (<see cref="IdentityIntegrationTestBase.ConfigureTheRunsOwner"/>), proven by <see cref="OwnerAndAdminsTests"/>.
 /// </summary>
@@ -58,6 +59,40 @@ public sealed class OwnerSeedTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task AnOwnerPasswordShorterThanTheRule_ShouldStopTheStart_NamingItsKeyButNotItsValue()
+    {
+        var owner = new OwnerOptions
+        {
+            Email = UniqueEmail("owner-password"),
+            Password = new string('p', Passwords.MinLength - 1),
+            Nickname = UniqueNickname("owner")
+        };
+
+        var seed = () => SeedAsync(owner, ownerRequired: false);
+
+        (await seed.Should().ThrowAsync<InvalidOperationException>().WithMessage("*'Owner:Password'*"))
+            .Which.Message.Should().NotContain(owner.Password);
+        (await OwnersAsync()).Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AnObviousOwnerPassword_ShouldStopTheStart_NamingItsKeyButNotItsValue()
+    {
+        var owner = new OwnerOptions
+        {
+            Email = UniqueEmail("owner-obvious"),
+            Password = "qwerty-qwerty-qwerty",
+            Nickname = UniqueNickname("owner")
+        };
+
+        var seed = () => SeedAsync(owner, ownerRequired: false);
+
+        (await seed.Should().ThrowAsync<InvalidOperationException>().WithMessage("*'Owner:Password'*too easy to guess*"))
+            .Which.Message.Should().NotContain(owner.Password);
+        (await OwnersAsync()).Should().BeEmpty();
+    }
+
+    [Test]
     public async Task AnOwnerNicknameAnotherAccountHolds_ShouldStopTheStart()
     {
         TestLog.Arrange("a player nicknamed in lower case");
@@ -88,7 +123,7 @@ public sealed class OwnerSeedTests : IdentityIntegrationTestBase
     }
 
     private static OwnerOptions Owner(string email, string nickname) =>
-        new() { Email = email, Password = "Password123", Nickname = nickname };
+        new() { Email = email, Password = Password, Nickname = nickname };
 
     /// <summary>Runs the seed as the service's start runs it, after the migrations.</summary>
     private Task SeedAsync(OwnerOptions owner, bool ownerRequired) =>

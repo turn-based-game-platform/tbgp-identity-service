@@ -7,6 +7,179 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+### Security
+
+- **Wrong passwords lock the pair of an account and a client network, not the account:** a stranger's guesses locked the
+  account's owner out everywhere. A client network is an IPv4 address or an IPv6 /64 — the prefix one home or device is
+  given, inside which a client takes any address. Five wrong passwords in a row lock the pair for five minutes, each next
+  lock of the pair twice as long, at most a day (`Auth:Lockout`: `MaxFailedAttempts`, `Duration`, `MaxDuration`); a locked
+  pair is answered as a wrong password, and the right password forgets the pair's wrong ones. The sign-in, the password
+  change and the e-mail change count alike; a passkey's sign-in is not locked. A password reset, an e-mail address given
+  back and the operator's recovery lift every lock of the account. The scheduler forgets a pair a day after its last wrong
+  password (`Auth:Lockout:ForgetAfter`; `Scheduler:Jobs:forget-password-lockouts:Cron`, hourly), its locks with it. The
+  account system's own lockout counts nothing any more. A table of its own (the schema regenerated, as before the first
+  release).
+- **The attempt limits count a client by its network:** an IPv6 client is counted by its /64, so taking another address of
+  it no longer brings a new budget.
+- **An e-mail change is undone from the previous address:** the email telling the previous address of a change now
+  carries a link giving it back if the change was not its owner's — for a week (`Auth:EmailRevertLifetime`), once, and
+  without a sign-in, since whoever changed the address may have changed the password too (`/restore-email`). Opening it
+  changes nothing; its button, with a new password, makes the previous address the account's again, confirmed, ends every
+  sign-in of the account and revokes its tokens, and removes the passkeys added since the change — a key from before it
+  stays. Each change has a way back of its own: using one stops those of the later changes, never an earlier one's; an
+  address another account took since is not given back, and nothing changes. The account keeps the link's token as a
+  hash only, and the scheduler removes a change's record once its week is over, used or not
+  (`Scheduler:Jobs:remove-expired-email-reverts:Cron`, hourly). The notice's template gains a variable, `revertUrl`. A
+  table of its own (the schema regenerated, as before the first release).
+- **A taken address is answered as a free one, and its holder is told:** registering with an address another account
+  holds no longer says so on the page (`Account.EmailAlreadyExists` is gone) — it leads on to "check your email" as any
+  registration does, nothing is made, and the account holding the address gets an email saying someone tried, with the
+  way to sign in or set a new password; asking to change one's own address to it is answered as before and tells the
+  holder the same way. One template for both (`Resend:Templates:AddressAttemptNotice`, its words of what was tried
+  filled in), at most one such email per account every half hour (`Auth:AddressAttemptEmailCooldown` — the emails are a
+  provider's limited budget), and only to an account a password reset serves (with a player, not banned). A registration
+  hashes the password whatever the address, so the time tells nothing either. A new column of the player (the schema
+  regenerated, as before the first release).
+- **An account never confirmed lives a week:** the scheduler removes, every hour, an account whose address was not
+  confirmed within `Auth:UnconfirmedAccountLifetime` (7 days) of its registration, with its player — its address and
+  nickname are free again, so nobody holds someone else's address or name for good (a partial index of the unconfirmed
+  accounts; the schema regenerated, as before the first release).
+- **An address someone registered before its owner passes to the owner by a password reset:** "Forgot your password?"
+  sends the link to an unconfirmed account too, and the reset confirms the address — the link proves the mailbox — so
+  whoever registered it without the mailbox, who could not sign in, no longer knows the password either; the player shows
+  to the others from then on.
+- **The admin app only for a sign-in with a passkey:** the admin scope (`platform.admin`) is granted to an account with
+  admin rights signed in here with one of its keys — a password, or a mailbox that resets it, no longer opens the admin
+  app (`access_denied`); a refresh keeps the scope, as the refresh token keeps how the account signed in. The sign-in page
+  of the admin app's request offers the key alone, and the way to a first one: signing in to the account to add it.
+- **The keys of an account with admin rights change only in a sign-in with one of them** (its first comes by the emailed
+  link, as anyone's): asking to add or remove one, and carrying out its link, signed in with the password is refused,
+  saying why — the link is kept. A mailbox alone could otherwise reset the password, remove the keys by their links and
+  add its own as a "first" one.
+- **Admin rights only for a confirmed account:** the owner could make an account whose e-mail address nobody had
+  confirmed an admin; it is refused now as a banned or deactivated one is (409 `Roles.NotEligible`).
+- **The sign-in here is checked against the account at every use:** its cookie carries the account's security stamp,
+  compared at each sign-in of an app, so a changed password, reset or e-mail address will end every other sign-in at
+  once. The cookie carried no stamp: Identity's check, every 30 minutes, refused it then, and until then a sign-in in
+  someone else's browser outlived such a change. It lives `Auth:SignInLifetime` without use — 30 minutes, as it did by
+  accident before.
+
+### Added
+
+- **An account given back by the operator's command:** a person who lost both the mailbox and the password — the
+  owner, or a player the owner checked apart from the platform — gets the account back by a command run on the server
+  in the service's container (`--recover-account <account id>`): it asks the new address twice on its console (never on
+  the command line), makes it the account's, confirmed, ends every sign-in of the account, revokes its tokens, removes
+  its passkeys and sends a link setting a new password to the new address; an address another account holds is refused,
+  and a recovery is a Warning of the log naming the account by its id. No route does it: access to the server is the
+  barrier.
+- **The identity token names how and when the account signed in:** `amr` — `pwd` for the password, `pop` for a passkey —
+  and `auth_time`, the sign-in's own record, which the sign-in here keeps as it is used (every use checks the account and
+  issues its cookie anew, which made the cookie's issue time no record of it), renews after a change of what the account
+  signs in with and a refresh keeps.
+- **An app may ask for a sign-in made anew:** `prompt=login`, or one younger than `max_age` seconds — the sign-in page
+  again, even signed in here, then back to the app; a signed-in browser asked for neither goes straight through as
+  before, and `prompt=none` with neither a sign-in nor a young enough one is told `login_required`.
+- **A sign-in with a passkey** on the sign-in page: no address or password asked — the device offers the keys it keeps
+  for this site — through the sign-in's gate (a banned or closed account is refused) but the password's lockout, which a
+  key cannot be guessing. The key's sign count is kept (a copied key is refused) and its last sign-in, shown on the
+  security page (a table of its own, gone with the key; the schema regenerated). A password reset leaves the keys.
+- **Passkeys on the account's security page** (`/account/security`, signed in here): the account's keys with their names
+  and when each was added, at most 20. Adding a key and removing one are each confirmed by a link emailed to the account's
+  address (`Resend:Templates`: `PasskeyAddition`, `PasskeyRemoval`), which works signed in to the same account: the
+  adding link's page has the device make the key (the platform's built-in WebAuthn ceremony, from the account pages'
+  script), the removing link's page removes it by its button. One request at a time — a new one stops the earlier link,
+  a done one its own — and one such email a minute (`Auth:PasskeyChangeEmailCooldown`). A key is made findable by the
+  device itself, the person verified on it, and no attestation is asked; the account keeps its public key, id, name,
+  dates, sign count and flags — never the raw registration, which may name the device. Removing a key ends every other
+  sign-in of the account at once, as a password change does; adding one leaves them. The account system's schema gains
+  its passkeys' table and the player two columns (the schema regenerated, as before the first release).
+- **A player changes the e-mail address** on a page of this service, `/account/email`, signed in here: the current
+  password, then the new address, to which a link goes — another account's address is answered alike and gets nothing,
+  and an account gets one such link every half hour, whatever the address (`Auth:EmailChangeEmailCooldown`: the emails
+  are a provider's limited budget). The address changes when the link's page is confirmed by its button, signed in to
+  the same account — the owner of a mistyped address, a mail scanner or a leaked link changes nothing; the link lives as
+  a confirmation link does and works once. A wrong current password counts towards the lockout, and both pages share
+  the sign-in's limit per address. The change ends every other sign-in of the account at once, as a password change
+  does, keeps this browser's, and tells the previous address by email, naming the new one masked
+  (`n•••@example.com`). The two emails are templates of their own (`Resend:Templates`: `EmailChange`,
+  `EmailChangeNotice`); a new column of the player (the schema regenerated, as before the first release).
+- **A forgotten password is reset by an emailed link:** "Forgot your password?" on the sign-in page asks for an address
+  and answers the same whatever it is; an account gets a link to its own page of a new password (with "Suggest a
+  password"), at most one email per account every half hour (`Auth:PasswordResetEmailCooldown` — the emails are a
+  provider's limited budget; a link sent before keeps working meanwhile). The link lives an hour
+  (`Auth:PasswordResetTokenLifetime`, a token provider of its own) and works once; a wrong one says nothing of the
+  account. The new password keeps the rule and is not the current one. The reset ends every sign-in of the account at once
+  — this service's own, the apps' tokens, their sessions and hub connections — lifts a lockout, leads on to the sign-in
+  and tells the account by a second email. The two emails are templates of their own (`Resend:Templates`:
+  `PasswordReset`, `PasswordResetNotice`); a new column of the player (the schema regenerated, as before the first
+  release).
+- **A player changes the password** on a page of this service, `/account/password`, signed in here (the sign-in's
+  cookie, never an app's token; without it the browser is led to the sign-in and back): the current password, then a
+  new one by the password rule and not the current one, with "Suggest a password". A wrong current password counts
+  towards the lockout as a wrong password does at the sign-in, and the page shares the sign-in's limit per address. The
+  change ends every other sign-in of the account at once — this service's own, the tokens the apps hold (revoked), and
+  their sessions and hub connections (`identity-service.account-credentials-changed`) — while the browser that made it
+  stays signed in.
+- **A random password on the registration page:** "Suggest a password" fills the field with 20 random letters and
+  digits in groups of five and shows them, so they can be kept — the page's first script, a static file of this service
+  (`/account.js`); without it the button stays hidden.
+
+### Changed
+
+- **A success with nothing to say answers 204** (it was 200 with no body): `PUT /players/me/nickname`,
+  `PUT /players/me/display-name`, `POST /admin/accounts/{id}/ban`, `/unban`, `/deactivate`, `/reactivate`, `/grant-admin`,
+  `/revoke-admin`, `PATCH /admin/email-templates/{id}` and `POST /admin/email-templates/{id}/publish`.
+- **The API document names every answer:** each route's success by its type and each refusal its domain may answer (404,
+  409, 422, 403 …) as the platform's problem, beside those the platform gives every route; the bodies a client sends carry
+  their fields' rules — a nickname's length and characters, a display name's and a ban reason's length. The account pages
+  are forms of this service, not the API, and the document leaves them out. It is published where the deployment says so
+  (`Diagnostics:ApiDocument`), whatever its environment's name — it was Development's alone; an error answer carries the
+  exception's stack only by `Diagnostics:StackTraces`.
+- **The registry is read by page down to 100 000 rows:** a deeper page (`page × pageSize`) is a 400 under `page`,
+  `Validation.PageTooDeep`; a search, a filter or a sort reaches further.
+- **A deployment does not start without its owner, whatever its environment's name:** the owner is required where the
+  deployment's environment file is mounted — it was in Production alone; elsewhere (the local stack, the tests) the seed is
+  skipped without one, as before.
+- **An account's name in the account system is its id,** never changing — no longer a copy of its e-mail address: the
+  sign-in finds the account by its address (unique among the accounts), and the tokens' `name` is the address, as before.
+  The address, which an account now changes on its page, is kept in one place.
+- **The emails' templates are the service's own setting:** their aliases (`Resend:Templates`, `appsettings.json`) are
+  the same in every environment, not a deployment's — `Resend:ConfirmationTemplateId` left the environment (an
+  environment that still gives it changes nothing).
+- **A password is at least 16 characters and not an obvious one** (at most 100, as before; no rule of composition):
+  registration refuses a shorter one, one made mostly of runs — one character repeated, a sequence of letters or digits,
+  a stretch of a keyboard row, either way (`Account.PasswordObvious`) — and one that holds the nickname or the name of
+  the e-mail address (`Account.PasswordHoldsName`), saying why on the page; the page tells the browser the bounds of the
+  password and the nickname. The owner's seed refuses such a password too, naming `Owner:Password` and never its value —
+  the start stops. A password chosen before still signs in.
+
+### Fixed
+
+- **Two registrations at once on one nickname or one address are answered by the page:** the one that lost the race got a
+  409 in JSON instead of the registration page. A nickname is now held while a registration or a change checks it, so the
+  second is told on the page that it is taken; an address taken meanwhile is answered as any taken address is — "check
+  your email", its holder told.
+- **An e-mail address is one account's, held by the database:** only the account system's check before a write held it,
+  and two registrations at once on one address — or a registration and a change to it — could both pass it, leaving two
+  accounts under the address, whose every sign-in then failed. The address's index is unique now; the second write is
+  refused (409), as a nickname's race is (the schema regenerated, as before the first release).
+- **An app asking for no page (`prompt=none`) without a sign-in here is told so** — `login_required` back to the app,
+  as OpenID Connect says — instead of being sent to the sign-in page.
+
+### Dependencies
+
+- Bumped `TurnBasedGame.Contracts` to **1.3.0**: the event of what an account signs in with changed (only added).
+- Bumped `Platform.Shared.*` to **1.34.0**: an endpoint's answer typed and the API document naming every answer, the
+  document and the stacks by the deployment's settings, a number sent in quotes refused (400 `Request.InvalidJson`), a
+  registry read by page down to 100 000 rows, a client counted by its network, the cache's eviction always on; past
+  1.33.1, whose request log writes only the levels `Logging:LogLevel` lets through — at the default of Information a probe
+  that answers is no longer written — and whose start on an empty database logs no failed command of the migrations. The
+  commit `/version` reports is read by the SDK's own Source Link: the repository's step that asked git for it is gone, and
+  a test holds the stamp.
+
 ## [0.7.0] - 2026-11-29
 
 ### Changed

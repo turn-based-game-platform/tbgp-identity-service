@@ -1,0 +1,22 @@
+@* The emailed link's page: the key goes on the button, never on opening the link — a mail scanner opens links too. *@
+<AuthLayout Title="Remove a passkey">
+    <p>The passkey <strong>@Name</strong> will no longer sign you in, and wherever else your account is signed in, it signs in again.</p>
+    <form method="post" action="@PageLinks.RemovePasskey">
+        <AntiforgeryToken />
+        <input type="hidden" name="id" value="@Id" />
+        <input type="hidden" name="token" value="@Token" />
+        <button type="submit">Remove the passkey</button>
+    </form>
+    <p><a href="@PageLinks.AccountSecurity">Not now</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>The key's id (base64url).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    /// <summary>The name its owner gave the key.</summary>
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    /// <summary>The link's token, sent back with the removal.</summary>
+    [Parameter, EditorRequired] public string Token { get; set; } = string.Empty;
+}

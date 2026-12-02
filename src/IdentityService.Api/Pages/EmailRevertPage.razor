@@ -1,0 +1,35 @@
+@using TurnBasedGame.IdentityService.Domain.Entities
+
+<AuthLayout Title="Give your email address back">
+    <p>The email address of your account was changed. If it was not you, take the previous address back: set a new password, and every other sign-in of the account ends.</p>
+    @if (Errors.Count > 0)
+    {
+        <ul class="alert" role="alert">
+            @foreach (var error in Errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    }
+    <form method="post" action="@PageLinks.EmailRevert">
+        <AntiforgeryToken />
+        <input type="hidden" name="id" value="@Id" />
+        <input type="hidden" name="token" value="@Token" />
+        <label for="new-password">New password</label>
+        <input id="new-password" type="password" name="newPassword" required minlength="@Passwords.MinLength" maxlength="@Passwords.MaxLength" autocomplete="new-password" />
+        <button type="button" data-generates="new-password" hidden>Suggest a password</button>
+        <button type="submit">Give the address back</button>
+    </form>
+    <script src="@PageLinks.AccountScript" defer></script>
+</AuthLayout>
+
+@code {
+    /// <summary>The change's way back the emailed link names.</summary>
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    /// <summary>The link's token, sent back with the new password.</summary>
+    [Parameter, EditorRequired] public string Token { get; set; } = string.Empty;
+
+    /// <summary>What was wrong with the last submission. A password is never sent back.</summary>
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+}
