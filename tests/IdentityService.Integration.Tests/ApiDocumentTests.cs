@@ -46,15 +46,8 @@ public sealed class ApiDocumentTests : IdentityIntegrationTestBase
     [OneTimeSetUp]
     public async Task ReadTheDocument() => _document = await ApiDocumentChecks.ReadAsync(CreateClient());
 
-    /// <summary>
-    /// What the platform's check says of the avatar's image, which it cannot tell from a missing body: it reads a success's
-    /// JSON body only. The image's own answer is asserted apart.
-    /// </summary>
-    private const string TheAvatarsImage = "GET /players/{id}/avatar 200: a success that names no body — 204 says there is none";
-
     [Test]
-    public void TheDocument_ShouldNameEveryAnswer() =>
-        ApiDocumentChecks.ProblemsOf(_document).Where(problem => problem != TheAvatarsImage).ShouldBeNone();
+    public void TheDocument_ShouldNameEveryAnswer() => ApiDocumentChecks.ProblemsOf(_document).ShouldBeNone();
 
     [Test]
     public void EveryRoute_ShouldDeclareTheRefusalsOfItsDomain()
@@ -75,8 +68,6 @@ public sealed class ApiDocumentTests : IdentityIntegrationTestBase
             .GetProperty("responses").GetProperty("200").GetProperty("content");
 
         image.EnumerateObject().Select(media => media.Name).Should().Equal(AvatarSizes.ContentType);
-        ApiDocumentChecks.ProblemsOf(_document).Should().Contain(
-            TheAvatarsImage, "the check reads a JSON body only — once it knows an image, the exception above goes");
     }
 
     [Test]

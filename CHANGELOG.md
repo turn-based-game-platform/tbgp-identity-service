@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dependencies
+
+- **Platform.Shared 1.35.0:** every run of a scheduled job — the removal of unconfirmed accounts, of expired e-mail
+  reverts and of forgotten lockouts, the token pruning — is a trace of its own, and its end is written at Information, so
+  whether a job ran shows in the log. The API document's check takes the avatar's image as the body it is, so its test
+  keeps no exception for it.
+
 ## [0.8.0] - 2026-12-02
 
 ### Security
