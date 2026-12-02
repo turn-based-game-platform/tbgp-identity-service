@@ -55,13 +55,11 @@ try
     // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
     builder.Services.AddPlatformBehaviors();
 
-    // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
-    // override, if ever needed, goes here and nowhere else.
+    // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache.
     builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
     builder.Services.AddAntiforgery();
-    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints, under the
-    // brand of the deployment's environment.
+    // The account pages are Razor components rendered by the endpoints, under the brand of the deployment's environment.
     builder.Services.AddRazorComponents();
     builder.Services.AddOptions<BrandingOptions>()
         .Bind(builder.Configuration.GetSection(BrandingOptions.SectionName))
