@@ -43,21 +43,21 @@ internal static partial class IdentityLog
     public static partial void ProviderUnavailable(ILogger logger, string template, string reason);
 
     // The sign-in's security lines: each refusal says why, naming the account it was for; the client's address is the
-    // request line's, in the same trace. A person's slip is Information; a lock, and an account whose access was taken
-    // away trying to get in, are Warnings.
-    [LoggerMessage(Level = LogLevel.Information, Message = "A sign-in named an address no account holds")]
+    // request line's, in the same trace. A refused proof — a password, an address, a key — is a Warning: few at this
+    // platform's size, each worth a look; an account not confirmed yet is a newcomer's way, Information.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A sign-in named an address no account holds")]
     public static partial void SignInNamedNoAccount(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "A wrong password for account {TargetUserId}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A wrong password for account {TargetUserId}")]
     public static partial void PasswordWrong(ILogger logger, Guid targetUserId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Account {TargetUserId} locked out of a client network until {LockedUntilUtc}: a row of wrong passwords")]
     public static partial void PairLocked(ILogger logger, Guid targetUserId, DateTime lockedUntilUtc);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "A password for account {TargetUserId} refused unchecked: its client network is locked out")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A password for account {TargetUserId} refused unchecked: its client network is locked out")]
     public static partial void PasswordWhileLocked(ILogger logger, Guid targetUserId);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "A passkey's sign-in refused: the device's answer did not hold")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A passkey's sign-in refused: the device's answer did not hold")]
     public static partial void PasskeyRefused(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Banned account {TargetUserId} refused")]

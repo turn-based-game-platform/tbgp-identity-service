@@ -13,9 +13,10 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// The sign-in's security lines: every refusal is a line saying why, naming the account it was for — none for an address
-/// no account holds, which the line never carries. A person's slip is Information; a pair of an account and a network
-/// locked, and an account whose access was taken away trying to get in — by its password, an app's authorization or a
-/// refresh — are Warnings. Each test connects from networks of its own.
+/// no account holds, which the line never carries. A refused proof — a wrong password, a password while its pair is
+/// locked, an address no account holds — a pair locked, and an account whose access was taken away trying to get in — by
+/// its password, an app's authorization or a refresh — are Warnings; an account not confirmed yet is Information. Each
+/// test connects from networks of its own.
 /// </summary>
 [TestFixture]
 public sealed class SignInLinesTests : IdentityIntegrationTestBase
@@ -24,23 +25,23 @@ public sealed class SignInLinesTests : IdentityIntegrationTestBase
 
     private static int _lastNetwork;
 
-    // The test host logs Warning and above; the slips are Information, so this provider takes them all.
+    // The test host logs Warning and above; an account not confirmed yet is Information, so this provider takes them all.
     protected override void ConfigureTestServices(IServiceCollection services) =>
         services.AddLogging(logging => logging.AddFakeLogging().AddFilter<FakeLoggerProvider>(null, LogLevel.Information));
 
     [Test]
-    public async Task AWrongPassword_ShouldBeALineNamingTheAccount_AtInformation()
+    public async Task AWrongPassword_ShouldBeAWarningNamingTheAccount()
     {
         var email = UniqueEmail("lines-wrong");
         var accountId = await RegisterAndConfirmAsync(CreateClient(NextNetwork()), email);
 
         await PostLoginAsync(CreateClient(NextNetwork()), email, WrongPassword);
 
-        Lines("PasswordWrong", accountId).Should().ContainSingle().Which.Level.Should().Be(LogLevel.Information);
+        Lines("PasswordWrong", accountId).Should().ContainSingle().Which.Level.Should().Be(LogLevel.Warning);
     }
 
     [Test]
-    public async Task ASignInNamingNoAccount_ShouldBeALine_WithoutTheAddress()
+    public async Task ASignInNamingNoAccount_ShouldBeAWarning_WithoutTheAddress()
     {
         var email = UniqueEmail("lines-nobody");
         var before = Logs().Count(line => line.Id.Name == "SignInNamedNoAccount");
@@ -49,7 +50,7 @@ public sealed class SignInLinesTests : IdentityIntegrationTestBase
 
         var lines = Logs().Where(line => line.Id.Name == "SignInNamedNoAccount").ToList();
         lines.Should().HaveCount(before + 1);
-        lines[^1].Level.Should().Be(LogLevel.Information);
+        lines[^1].Level.Should().Be(LogLevel.Warning);
         Logs().Should().NotContain(line => line.Message.Contains(email)
             || line.StructuredState != null && line.StructuredState.Any(p => p.Value != null && p.Value.Contains(email)));
     }
@@ -71,10 +72,10 @@ public sealed class SignInLinesTests : IdentityIntegrationTestBase
 
         await PostLoginAsync(network, email, Password);
 
-        TestLog.Assert("the row's last locked the pair — a Warning naming the account; the right password after it a line of its own");
+        TestLog.Assert("the row's last locked the pair — a Warning naming the account; the right password after it one of its own");
         Lines("PasswordWrong", accountId).Should().HaveCount(row);
         Lines("PairLocked", accountId).Should().ContainSingle().Which.Level.Should().Be(LogLevel.Warning);
-        Lines("PasswordWhileLocked", accountId).Should().ContainSingle().Which.Level.Should().Be(LogLevel.Information);
+        Lines("PasswordWhileLocked", accountId).Should().ContainSingle().Which.Level.Should().Be(LogLevel.Warning);
     }
 
     [Test]

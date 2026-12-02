@@ -5,7 +5,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NUnit.Framework;
@@ -31,10 +30,9 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past the emails' cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    // The test host logs Warning and above; a refused key's line is Information, so this provider takes them all.
+    // The lines a refused key leaves, Warnings both, are read from this provider.
     protected override void ConfigureTestServices(IServiceCollection services) =>
-        services.AddSingleton<TimeProvider>(_clock)
-            .AddLogging(logging => logging.AddFakeLogging().AddFilter<FakeLoggerProvider>(null, LogLevel.Information));
+        services.AddSingleton<TimeProvider>(_clock).AddLogging(logging => logging.AddFakeLogging());
 
     /// <summary>Just past the cooldown of the passkeys' emails.</summary>
     private TimeSpan Cooldown =>
@@ -323,7 +321,7 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeySignInFailedMessage);
         Factory.Services.GetFakeLogCollector().GetSnapshot().Where(line => line.Id.Name == "PasskeyRefused")
-            .Should().HaveCount(before + 1).And.OnlyContain(line => line.Level == LogLevel.Information);
+            .Should().HaveCount(before + 1).And.OnlyContain(line => line.Level == LogLevel.Warning);
     }
 
     [Test]
