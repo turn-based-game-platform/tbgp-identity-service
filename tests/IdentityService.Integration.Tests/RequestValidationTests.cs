@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Domain.Entities;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -67,6 +68,37 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
 
         var errors = await ErrorsAsync(response);
         errors.Should().ContainKey("nickname").WhoseValue.GetProperty("code").GetString().Should().Be("PlayerProfile.NicknameReserved");
+    }
+
+    [Test]
+    public async Task UpdateNickname_AtItsLongest_ShouldBeKept_AndOneLongerRefusedUnderTheField()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-longest"));
+        var longest = $"n{Guid.NewGuid():N}".PadRight(Nicknames.MaxLength, 'x');
+
+        var tooLong = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/nickname", token, new { nickname = longest + "x" }));
+        var kept = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/nickname", token, new { nickname = longest }));
+
+        (await ErrorsAsync(tooLong)).Should().ContainKey("nickname")
+            .WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MaximumLength");
+        kept.StatusCode.Should().Be(HttpStatusCode.NoContent, await kept.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Ban_WithTheLongestReason_ShouldBeDone_AndOneLongerRefusedUnderTheField()
+    {
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("ban-longest"), admin: true);
+        var playerId = await RegisterAndConfirmAsync(CreateClient(), UniqueEmail("ban-longest-player"));
+        var longest = new string('r', PlayerProfile.MaxBanReasonLength);
+
+        var tooLong = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", token, new { reason = longest + "r" }));
+        var done = await client.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", token, new { reason = longest }));
+
+        (await ErrorsAsync(tooLong)).Should().ContainKey("reason")
+            .WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MaximumLength");
+        done.StatusCode.Should().Be(HttpStatusCode.NoContent, await done.Content.ReadAsStringAsync());
     }
 
     [Test]
