@@ -28,7 +28,7 @@ public sealed class DisplayNameTests : IdentityIntegrationTestBase
         var viewerToken = await RegisterConfirmAndGetTokenAsync(viewer, UniqueEmail("display-viewer"));
 
         TestLog.Act("the player gives themselves a display name");
-        (await SetAsync(client, token, "Jane Doe")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SetAsync(client, token, "Jane Doe")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Assert("their own profile and the one the other player reads show it");
         (await DisplayNameAsync(client, token, "/players/me")).Should().Be("Jane Doe");
@@ -45,7 +45,7 @@ public sealed class DisplayNameTests : IdentityIntegrationTestBase
         var client = CreateClient();
         var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("display-nfc"));
 
-        (await SetAsync(client, token, $"  {decomposed}  ")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SetAsync(client, token, $"  {decomposed}  ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         (await DisplayNameAsync(client, token, "/players/me")).Should().Be(composed);
     }
@@ -59,10 +59,10 @@ public sealed class DisplayNameTests : IdentityIntegrationTestBase
         foreach (var blank in new[] { "", "   ", null })
         {
             TestLog.Arrange("the player has a display name");
-            (await SetAsync(client, token, "Jane Doe")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await SetAsync(client, token, "Jane Doe")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
             TestLog.Act($"the player sends {(blank is null ? "none" : $"\"{blank}\"")}");
-            (await SetAsync(client, token, blank)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await SetAsync(client, token, blank)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
             TestLog.Assert("the display name is gone");
             (await DisplayNameAsync(client, token, "/players/me")).Should().BeNull();
@@ -82,8 +82,8 @@ public sealed class DisplayNameTests : IdentityIntegrationTestBase
         var tooLong = await SetAsync(client, token, longest + "x");
 
         TestLog.Assert("the first two kept, the last refused under the field");
-        accepted.StatusCode.Should().Be(HttpStatusCode.OK);
-        acceptedTrimmed.StatusCode.Should().Be(HttpStatusCode.OK);
+        accepted.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        acceptedTrimmed.StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await DisplayNameAsync(client, token, "/players/me")).Should().Be(longest);
         (await ErrorsAsync(tooLong)).Should().ContainKey("displayName")
             .WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MaximumLength");

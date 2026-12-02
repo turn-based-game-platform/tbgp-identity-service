@@ -1,0 +1,19 @@
+@* The emailed link's page: the address changes on the button, never on opening the link — a mail scanner opens links too. *@
+<AuthLayout Title="Confirm your new email address">
+    <p>Your account will sign in with <strong>@NewEmail</strong> from now on, and wherever else it is signed in, it signs in again.</p>
+    <form method="post" action="@PageLinks.ConfirmEmailChange">
+        <AntiforgeryToken />
+        <input type="hidden" name="email" value="@NewEmail" />
+        <input type="hidden" name="token" value="@Token" />
+        <button type="submit">Change the address</button>
+    </form>
+    <p><a href="@PageLinks.ChangeEmail">Not now</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>The new address the link names.</summary>
+    [Parameter, EditorRequired] public string NewEmail { get; set; } = string.Empty;
+
+    /// <summary>The link's token, sent back with the confirmation.</summary>
+    [Parameter, EditorRequired] public string Token { get; set; } = string.Empty;
+}

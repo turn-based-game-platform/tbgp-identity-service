@@ -4,7 +4,7 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 /// <summary>
 /// The service's own log lines, source-generated (<c>[LoggerMessage]</c>). A line names accounts by their id, never by
-/// their e-mail, and never carries content — a confirmation link holds a token. Support finds an email by the account id
+/// their e-mail, and never carries content — a link of an email holds a token. Support finds an email by the account id
 /// (this log) and the provider's id of the email (the provider's dashboard shows the address). The account a line is
 /// about is its <c>TargetUserId</c>: <c>UserId</c> is the request's caller, which the platform adds to every line.
 /// </summary>
@@ -13,15 +13,33 @@ internal static partial class IdentityLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Confirmation email sent for user {TargetUserId}")]
     public static partial void ConfirmationEmailSent(ILogger logger, Guid targetUserId);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The email provider accepted the confirmation email {ProviderEmailId}")]
-    public static partial void ProviderAccepted(ILogger logger, Guid providerEmailId);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Password reset email sent for user {TargetUserId}")]
+    public static partial void PasswordResetEmailSent(ILogger logger, Guid targetUserId);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The email provider refused the confirmation email: {Reason}")]
-    public static partial void ProviderRefused(ILogger logger, string? reason);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Password reset notice sent for user {TargetUserId}")]
+    public static partial void PasswordResetNoticeSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "E-mail change link sent for user {TargetUserId}")]
+    public static partial void EmailChangeEmailSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "E-mail change notice sent for user {TargetUserId}")]
+    public static partial void EmailChangeNoticeSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Address attempt notice sent for user {TargetUserId}")]
+    public static partial void AddressAttemptNoticeSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Passkey change link sent for user {TargetUserId}")]
+    public static partial void PasskeyChangeEmailSent(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The email provider accepted the email {Template} {ProviderEmailId}")]
+    public static partial void ProviderAccepted(ILogger logger, string template, Guid providerEmailId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The email provider refused the email {Template}: {Reason}")]
+    public static partial void ProviderRefused(ILogger logger, string template, string? reason);
 
     // A Warning: the consumer retries the email on its ladder, and the platform logs the failure that is final.
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The email provider did not answer the confirmation email: {Reason}")]
-    public static partial void ProviderUnavailable(ILogger logger, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The email provider did not answer the email {Template}: {Reason}")]
+    public static partial void ProviderUnavailable(ILogger logger, string template, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of banned user {TargetUserId}")]
     public static partial void RefreshRejectedBanned(ILogger logger, Guid targetUserId);

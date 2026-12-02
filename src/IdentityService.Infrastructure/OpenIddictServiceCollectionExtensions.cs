@@ -41,7 +41,7 @@ public static class OpenIddictServiceCollectionExtensions
             })
             .AddServer(options =>
             {
-                options.SetAuthorizationEndpointUris("/connect/authorize");
+                options.SetAuthorizationEndpointUris(AuthorizationRequests.Path);
                 options.SetTokenEndpointUris("/connect/token");
                 options.SetRevocationEndpointUris("/connect/revoke");
                 options.SetEndSessionEndpointUris("/connect/endsession");
@@ -121,9 +121,13 @@ public static class OpenIddictServiceCollectionExtensions
         services.AddSingleton<ICurrentUserProvider>(sp => (UserContext)sp.GetRequiredService<IUserContext>());
         services.AddPlatformAuthorization();
 
-        // The owner's actions: the admin scope and the owner role, read from the account store on every call.
+        // The owner's actions: the admin scope and the owner role, read from the account store on every call. The pages
+        // of one's own account: this service's sign-in cookie, whose challenge leads to the sign-in page.
         services.AddAuthorizationBuilder()
-            .AddPolicy(IdentityPolicies.Owner, policy => policy.AddRequirements(new PlatformAdminRequirement(), new OwnerRequirement()));
+            .AddPolicy(IdentityPolicies.Owner, policy => policy.AddRequirements(new PlatformAdminRequirement(), new OwnerRequirement()))
+            .AddPolicy(IdentityPolicies.SignedInHere, policy => policy
+                .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+                .RequireAuthenticatedUser());
         services.AddScoped<IAuthorizationHandler, OwnerAuthorizationHandler>();
 
         return services;

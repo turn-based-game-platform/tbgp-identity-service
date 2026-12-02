@@ -1,0 +1,81 @@
+@using System.Globalization
+@using TurnBasedGame.IdentityService.Application.Abstractions
+@using TurnBasedGame.IdentityService.Domain.Entities
+
+<AuthLayout Title="Account security">
+    @if (NoticeText is { } notice)
+    {
+        <p class="notice" role="status">@notice</p>
+    }
+    @if (Errors.Count > 0)
+    {
+        <ul class="alert" role="alert">
+            @foreach (var error in Errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    }
+    <h2>Passkeys</h2>
+    <p>A passkey signs you in on a device without your password. Adding or removing one is confirmed by a link we email you.</p>
+    @if (Keys.Count == 0)
+    {
+        <p>Your account has no passkey.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr><th>Name</th><th>Added</th><th>Last sign-in</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var passkey in Keys)
+                {
+                    <tr>
+                        <td>@passkey.Name</td>
+                        <td><time datetime="@passkey.AddedAt.ToString("O", CultureInfo.InvariantCulture)">@passkey.AddedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</time></td>
+                        <td>@(passkey.LastSignInAtUtc is { } last ? last.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) : "Never")</td>
+                        <td>
+                            <form method="post" action="@PageLinks.AskToRemovePasskey">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="id" value="@passkey.Id" />
+                                <button type="submit">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    @if (Keys.Count < Passkeys.MaxPerAccount)
+    {
+        <form method="post" action="@PageLinks.AskToAddPasskey">
+            <AntiforgeryToken />
+            <button type="submit">Add a passkey</button>
+        </form>
+    }
+    <p><a href="@AppUrl">Back to the app</a></p>
+</AuthLayout>
+
+@code {
+    /// <summary>The account's keys, the oldest first.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<AccountPasskey> Keys { get; set; } = [];
+
+    /// <summary>What just happened, if anything.</summary>
+    [Parameter] public SecurityNotice? Notice { get; set; }
+
+    /// <summary>What was wrong with the last request.</summary>
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+
+    /// <summary>The player app, where the page leads back to.</summary>
+    [Parameter, EditorRequired] public string AppUrl { get; set; } = string.Empty;
+
+    private string? NoticeText => Notice switch
+    {
+        SecurityNotice.AdditionLinkSent => "We emailed you a link: open it signed in to this account, on the device that should keep the new passkey.",
+        SecurityNotice.RemovalLinkSent => "We emailed you a link: open it signed in to this account to remove the passkey.",
+        SecurityNotice.Added => "The passkey is added: it signs you in from now on.",
+        SecurityNotice.Removed => "The passkey is removed. Wherever else your account was signed in, it signs in again.",
+        _ => null
+    };
+}

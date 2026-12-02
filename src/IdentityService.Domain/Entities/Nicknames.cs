@@ -15,7 +15,15 @@ public static partial class Nicknames
     public const int MaxLength = 50;
 
     /// <summary>The characters a nickname may hold (<c>\z</c>: <c>$</c> would also accept a trailing newline).</summary>
-    public const string Pattern = @"^[A-Za-z0-9_.\-]+\z";
+    public const string Pattern = "^" + AllowedCharacterClass + @"+\z";
+
+    /// <summary>
+    /// <see cref="Pattern"/> as a client's schema states it (ECMA-262, which knows no <c>\z</c> and whose <c>$</c> ends the
+    /// text).
+    /// </summary>
+    public const string PortablePattern = "^" + AllowedCharacterClass + "+$";
+
+    private const string AllowedCharacterClass = @"[A-Za-z0-9_.\-]";
 
     /// <summary>Whether the characters of <paramref name="nickname"/> are the allowed ones (any length).</summary>
     public static bool HasAllowedCharacters(string nickname) => AllowedCharacters().IsMatch(nickname);

@@ -1,5 +1,3 @@
-using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +6,7 @@ using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
@@ -21,28 +20,63 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed) =>
-            new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true }))
+        var pages = app.MapAccountPages();
+
+        pages.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed, bool? reset) =>
+            new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true, Reset = reset == true }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+        pages.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+
+        // A sign-in with a passkey: its options, then what the device signed — the same limit as the sign-in.
+        pages.MapPost(PageLinks.PasskeyRequestOptions, async (IAccountPasskeys passkeys, CancellationToken ct) =>
+                TypedResults.Content(await passkeys.MakeRequestOptionsAsync(ct), "application/json"))
+            .AllowAnonymous()
+            .RequireRateLimiting(AttemptLimits.SignIn);
+        pages.MapPost(PageLinks.PasskeySignIn, PasskeySignIn).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
         return app;
+    }
+
+    private static async Task<IResult> PasskeySignIn(
+        [FromForm] string? credentialJson,
+        [FromForm] string? returnUrl,
+        IAccountPasskeys passkeys,
+        UserManager<IdentityUser<Guid>> userManager,
+        SignInManager<IdentityUser<Guid>> signIns,
+        TimeProvider clock,
+        IOptions<AuthOptions> options,
+        CancellationToken ct)
+    {
+        var local = ReturnUrls.Local(returnUrl);
+        var result = string.IsNullOrEmpty(credentialJson)
+            ? DomainErrors.Account.PasskeySignInFailed()
+            : await passkeys.SignInAsync(credentialJson, ct);
+        if (result.IsFailure || await userManager.FindByIdAsync(result.Value.ToString()) is not { } user)
+        {
+            return Failed(local, email: string.Empty, result.IsFailure ? result.Errors[0].Message : DomainErrors.Account.PasskeySignInFailed().Message, offerResend: false);
+        }
+
+        await signIns.SignInWithClaimsAsync(user, isPersistent: false, SignInClaims.Of(SignInClaims.Passkey, clock.GetUtcNow()));
+
+        return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);
     }
 
     private static async Task<IResult> Login(
         [FromForm] string email,
         [FromForm] string password,
         [FromForm] string? returnUrl,
-        HttpContext httpContext,
+        HttpContext http,
         IAccountService accountService,
         UserManager<IdentityUser<Guid>> userManager,
+        SignInManager<IdentityUser<Guid>> signIns,
+        TimeProvider clock,
         IOptions<AuthOptions> options,
         CancellationToken ct)
     {
         var local = ReturnUrls.Local(returnUrl);
 
-        var result = await accountService.ValidateLoginAsync(email, password, ct);
+        var result = await accountService.ValidateLoginAsync(email, password, ClientNetwork.Of(http), ct);
         if (result.IsFailure)
         {
             // Past a wrong address or password the gate says what stops the account (the password was right).
@@ -56,19 +90,9 @@ public static class AuthEndpoints
             return Failed(local, email, DomainErrors.Account.InvalidCredentials().Message, offerResend: false);
         }
 
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(ClaimTypes.Name, user.UserName ?? user.Email ?? user.Id.ToString()),
-            new(ClaimTypes.Email, user.Email ?? string.Empty)
-        };
-
-        var identity = new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme);
-        var principal = new ClaimsPrincipal(identity);
-        await httpContext.SignInAsync(
-            IdentityConstants.ApplicationScheme,
-            principal,
-            new AuthenticationProperties { IsPersistent = false });
+        // Identity's own principal carries the account's security stamp, which the cookie is checked against at every use,
+        // and how and when the sign-in was made.
+        await signIns.SignInWithClaimsAsync(user, isPersistent: false, SignInClaims.Of(SignInClaims.Password, clock.GetUtcNow()));
 
         return local is null ? Results.Redirect(options.Value.DefaultReturnUrl) : Results.LocalRedirect(local);
     }

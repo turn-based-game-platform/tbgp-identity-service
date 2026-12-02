@@ -1,5 +1,6 @@
 using System.Net.Mail;
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,10 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 using TurnBasedGame.IdentityService.Infrastructure.Repositories;
 using TurnBasedGame.IdentityService.Infrastructure.Services;
+using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Repositories;
+
+using TurnBasedGame.IdentityService.Infrastructure.Scheduling;
 
 namespace TurnBasedGame.IdentityService.Infrastructure;
 
@@ -30,8 +34,12 @@ public static class ServiceCollectionExtensions
         services.AddPlatformDbContext<IdentityDbContext>(configuration);
 
         // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
-        // tokens and authorizations (AddIdentityOpenIddict).
-        services.AddPlatformScheduler(configuration);
+        // tokens and authorizations (AddIdentityOpenIddict), the removal of the accounts never confirmed and that of the
+        // e-mail changes' ways back past their lifetime, and the forgetting of the password lockouts' old pairs.
+        services.AddPlatformScheduler(configuration)
+            .AddJob<UnconfirmedAccountsJob>(UnconfirmedAccountsJob.Name)
+            .AddJob<EmailRevertsJob>(EmailRevertsJob.Name)
+            .AddJob<PasswordLockoutsJob>(PasswordLockoutsJob.Name);
 
         // The Data Protection key ring in this database, under the certificate of the settings.
         services.AddKeyRingInDatabase(configuration);
@@ -40,7 +48,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDomainEventMapper, IdentityDomainEventMapper>();
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
+        services.AddScoped<IEmailChangeRevertRepository, EmailChangeRevertRepository>();
+        services.AddScoped<IPasswordLockoutRepository, PasswordLockoutRepository>();
         services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<IAccountPasskeys, AccountPasskeys>();
 
         services.AddOptions<AuthOptions>()
             .Bind(configuration.GetSection(AuthOptions.SectionName))
@@ -59,6 +70,38 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.AccessTokenLifetime > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.AccessTokenLifetime)} must be positive.")
+            .Validate(
+                o => o.SignInLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.SignInLifetime)} must be positive.")
+            .Validate(
+                o => o.UnconfirmedAccountLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.UnconfirmedAccountLifetime)} must be positive.")
+            .Validate(
+                o => o.PasswordResetTokenLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasswordResetTokenLifetime)} must be positive.")
+            .Validate(
+                o => o.PasswordResetEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasswordResetEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.EmailChangeEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.EmailChangeEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.PasskeyChangeEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.PasskeyChangeEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.AddressAttemptEmailCooldown > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.AddressAttemptEmailCooldown)} must be positive.")
+            .Validate(
+                o => o.EmailRevertLifetime > TimeSpan.Zero,
+                $"{AuthOptions.SectionName}:{nameof(AuthOptions.EmailRevertLifetime)} must be positive.")
+            .Validate(o => o.Lockout.MaxFailedAttempts > 0, $"{LockoutKey(nameof(LockoutLimit.MaxFailedAttempts))} must be positive.")
+            .Validate(o => o.Lockout.Duration > TimeSpan.Zero, $"{LockoutKey(nameof(LockoutLimit.Duration))} must be positive.")
+            .Validate(
+                o => o.Lockout.MaxDuration >= o.Lockout.Duration,
+                $"{LockoutKey(nameof(LockoutLimit.MaxDuration))} must be at least {LockoutKey(nameof(LockoutLimit.Duration))}.")
+            .Validate(
+                o => o.Lockout.ForgetAfter >= o.Lockout.MaxDuration,
+                $"{LockoutKey(nameof(LockoutLimit.ForgetAfter))} must be at least {LockoutKey(nameof(LockoutLimit.MaxDuration))}.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
@@ -77,18 +120,12 @@ public static class ServiceCollectionExtensions
         services.AddOptions<OwnerOptions>()
             .Bind(configuration.GetSection(OwnerOptions.SectionName));
 
-        // The confirmation link's lifetime is the lifespan of the provider that issues its token.
+        // A link's lifetime is the lifespan of the provider that issues its token: Identity's default provider confirms an
+        // address — a new account's or a new one of an account — and the password reset has its own, shorter.
         services.AddOptions<DataProtectionTokenProviderOptions>()
             .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
-
-        // ASP.NET Identity's own lockout, counted by the login gate (AccountService.ValidateLoginAsync).
-        services.AddOptions<IdentityOptions>()
-            .Configure<IOptions<AuthOptions>>((identity, auth) =>
-            {
-                identity.Lockout.AllowedForNewUsers = true;
-                identity.Lockout.MaxFailedAccessAttempts = auth.Value.Lockout.MaxFailedAttempts;
-                identity.Lockout.DefaultLockoutTimeSpan = auth.Value.Lockout.Duration;
-            });
+        services.AddOptions<PasswordResetTokenProviderOptions>()
+            .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.PasswordResetTokenLifetime);
 
         // Every email goes through the Resend SDK, to the API address of the settings: Resend in production, its stub
         // everywhere else — one path of code in every environment.
@@ -97,7 +134,14 @@ public static class ServiceCollectionExtensions
             .Validate(o => IsPublicAddress(o.ApiUrl), ResendMessage(nameof(ResendOptions.ApiUrl), $"must be {PublicAddress.Requirement}"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), ResendMessage(nameof(ResendOptions.ApiKey), "is required"))
             .Validate(o => MailAddress.TryCreate(o.SenderEmail, out _), ResendMessage(nameof(ResendOptions.SenderEmail), "must be an email address"))
-            .Validate(o => !string.IsNullOrWhiteSpace(o.ConfirmationTemplateId), ResendMessage(nameof(ResendOptions.ConfirmationTemplateId), "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.Confirmation), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.Confirmation)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasswordReset), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasswordReset)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasswordResetNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasswordResetNotice)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChange), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChange)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.EmailChangeNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.EmailChangeNotice)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasskeyAddition), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasskeyAddition)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.PasskeyRemoval), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.PasskeyRemoval)}", "is required"))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Templates.AddressAttemptNotice), ResendMessage($"{nameof(ResendOptions.Templates)}:{nameof(EmailTemplates.AddressAttemptNotice)}", "is required"))
             .Validate(o => o.Timeout > TimeSpan.Zero, ResendMessage(nameof(ResendOptions.Timeout), "must be positive"))
             .ValidateOnStart();
         services.AddResend(_ => { })
@@ -121,14 +165,57 @@ public static class ServiceCollectionExtensions
         services.AddIdentity<IdentityUser<Guid>, IdentityRole<Guid>>(options =>
             {
                 options.User.RequireUniqueEmail = true;
-                options.Password.RequiredLength = 8;
+                options.Password.RequiredLength = Passwords.MinLength;
                 options.Password.RequireDigit = false;
                 options.Password.RequireNonAlphanumeric = false;
                 options.Password.RequireUppercase = false;
                 options.Password.RequireLowercase = false;
+                options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
+
+                // Wrong passwords lock the pair of an account and a client network (PasswordLockout), never the account — a
+                // stranger's guesses would lock its owner out. Identity's own lockout is off for every account, so nothing
+                // counts twice and no framework path locks an account.
+                options.Lockout.AllowedForNewUsers = false;
+
+                // The schema with the passkeys' table, which the context's model is built by.
+                options.Stores.SchemaVersion = IdentityDbContext.IdentitySchema;
             })
             .AddEntityFrameworkStores<IdentityDbContext>()
-            .AddDefaultTokenProviders();
+            .AddUserStore<AccountStore>()
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProvider.ProviderName);
+
+        // Passkeys — decisions of security, not an operator's: bound to this service's public host; the person verified on
+        // the device; a key the browser can find by itself, so a sign-in asks for no address (which would tell whether an
+        // address has keys); no attestation asked — nothing of the device is wanted.
+        services.AddOptions<IdentityPasskeyOptions>()
+            .Configure<IOptions<AuthOptions>>((passkeys, auth) =>
+            {
+                passkeys.ServerDomain = new Uri(auth.Value.PublicAddress).Host;
+                passkeys.UserVerificationRequirement = "required";
+                passkeys.ResidentKeyRequirement = "required";
+                passkeys.AttestationConveyancePreference = "none";
+            });
+
+        // The sign-in here carries the account's security stamp and is checked against it at every use — the cookie is
+        // read only when an app asks for a sign-in — so a changed password, reset or e-mail address ends every other
+        // sign-in at once; it lives Auth:SignInLifetime without use. Each check rebuilds the principal, which keeps how and
+        // when the sign-in was made only when told to.
+        services.Configure<SecurityStampValidatorOptions>(options =>
+        {
+            options.ValidationInterval = TimeSpan.Zero;
+            options.OnRefreshingPrincipal = context =>
+            {
+                SignInClaims.Carry(context.CurrentPrincipal, context.NewPrincipal);
+                return Task.CompletedTask;
+            };
+        });
+        services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
+            .Configure<IOptions<AuthOptions>>((cookie, auth) =>
+            {
+                cookie.ExpireTimeSpan = auth.Value.SignInLifetime;
+                cookie.SlidingExpiration = true;
+            });
 
         return services;
     }
@@ -157,6 +244,8 @@ public static class ServiceCollectionExtensions
 
     private static bool IsPublicAddress(string value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address);
+
+    private static string LockoutKey(string key) => $"{AuthOptions.SectionName}:{nameof(AuthOptions.Lockout)}:{key}";
 
     private static string ClientMessage(string client, string key, string rule) =>
         $"{ClientsOptions.SectionName}:{client}:{key} {rule}.";

@@ -19,10 +19,28 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
     /// <summary>The registry's search by e-mail (trigrams, serving <c>ILIKE '%…%'</c>): every account.</summary>
     public const string EmailSearchIndex = "ix_asp_net_users_normalized_email_trgm";
 
+    /// <summary>An address is one account's: the unique index that settles two writes racing past Identity's check.</summary>
+    public const string EmailIndex = "ix_asp_net_users_normalized_email";
+
     public DbSet<PlayerProfile> PlayerProfiles => Set<PlayerProfile>();
 
     /// <summary>The Data Protection keys, each encrypted under the key ring's certificate (<see cref="Auth.KeyRing"/>).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>When each passkey last signed in (<see cref="PasskeySignIn"/>).</summary>
+    public DbSet<PasskeySignIn> PasskeySignIns => Set<PasskeySignIn>();
+
+    public DbSet<EmailChangeRevert> EmailChangeReverts => Set<EmailChangeRevert>();
+
+    /// <summary>The pairs of an account and a client network wrong passwords were given from (<see cref="PasswordLockout"/>).</summary>
+    public DbSet<PasswordLockout> PasswordLockouts => Set<PasswordLockout>();
+
+    /// <summary>
+    /// The version of Identity's schema this context holds — the one with the passkeys' table. Identity reads it from the
+    /// application's options (<c>IdentityOptions.Stores</c>), so whatever builds the model gives it there: the service's
+    /// registration and the design-time factory alike.
+    /// </summary>
+    public static readonly Version IdentitySchema = IdentitySchemaVersions.Version3;
 
     public IdentityDbContext(DbContextOptions<IdentityDbContext> options) : base(options) { }
 
@@ -42,6 +60,20 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
             .HasIndex(t => t.CreationDate).HasDatabaseName(TokenPruningIndexes.Tokens);
         builder.Entity<OpenIddictEntityFrameworkCoreAuthorization<Guid>>()
             .HasIndex(a => a.CreationDate).HasDatabaseName(TokenPruningIndexes.Authorizations);
+
+        // An address is one account's at most: Identity checks it before a write, and the database settles two writes
+        // that race past the check (Identity's own index on it is not unique; its lookup by address expects one account).
+        builder.Entity<IdentityUser<Guid>>().HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName(EmailIndex);
+
+        // A key's last sign-in, held to the key: removing the key removes it.
+        builder.Entity<PasskeySignIn>(signIn =>
+        {
+            signIn.ToTable("passkey_sign_ins");
+            signIn.HasKey(x => x.CredentialId);
+            signIn.Property(x => x.CredentialId).HasMaxLength(1024);
+            signIn.HasOne<IdentityUserPasskey<Guid>>().WithOne().HasForeignKey<PasskeySignIn>(x => x.CredentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // The searches of the player lists match substrings, served by trigram indexes; the admin registry searches
         // the accounts' e-mails too (Identity's own index on it is a btree, for exact lookups).

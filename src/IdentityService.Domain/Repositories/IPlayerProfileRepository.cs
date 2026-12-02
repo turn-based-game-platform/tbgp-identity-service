@@ -29,6 +29,20 @@ public interface IPlayerProfileRepository
     /// </summary>
     Task<bool> IsNicknameTakenAsync(string nickname, Guid? exceptId = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// Holds <paramref name="nickname"/>, in any case, until the transaction ends: another command taking it waits for the
+    /// commit, then finds it taken — the unique index stays the guarantee, the hold turns the race it settles into the
+    /// answer of a taken nickname. Take it before <see cref="IsNicknameTakenAsync"/>; needs an open transaction (a command's).
+    /// </summary>
+    Task HoldNicknameAsync(string nickname, CancellationToken ct = default);
+
+    /// <summary>
+    /// Removes the players whose account never confirmed its address and registered before
+    /// <paramref name="registeredBeforeUtc"/>, with their accounts — the one deletion of an account there is. Answers how
+    /// many went.
+    /// </summary>
+    Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default);
+
     // The reads players make: for players an account whose e-mail is not confirmed does not exist — it never signed in,
     // and anyone can make one under any name. Admin commands load by id with GetByIdAsync, whatever the account.
 

@@ -28,6 +28,11 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
     /// <summary>The picker's search by display name (trigrams): only the rows the picker shows.</summary>
     public const string PickerDisplayNameSearchIndex = "ix_player_profiles_picker_display_name_trgm";
 
+    /// <summary>
+    /// The accounts never confirmed, by registration — the removal of the expired ones reads only them (<see cref="UnconfirmedRows"/>).
+    /// </summary>
+    public const string UnconfirmedIndex = "ix_player_profiles_unconfirmed";
+
     // The columns the partial indexes' condition names — named here once, so the condition cannot drift from them.
     private const string IsActivatedColumn = "is_activated";
     private const string IsBannedColumn = "is_banned";
@@ -40,12 +45,15 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
     /// </summary>
     private const string PickerRows = $"{IsActivatedColumn} AND NOT {IsBannedColumn} AND NOT {IsDeletedColumn}";
 
+    /// <summary>The accounts whose address was never confirmed — few among many, removed once they expire.</summary>
+    private const string UnconfirmedRows = $"NOT {IsActivatedColumn}";
+
     public void Configure(EntityTypeBuilder<PlayerProfile> builder)
     {
         builder.ToTable("player_profiles");
 
-        // A player is its account's: one row under the account's id, which the database holds to an account. Accounts are
-        // never deleted, so nothing cascades — the key refuses a player of no account.
+        // A player is its account's: one row under the account's id, which the database holds to an account. Only an account
+        // never confirmed is ever deleted, its player first, so nothing cascades — the key refuses a player of no account.
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.HasOne<IdentityUser<Guid>>().WithOne().HasForeignKey<PlayerProfile>(x => x.Id).OnDelete(DeleteBehavior.Restrict);
@@ -73,6 +81,11 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
 
         builder.Property(x => x.IsAdmin).IsRequired();
         builder.Property(x => x.ConfirmationEmailRequestedAtUtc);
+        builder.Property(x => x.PasswordResetEmailRequestedAtUtc);
+        builder.Property(x => x.EmailChangeEmailRequestedAtUtc);
+        builder.Property(x => x.AddressAttemptEmailRequestedAtUtc);
+        builder.Property(x => x.PasskeyChangeRequestedAtUtc);
+        builder.Property(x => x.PasskeyChangeRequestId);
 
         builder.Property(x => x.IsDeleted).IsRequired().HasColumnName(IsDeletedColumn);
         builder.Property(x => x.DeletedAtUtc);
@@ -97,6 +110,7 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
             .HasMethod("gin").HasOperators("gin_trgm_ops").HasFilter(PickerRows);
         builder.HasIndex(x => x.DisplayName, PickerDisplayNameSearchIndex).HasDatabaseName(PickerDisplayNameSearchIndex)
             .HasMethod("gin").HasOperators("gin_trgm_ops").HasFilter(PickerRows);
+        builder.HasIndex(x => x.RegisteredAtUtc, UnconfirmedIndex).HasDatabaseName(UnconfirmedIndex).HasFilter(UnconfirmedRows);
 
         // Soft-delete: hide deactivated profiles from all reads. The sign-in gate and the account commands opt back in
         // via IgnoreQueryFilters.

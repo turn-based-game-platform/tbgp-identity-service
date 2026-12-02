@@ -48,6 +48,36 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? ConfirmationEmailRequestedAtUtc { get; private set; }
 
     /// <summary>
+    /// When the last password reset email was requested for this account. At most one goes out within the cooldown
+    /// (<see cref="RequestPasswordReset"/>): anyone who knows an address could otherwise flood it.
+    /// </summary>
+    public DateTime? PasswordResetEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
+    /// When the account last asked for the link that changes its e-mail address. At most one such request counts within
+    /// the cooldown (<see cref="RequestEmailChange"/>) — each sends an email, from a budget the provider keeps small.
+    /// </summary>
+    public DateTime? EmailChangeEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
+    /// When the account was last told that someone tried to take its address. At most one such email within the cooldown
+    /// (<see cref="AddressAttempted"/>): anyone who knows the address could try it again and again.
+    /// </summary>
+    public DateTime? AddressAttemptEmailRequestedAtUtc { get; private set; }
+
+    /// <summary>
+    /// When the account last asked to change its passkeys — at most one email within the cooldown
+    /// (<see cref="RequestPasskeyAddition"/>, <see cref="RequestPasskeyRemoval"/>).
+    /// </summary>
+    public DateTime? PasskeyChangeRequestedAtUtc { get; private set; }
+
+    /// <summary>
+    /// The change of the passkeys asked and not done yet — the one an emailed link may carry out: a new request replaces it
+    /// (the earlier link stops working), and carrying it out ends it (the link works once).
+    /// </summary>
+    public Guid? PasskeyChangeRequestId { get; private set; }
+
+    /// <summary>
     /// Whether the account is activated — until then other players do not see it at all (anyone can register an
     /// account under any name). The account system owns the fact (a confirmed e-mail); this copy, set once by
     /// <see cref="Activate"/> in the same transaction, lets a player list filter and index on the profile's own row.
@@ -173,6 +203,171 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     }
 
     /// <summary>
+    /// Requests a password reset email for this account — refused within the cooldown, so the links already sent keep
+    /// working and the mailbox is not flooded. Raises <see cref="PasswordResetRequestedDomainEvent"/>, delivered through
+    /// the outbox; the request time is the state change it is saved with.
+    /// </summary>
+    public Result RequestPasswordReset(string email, string token, string? returnUrl, TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (PasswordResetEmailRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return DomainErrors.PlayerProfile.PasswordResetEmailCoolingDown(Id);
+        }
+
+        PasswordResetEmailRequestedAtUtc = nowUtc;
+        AddDomainEvent(new PasswordResetRequestedDomainEvent(Id, email, token, returnUrl));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Records that the account's password was reset by an emailed link: the account is told so at
+    /// <paramref name="email"/> (<see cref="PasswordResetDomainEvent"/>), and whatever it was signed in with elsewhere ends
+    /// (<see cref="CredentialsChanged"/>).
+    /// </summary>
+    public void PasswordReset(string email)
+    {
+        AddDomainEvent(new PasswordResetDomainEvent(Id, email));
+        CredentialsChanged();
+    }
+
+    /// <summary>
+    /// Asks for the link that changes the account's e-mail address to <paramref name="newEmail"/>, sent to that address —
+    /// refused within the cooldown. Raises <see cref="EmailChangeRequestedDomainEvent"/>, delivered through the outbox; the
+    /// request time is the state change it is saved with.
+    /// </summary>
+    public Result RequestEmailChange(string newEmail, string token, TimeSpan cooldown, DateTime nowUtc)
+    {
+        var started = StartEmailChange(cooldown, nowUtc);
+        if (started.IsSuccess)
+        {
+            AddDomainEvent(new EmailChangeRequestedDomainEvent(Id, newEmail, token));
+        }
+
+        return started;
+    }
+
+    /// <summary>
+    /// Counts a change asked to an address another account holds as one asked: nothing is sent there, yet the cooldown
+    /// starts as for any other address, so a taken address and a free one are answered alike — refused within the cooldown.
+    /// </summary>
+    public Result RequestEmailChangeToTakenAddress(TimeSpan cooldown, DateTime nowUtc) => StartEmailChange(cooldown, nowUtc);
+
+    /// <summary>
+    /// Records that the operator gave the account to the address <paramref name="email"/> (the account system keeps it,
+    /// confirmed): the player is activated, a link setting a new password goes there — whatever the reset's cooldown, the
+    /// operator asked — (<see cref="PasswordResetRequestedDomainEvent"/>), and whatever the account was signed in with ends
+    /// (<see cref="CredentialsChanged"/>).
+    /// </summary>
+    public void Recovered(string email, string resetToken, DateTime nowUtc)
+    {
+        Activate();
+        PasswordResetEmailRequestedAtUtc = nowUtc;
+        AddDomainEvent(new PasswordResetRequestedDomainEvent(Id, email, resetToken, null));
+        CredentialsChanged();
+    }
+
+    /// <summary>
+    /// Records that someone tried to take the account's address — <paramref name="attempt"/>: the account is told so at
+    /// <paramref name="email"/> (<see cref="AddressAttemptedDomainEvent"/>), at most once within the cooldown, whatever was
+    /// tried — anyone who knows the address could try it again and again. Within it nothing is sent, and the one who tried
+    /// learns nothing either way.
+    /// </summary>
+    public void AddressAttempted(AddressAttempt attempt, string email, TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (AddressAttemptEmailRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return;
+        }
+
+        AddressAttemptEmailRequestedAtUtc = nowUtc;
+        AddDomainEvent(new AddressAttemptedDomainEvent(Id, email, attempt));
+    }
+
+    /// <summary>
+    /// Records that the account's e-mail address changed from <paramref name="previousEmail"/> to
+    /// <paramref name="newEmail"/>: the previous address is told so, the new one masked (<see cref="EmailChangedDomainEvent"/>),
+    /// and whatever the account was signed in with elsewhere ends (<see cref="CredentialsChanged"/>).
+    /// </summary>
+    public void EmailChanged(string previousEmail, string newEmail, EmailChangeRevert revert, string revertToken)
+    {
+        AddDomainEvent(new EmailChangedDomainEvent(Id, previousEmail, EmailAddresses.Masked(newEmail), revert.Id, revertToken));
+        CredentialsChanged();
+    }
+
+    /// <summary>
+    /// Records that the account's previous address came back by the link of a change: whatever it was signed in with
+    /// elsewhere ends (<see cref="CredentialsChanged"/>) — whoever made the change among them.
+    /// </summary>
+    public void EmailReverted() => CredentialsChanged();
+
+    /// <summary>
+    /// Asks to add a passkey: the request <paramref name="requestId"/> becomes the one a link may carry out, and the link
+    /// goes to the account's address (<see cref="PasskeyAdditionRequestedDomainEvent"/>) — refused within the cooldown.
+    /// </summary>
+    public Result RequestPasskeyAddition(Guid requestId, string email, string token, TimeSpan cooldown, DateTime nowUtc)
+    {
+        var started = StartPasskeyChange(requestId, cooldown, nowUtc);
+        if (started.IsSuccess)
+        {
+            AddDomainEvent(new PasskeyAdditionRequestedDomainEvent(Id, email, token));
+        }
+
+        return started;
+    }
+
+    /// <summary>
+    /// Asks to remove the passkey <paramref name="passkeyId"/>: the request <paramref name="requestId"/> becomes the one a
+    /// link may carry out, and the link goes to the account's address (<see cref="PasskeyRemovalRequestedDomainEvent"/>) —
+    /// refused within the cooldown.
+    /// </summary>
+    public Result RequestPasskeyRemoval(Guid requestId, string email, string passkeyId, string token, TimeSpan cooldown, DateTime nowUtc)
+    {
+        var started = StartPasskeyChange(requestId, cooldown, nowUtc);
+        if (started.IsSuccess)
+        {
+            AddDomainEvent(new PasskeyRemovalRequestedDomainEvent(Id, email, passkeyId, token));
+        }
+
+        return started;
+    }
+
+    /// <summary>Records that the asked passkey was added: the request is carried out, its link works no more.</summary>
+    public void PasskeyAdded() => PasskeyChangeRequestId = null;
+
+    /// <summary>
+    /// Records that the asked passkey was removed: the request is carried out, and whatever the account was signed in with
+    /// elsewhere ends (<see cref="CredentialsChanged"/>) — the key may have been someone else's.
+    /// </summary>
+    public void PasskeyRemoved()
+    {
+        PasskeyChangeRequestId = null;
+        CredentialsChanged();
+    }
+
+    private Result StartPasskeyChange(Guid requestId, TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (PasskeyChangeRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return DomainErrors.Account.PasskeyChangeCoolingDown();
+        }
+
+        PasskeyChangeRequestedAtUtc = nowUtc;
+        PasskeyChangeRequestId = requestId;
+        return Result.Success();
+    }
+
+    private Result StartEmailChange(TimeSpan cooldown, DateTime nowUtc)
+    {
+        if (EmailChangeEmailRequestedAtUtc is { } last && nowUtc - last < cooldown)
+        {
+            return DomainErrors.Account.EmailChangeCoolingDown(cooldown);
+        }
+
+        EmailChangeEmailRequestedAtUtc = nowUtc;
+        return Result.Success();
+    }
+
+    /// <summary>
     /// Brings the admin badge — whether the account holds the admin's rights — in line with its role; returns whether it
     /// changed. Rights that go raise <see cref="AdminRightsRevokedDomainEvent"/>.
     /// </summary>
@@ -220,6 +415,12 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         UnbannedAtUtc = nowUtc;
         return Result.Success();
     }
+
+    /// <summary>
+    /// Records that what the account signs in with changed — the account system keeps it: raises
+    /// <see cref="AccountCredentialsChangedDomainEvent"/>, on which whatever the account was signed in with elsewhere ends.
+    /// </summary>
+    public void CredentialsChanged() => AddDomainEvent(new AccountCredentialsChangedDomainEvent(Id));
 
     /// <summary>
     /// Deactivates (soft-deletes) the account: the login gate then rejects sign-in, and

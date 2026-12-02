@@ -33,7 +33,7 @@ public sealed class UploadAvatarCommandHandler(
         foreach (var (size, bytes) in images.BySize)
         {
             await using var content = new MemoryStream(bytes);
-            await storage.PutObjectAsync(IdentityStorage.Bucket, AvatarSizes.Key(profile.Id, images.Version, size), content, "image/webp", ct);
+            await storage.PutObjectAsync(IdentityStorage.Bucket, AvatarSizes.Key(profile.Id, images.Version, size), content, AvatarSizes.ContentType, ct);
         }
 
         // The previous version goes now, before the commit: a failed commit then leaves the profile on a version whose

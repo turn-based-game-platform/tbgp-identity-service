@@ -54,7 +54,7 @@ public sealed class KeyRingTests : IdentityIntegrationTestBase
         var email = UniqueEmail("ring");
         using var first = CreateClient();
         await RegisterAndConfirmAsync(first, email);
-        var signIn = await PostLoginAsync(first, email, "Password123");
+        var signIn = await PostLoginAsync(first, email, Password);
         signIn.StatusCode.Should().Be(HttpStatusCode.Redirect, await signIn.Content.ReadAsStringAsync());
         var cookie = signIn.Headers.GetValues("Set-Cookie")
             .Single(c => c.StartsWith($".AspNetCore.{IdentityConstants.ApplicationScheme}=", StringComparison.Ordinal))

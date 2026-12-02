@@ -1,0 +1,35 @@
+@using TurnBasedGame.IdentityService.Domain.Entities
+
+@* The emailed link's page: the device makes the key here (navigator.credentials, the account pages' script), and the form
+   sends back what it made. Without the script the page cannot make a key, and says so. *@
+<AuthLayout Title="Add a passkey">
+    @if (Errors.Count > 0)
+    {
+        <ul class="alert" role="alert">
+            @foreach (var error in Errors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    }
+    <p id="passkey-status" class="alert" role="alert" hidden></p>
+    <form method="post" action="@PageLinks.AddPasskey">
+        <AntiforgeryToken />
+        <input type="hidden" name="token" value="@Token" />
+        <input type="hidden" name="credentialJson" />
+        <label for="passkey-name">Name of the passkey</label>
+        <input id="passkey-name" type="text" name="name" maxlength="@Passkeys.MaxNameLength" placeholder="@Passkeys.DefaultName" autocomplete="off" />
+        <button type="button" data-creates-passkey="@PageLinks.PasskeyCreationOptions" data-status="passkey-status" hidden>Create the passkey</button>
+        <noscript>Creating a passkey needs the page's script.</noscript>
+    </form>
+    <p><a href="@PageLinks.AccountSecurity">Not now</a></p>
+    <script src="@PageLinks.AccountScript" defer></script>
+</AuthLayout>
+
+@code {
+    /// <summary>The link's token, sent back with the key.</summary>
+    [Parameter, EditorRequired] public string Token { get; set; } = string.Empty;
+
+    /// <summary>What was wrong with the last submission.</summary>
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+}
