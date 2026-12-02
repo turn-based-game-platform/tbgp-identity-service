@@ -31,13 +31,14 @@ internal static partial class IdentityLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Passkey change link sent for user {TargetUserId}")]
     public static partial void PasskeyChangeEmailSent(ILogger logger, Guid targetUserId);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "The email provider accepted the email {Template} {ProviderEmailId}")]
+    // A Debug detail: the consumer's line, naming the account, is the one line of a sent email.
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The email provider accepted the email {Template} {ProviderEmailId}")]
     public static partial void ProviderAccepted(ILogger logger, string template, Guid providerEmailId);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The email provider refused the email {Template}: {Reason}")]
+    // Warnings, both: the consumer retries the email on its ladder, and the bus logs the failure that is final, once.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The email provider refused the email {Template}: {Reason}")]
     public static partial void ProviderRefused(ILogger logger, string template, string? reason);
 
-    // A Warning: the consumer retries the email on its ladder, and the platform logs the failure that is final.
     [LoggerMessage(Level = LogLevel.Warning, Message = "The email provider did not answer the email {Template}: {Reason}")]
     public static partial void ProviderUnavailable(ILogger logger, string template, string reason);
 

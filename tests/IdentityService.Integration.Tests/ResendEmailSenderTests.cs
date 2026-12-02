@@ -136,13 +136,25 @@ public sealed class ResendEmailSenderTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task AnEmailTheProviderRefuses_ShouldFailTheSend()
+    public async Task AnEmailTheProviderRefuses_ShouldFailTheSend_ItsLineAWarning()
     {
         var send = () => SendAsync(Factory, ResendStub.RefusedRecipient);
 
         await send.Should().ThrowAsync<InvalidOperationException>();
         AnswerTo(ResendStub.RefusedRecipient).Should().Be((HttpStatusCode.Forbidden, "validation_error"), EmailProvider.Journal);
         ProviderLines(Factory).Last().Should().Be("ProviderRefused", "the provider answered, and refused");
+        Factory.Services.GetFakeLogCollector().GetSnapshot().Last(record => record.Id.Name == "ProviderRefused").Level
+            .Should().Be(LogLevel.Warning, "the consumer retries the send, and the bus writes its failure once, as an Error");
+    }
+
+    [Test]
+    public async Task AnEmailTheProviderAccepts_ShouldWriteNoLineOfTheSendersAtInformation()
+    {
+        await SendAsync(Factory, UniqueEmail("accepted"));
+
+        Factory.Services.GetFakeLogCollector().GetSnapshot().Should().NotContain(
+            record => record.Id.Name == "ProviderAccepted",
+            "the consumer's line names the account the email went to; the provider's id of it is a detail, at Debug");
     }
 
     [Test]
