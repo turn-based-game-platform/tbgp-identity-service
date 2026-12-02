@@ -23,6 +23,8 @@ public sealed class RemovePasskeyCommandHandler(
 {
     public async Task<Result> Handle(RemovePasskeyCommand cmd, CancellationToken ct)
     {
+        // Held before the profile is read: the link posted twice at once runs once, the second finding it spent.
+        await profiles.HoldCredentialsAsync(cmd.AccountId, ct);
         var profile = await profiles.GetByIdAsync(cmd.AccountId, ct);
         if (profile?.PasskeyChangeRequestId is not { } requestId
             || !await passkeys.IsChangeTokenValidAsync(cmd.AccountId, PasskeyChanges.RemovalPurpose(requestId, cmd.PasskeyId), cmd.Token, ct)
@@ -37,8 +39,6 @@ public sealed class RemovePasskeyCommandHandler(
             return DomainErrors.Account.PasskeyChangeNeedsAPasskey();
         }
 
-        // Two posts of the link at once both pass the checks above; the second then waits on the account's row the first
-        // updates here, and Identity's concurrency stamp refuses it once the first commits — the link works once.
         await passkeys.RemoveAsync(cmd.AccountId, cmd.PasskeyId, ct);
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
         profile.PasskeyRemoved();

@@ -165,6 +165,12 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   last sign-in (`PasskeySignIn`, a table of its own, cascaded with the key) — then the same cookie as a password's, naming
   the key (`amr` `pop`). A password reset leaves the keys.
   `PasskeyTests` hold it; the tests' `SoftwareAuthenticator` plays the device and the browser
+- **An emailed link carried out twice at once** (its button pressed twice): the commands carrying out a link that changes
+  what the account signs in with — a passkey added or removed, a password reset, an address changed or given back — hold
+  it first (`IPlayerProfileRepository.HoldCredentialsAsync`, a transaction lock on the account; the way back holds its own
+  record, `IEmailChangeRevertRepository.HoldAsync`), so the second post waits for the first's commit and is answered as
+  a link that does not work, never a conflict. The `…PostedTwiceAtOnce…` tests hold it (`AccountWritesAtOnce` keeps the
+  first post at its write until the second has passed its checks)
 - **Recovery by the operator** (`Api/Operator/RecoverAccountCommandLine.cs`, `RecoverAccountCommand`): for a person who
   lost both the mailbox and the password — the owner, or a player the owner checked apart from the platform. The service's
   program run with `--recover-account <account id>` (in its container on the server) builds the service, never starts the

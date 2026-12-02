@@ -26,10 +26,10 @@ public sealed class RevertEmailChangeCommandHandler(
     public async Task<Result> Handle(RevertEmailChangeCommand cmd, CancellationToken ct)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
-        var revert = await reverts.GetByIdAsync(cmd.RevertId, ct);
 
-        // Two posts of the same link at once both pass here; the second then waits on the account's row the first
-        // updates, and Identity's concurrency stamp refuses it once the first commits — the way back works once.
+        // Held before the record is read: the link posted twice at once runs once, the second finding it used.
+        await reverts.HoldAsync(cmd.RevertId, ct);
+        var revert = await reverts.GetByIdAsync(cmd.RevertId, ct);
         if (revert is null || !revert.Opens(cmd.Token, nowUtc))
         {
             return DomainErrors.Account.InvalidEmailChangeLink();

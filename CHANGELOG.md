@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An emailed link posted twice at once:** a button pressed twice sent the form twice, both posts passed the link's
+  checks, and the second ended in a conflict (409) or an error page while the change was made — for a passkey added or
+  removed, a password reset and an address given back. The link's command now holds the account (the way back, its own
+  record) first: the second post waits and is answered as a link that does not work.
 - **No avatar image stays in the storage for good:** an upload whose commit failed left its images there, named by no
   profile, and the next upload removed only the profile's version. An upload now first removes every image of the
   player, so what a failed one left goes with the next.

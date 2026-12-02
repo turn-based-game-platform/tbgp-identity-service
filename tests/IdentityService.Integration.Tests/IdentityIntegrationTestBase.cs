@@ -313,10 +313,30 @@ public abstract class IdentityIntegrationTestBase
     protected static async Task<HttpResponseMessage> SubmitFormAsync(
         HttpClient client, string page, string action, params (string Name, string? Value)[] fields)
     {
+        return await PostFormAsync(client, action, await AntiforgeryTokenOfAsync(client, page), fields);
+    }
+
+    /// <summary>
+    /// Opens a page as a browser would, then posts its form twice at once with the page's one anti-forgery token — its
+    /// button pressed twice.
+    /// </summary>
+    protected static async Task<HttpResponseMessage[]> SubmitFormTwiceAtOnceAsync(
+        HttpClient client, string page, string action, params (string Name, string? Value)[] fields)
+    {
+        var token = await AntiforgeryTokenOfAsync(client, page);
+        return await Task.WhenAll(PostFormAsync(client, action, token, fields), PostFormAsync(client, action, token, fields));
+    }
+
+    private static async Task<string> AntiforgeryTokenOfAsync(HttpClient client, string page)
+    {
         var pageResponse = await client.GetAsync(page);
         pageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var token = ExtractAntiforgeryToken(await pageResponse.Content.ReadAsStringAsync());
+        return ExtractAntiforgeryToken(await pageResponse.Content.ReadAsStringAsync());
+    }
 
+    private static async Task<HttpResponseMessage> PostFormAsync(
+        HttpClient client, string action, string token, (string Name, string? Value)[] fields)
+    {
         // A browser names the page's origin on every form it posts; a passkey's ceremony checks it.
         using var post = new HttpRequestMessage(HttpMethod.Post, action)
         {
@@ -331,6 +351,20 @@ public abstract class IdentityIntegrationTestBase
 
     /// <summary>The origin of this service's pages in the tests — its public address.</summary>
     protected const string Origin = "http://localhost";
+
+    /// <summary>
+    /// The answers of one emailed link posted twice at once: one carried it out (a redirect), the other is the page of a
+    /// link that does not work (400) — never a failure of the server.
+    /// </summary>
+    protected static async Task ShouldBeOneDoneTheOtherSpentAsync(IReadOnlyList<HttpResponseMessage> answers)
+    {
+        var pages = await Task.WhenAll(answers.Select(answer => answer.Content.ReadAsStringAsync()));
+        var seen = string.Join(" | ", answers.Select((answer, i) => $"{(int)answer.StatusCode} {pages[i][..Math.Min(300, pages[i].Length)]}"));
+        answers.Should().ContainSingle(answer => answer.StatusCode == HttpStatusCode.Redirect, seen);
+        var spent = answers.ToList().FindIndex(answer => answer.StatusCode != HttpStatusCode.Redirect);
+        answers[spent].StatusCode.Should().Be(HttpStatusCode.BadRequest, seen);
+        pages[spent].Should().Contain("This link does not work");
+    }
 
     /// <summary>
     /// Adds a passkey to the account <paramref name="client"/> is signed in here with, as a person would: asks for the

@@ -44,6 +44,13 @@ public interface IPlayerProfileRepository
     Task HoldAvatarAsync(Guid playerId, CancellationToken ct = default);
 
     /// <summary>
+    /// Holds what account <paramref name="accountId"/> signs in with — its password, address and passkeys — until the
+    /// transaction ends: an emailed link changing them posted twice at once runs once, the second waiting for the commit
+    /// and finding the link spent. Take it before the profile is read; needs an open transaction (a command's).
+    /// </summary>
+    Task HoldCredentialsAsync(Guid accountId, CancellationToken ct = default);
+
+    /// <summary>
     /// Removes the players whose account never confirmed its address and registered before
     /// <paramref name="registeredBeforeUtc"/>, with their accounts — the one deletion of an account there is; one confirmed
     /// while it runs stays. Answers how many went.

@@ -23,7 +23,9 @@ public sealed class ResetPasswordCommandHandler(
     public async Task<Result> Handle(ResetPasswordCommand cmd, CancellationToken ct)
     {
         // The link first: until it holds, nothing about the account is said — not even what its password may not hold.
-        // An account deactivated since the link was sent is a link that does not work.
+        // An account deactivated since the link was sent is a link that does not work. Held before the profile is read: the
+        // link posted twice at once runs once, the second finding it spent.
+        await repository.HoldCredentialsAsync(cmd.AccountId, ct);
         var profile = await repository.GetByIdAsync(cmd.AccountId, ct);
         if (profile is null || !await accounts.IsPasswordResetTokenValidAsync(cmd.AccountId, cmd.Token, ct))
         {

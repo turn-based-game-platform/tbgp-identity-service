@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,6 +14,7 @@ using TurnBasedGame.Contracts.IdentityService;
 using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -30,9 +32,14 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past the emails' cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
+    private readonly AccountWritesAtOnce _writesAtOnce = new();
+
     // The lines a refused key leaves, Warnings both, are read from this provider.
-    protected override void ConfigureTestServices(IServiceCollection services) =>
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
         services.AddSingleton<TimeProvider>(_clock).AddLogging(logging => logging.AddFakeLogging());
+        services.ConfigureDbContext<IdentityDbContext>(options => options.AddInterceptors(_writesAtOnce));
+    }
 
     /// <summary>Just past the cooldown of the passkeys' emails.</summary>
     private TimeSpan Cooldown =>
@@ -165,6 +172,51 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         (await RefreshAsync(CreateClient(), tokens.refresh_token!)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await OutboxEventsAsync<AccountCredentialsChangedEvent>()).Should().ContainSingle(e => e.AccountId == accountId);
         (await client.GetAsync(SecurityPage)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task ARemovalLinkPostedTwiceAtOnce_ShouldRemoveOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a player with a key and the link removing it");
+        var (client, email, accountId) = await SignedInAsync("removes-twice");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        _clock.Advance(Cooldown);
+        (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-remove", ("id", device.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasskeyRemovalsAsync(email)).Single();
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+
+        TestLog.Act("its button pressed twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(
+            client, link, "/account/security/passkeys/remove", ("id", query["id"]), ("token", query["token"]));
+
+        TestLog.Assert("one removed the key; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+        (await KeysAsync(accountId)).Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AnAdditionLinkPostedTwiceAtOnce_ShouldAddOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a player's link adding a key, the key made by the device");
+        var (client, email, accountId) = await SignedInAsync("adds-twice");
+        (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-add")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasskeyAdditionsAsync(email)).Single();
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query)["token"];
+        var options = await SubmitFormAsync(client, link, "/account/security/passkeys/creation-options", ("token", token));
+        using var device = new SoftwareAuthenticator();
+        var credential = device.Create(await options.Content.ReadAsStringAsync(), Origin);
+
+        TestLog.Act("the key posted twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(
+            client, link, "/account/security/passkeys/add", ("token", token), ("credentialJson", credential));
+
+        TestLog.Assert("one added the key; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+        (await KeysAsync(accountId)).Should().ContainSingle();
     }
 
     [Test]
