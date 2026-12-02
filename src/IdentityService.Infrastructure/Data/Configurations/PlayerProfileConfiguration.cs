@@ -90,10 +90,8 @@ public sealed class PlayerProfileConfiguration : IEntityTypeConfiguration<Player
         builder.Property(x => x.IsDeleted).IsRequired().HasColumnName(IsDeletedColumn);
         builder.Property(x => x.DeletedAtUtc);
 
-        // The audit columns' bounds and the `xmin` concurrency token are the platform's convention (PlatformMapping); the
-        // audit's actor is the platform's text (an account's id or the system), held to nothing.
-        builder.Property(x => x.CreatedAtUtc).IsRequired();
-        builder.Property(x => x.UpdatedAtUtc).IsRequired();
+        // The audit columns and the `xmin` concurrency token are the platform's convention (PlatformMapping), so nothing
+        // maps them here; the audit's actor is the platform's text (an account's id or the system), held to nothing.
 
         // The player lists. The registry — every account: its newest-first order, its order by nickname (the unique index
         // above), a search by nickname and by display name (trigrams, serving ILIKE '%…%'). The picker — only the players it
