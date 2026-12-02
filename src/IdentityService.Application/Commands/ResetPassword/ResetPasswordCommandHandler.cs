@@ -45,7 +45,8 @@ public sealed class ResetPasswordCommandHandler(
 
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
 
-        // The reset confirmed the address if it was not: the player is there for the others from now on.
+        // The reset confirmed the address if it was not: the player is there for the others from now on — no cache entry
+        // to evict, as a profile players cannot see is never cached (PublicProfiles).
         profile.Activate();
         profile.PasswordReset(email);
         AccountLog.PasswordReset(logger, cmd.AccountId);

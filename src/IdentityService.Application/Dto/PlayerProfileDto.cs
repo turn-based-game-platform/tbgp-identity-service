@@ -25,7 +25,7 @@ public sealed record PlayerProfileDto
     public DateTime RegisteredAtUtc { get; init; }
     public bool IsBanned { get; init; }
 
-    /// <summary>The admin badge: the player held the admin role at their last sign-in.</summary>
+    /// <summary>The admin badge: the account holds the admin's rights (an admin or the owner).</summary>
     public bool IsAdmin { get; init; }
 
     public static PlayerProfileDto FromEntity(PlayerProfile entity) => new()

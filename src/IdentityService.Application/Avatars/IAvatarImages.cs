@@ -33,7 +33,7 @@ public static class AvatarSizes
     /// <summary>Square sizes in pixels: a chip, a list, a profile — twice their size on screen for dense displays.</summary>
     public static readonly IReadOnlyList<int> All = [64, 128, 256];
 
-    /// <summary>The largest picture accepted, in bytes: the player app crops and shrinks it before sending (~50–150 KB).</summary>
+    /// <summary>The largest picture accepted, in bytes.</summary>
     public const int MaxSourceBytes = 512 * 1024;
 
     /// <summary>The largest width or height accepted, in pixels: decoded, a picture takes width × height × 4 bytes.</summary>

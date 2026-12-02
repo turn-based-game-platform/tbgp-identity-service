@@ -27,6 +27,7 @@ public sealed class ConfirmEmailCommandHandler(IAccountService accountService, I
             return DomainErrors.PlayerProfile.NotFound(cmd.UserId);
         }
 
+        // No cache entry to evict: a profile players cannot see is never cached (PublicProfiles).
         profile.Activate();
         return Result.Success();
     }

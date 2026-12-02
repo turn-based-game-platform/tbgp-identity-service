@@ -32,6 +32,8 @@ public sealed class UploadAvatarCommandHandler(
         var result = avatarImages.Create(cmd.Content);
         var images = result.Images ?? throw Refused(result.Rejection);
 
+        // Written before the commit: a failed commit leaves these images in the storage, named by no profile, for good —
+        // accepted; no sweep compares the storage with the profiles.
         foreach (var (size, bytes) in images.BySize)
         {
             await using var content = new MemoryStream(bytes);
@@ -39,7 +41,7 @@ public sealed class UploadAvatarCommandHandler(
         }
 
         // The previous version goes now, before the commit: a failed commit then leaves the profile on a version whose
-        // images are gone — the player app shows the initials until the next upload — rather than old pictures kept for good.
+        // images are gone — its avatar not found until the next upload — rather than old pictures kept for good.
         var previous = profile.AvatarVersion;
         if (previous is not null && previous != images.Version)
         {

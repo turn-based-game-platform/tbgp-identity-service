@@ -52,12 +52,10 @@ public sealed class RegisterCommandHandler(
     {
         var profile = PlayerProfile.Create(accountId, cmd.Nickname, now);
 
+        // It fails only for an account not found — never this one, written a moment ago in this command's transaction.
         var tokenResult = await accountService.GenerateEmailConfirmationTokenAsync(accountId, ct);
         if (tokenResult.IsSuccess)
         {
-            // Decoupled delivery: raise a domain event instead of sending synchronously.
-            // The event is dispatched via the transactional outbox and handled by a
-            // consumer in this service, so registration never blocks on email delivery.
             // A new profile has no cooldown running; this email starts it.
             profile.RequestEmailConfirmation(cmd.Email, tokenResult.Value, cmd.ReturnUrl, options.Value.ConfirmationEmailCooldown, now);
         }

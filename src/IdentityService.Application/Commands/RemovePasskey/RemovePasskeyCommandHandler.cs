@@ -37,6 +37,8 @@ public sealed class RemovePasskeyCommandHandler(
             return DomainErrors.Account.PasskeyChangeNeedsAPasskey();
         }
 
+        // Two posts of the link at once both pass the checks above; the second then waits on the account's row the first
+        // updates here, and Identity's concurrency stamp refuses it once the first commits — the link works once.
         await passkeys.RemoveAsync(cmd.AccountId, cmd.PasskeyId, ct);
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
         profile.PasskeyRemoved();

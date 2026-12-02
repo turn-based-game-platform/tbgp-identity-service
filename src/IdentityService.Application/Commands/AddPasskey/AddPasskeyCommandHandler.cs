@@ -40,6 +40,8 @@ public sealed class AddPasskeyCommandHandler(
             return DomainErrors.Account.TooManyPasskeys();
         }
 
+        // Two posts of the link at once both pass the checks above; the second then waits on the account's row the first
+        // updates here, and Identity's concurrency stamp refuses it once the first commits — the link works once.
         var added = await passkeys.AddAsync(cmd.AccountId, cmd.CredentialJson, Passkeys.Name(cmd.Name), ct);
         if (added.IsFailure)
         {

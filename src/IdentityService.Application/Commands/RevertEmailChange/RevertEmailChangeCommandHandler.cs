@@ -27,6 +27,9 @@ public sealed class RevertEmailChangeCommandHandler(
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         var revert = await reverts.GetByIdAsync(cmd.RevertId, ct);
+
+        // Two posts of the same link at once both pass here; the second then waits on the account's row the first
+        // updates, and Identity's concurrency stamp refuses it once the first commits — the way back works once.
         if (revert is null || !revert.Opens(cmd.Token, nowUtc))
         {
             return DomainErrors.Account.InvalidEmailChangeLink();

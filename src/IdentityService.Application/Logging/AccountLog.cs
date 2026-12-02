@@ -3,15 +3,11 @@ using Microsoft.Extensions.Logging;
 namespace TurnBasedGame.IdentityService.Application.Logging;
 
 /// <summary>
-/// The business events of an account, for operations (source-generated, <c>[LoggerMessage]</c>): a ban, its lifting, a
-/// deactivation, a reactivation, the admin role granted or taken, a password changed or reset, an e-mail address changed
-/// or given back, an account recovered, a passkey added or removed, the scheduler's removals. A line names its target by the account's id (a
-/// player's id is its account's); who acted is the request's own <c>UserId</c>, which the platform's log enricher adds
-/// to every line of a request — so the target is never named <c>UserId</c>; that the command went through is the
-/// platform's own line (<c>LoggingBehavior</c>). The ban reason is an admin's free text, kept on the profile and shown
-/// in the registry, and never logged; nor is a display name (personal data). A line is written before the command
-/// commits; a commit that fails after it is logged as the command's failure, next in the same trace. These lines are
-/// not the audit — the journal of admin actions is a product feature of its own.
+/// The business events of an account, for operations (source-generated, <c>[LoggerMessage]</c>). A line names its target
+/// <c>TargetUserId</c>, by the account's id (a player's id is its account's); who acted is the request's own
+/// <c>UserId</c>, which the platform's log enricher adds to every line of a request. The ban reason (an admin's free
+/// text) and a display name (personal data) are never logged. A line is written before the command commits; a commit
+/// that fails after it is logged as the command's failure, next in the same trace.
 /// </summary>
 public static partial class AccountLog
 {
