@@ -20,6 +20,7 @@ using Platform.Shared.Contracts;
 using Platform.Shared.Kernel.Serialization;
 using Platform.Shared.Security;
 using Platform.Shared.Testing;
+using Quartz;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -143,6 +144,11 @@ public abstract class IdentityIntegrationTestBase
                     // unless a test names an address of its own (the filter added second runs after the first).
                     services.AddPlatformTestRemoteAddress(IPAddress.Loopback);
                     services.AddSingleton<IStartupFilter, ClientAddressFromHeader>();
+
+                    // The scheduler is built but not started. Quartz reads the container's clock, so a test that moves its
+                    // clock past a job's schedule would have the job run by itself, beside the test; a test runs a job's
+                    // command itself, and one that needs the scheduler running starts it (TokenPruningTests).
+                    services.ConfigureAll<QuartzHostedServiceOptions>(options => options.AutoStart = false);
                     ConfigureTestServices(services);
                 });
             });

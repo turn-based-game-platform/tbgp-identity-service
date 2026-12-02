@@ -36,8 +36,9 @@ public sealed class TokenPruningTests : IdentityIntegrationTestBase
         var expired = await CreateTokenAsync(created: now.AddDays(-30), expires: now.AddDays(-29));
         var live = await CreateTokenAsync(created: now, expires: now.AddDays(1));
 
-        TestLog.Act("the scheduler runs OpenIddict's pruning job now");
+        TestLog.Act("the scheduler — started here, as a test host leaves it — runs OpenIddict's pruning job now");
         var scheduler = await Factory.Services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        await scheduler.Start();
         await scheduler.TriggerJob(OpenIddictQuartzJob.Identity);
 
         TestLog.Assert("the expired entry is gone, the live one stays");

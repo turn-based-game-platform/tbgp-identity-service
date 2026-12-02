@@ -72,8 +72,8 @@ public sealed class UnconfirmedAccountsTests : IdentityIntegrationTestBase
         (await RegisterAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
         _clock.Advance(Factory.Services.GetRequiredService<IOptions<AuthOptions>>().Value.UnconfirmedAccountLifetime + TimeSpan.FromMinutes(1));
         var client = CreateClient();
-        (await SubmitFormAsync(client, "/register/sent", "/resend-confirmation", ("email", email)))
-            .StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var resent = await SubmitFormAsync(client, "/register/sent", "/resend-confirmation", ("email", email));
+        resent.StatusCode.Should().Be(HttpStatusCode.Redirect, await resent.Content.ReadAsStringAsync());
         var confirmation = (await QueuedConfirmationEmailsAsync(email))[^1];
         _beforeTheDelete.Arm(async () =>
             (await client.GetAsync(confirmation.Link)).StatusCode.Should().Be(HttpStatusCode.Redirect));
