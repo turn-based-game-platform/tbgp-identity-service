@@ -53,7 +53,7 @@ try
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(RegisterCommand).Assembly);
     // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
-    builder.Services.AddPlatformBehaviors(withCacheInvalidation: true);
+    builder.Services.AddPlatformBehaviors();
 
     // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
     // override, if ever needed, goes here and nowhere else.
@@ -87,10 +87,8 @@ try
     // Refuse an attempt over its limit before any work on it (authentication, anti-forgery, the endpoint).
     app.UseRateLimiter();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UsePlatformSwagger();
-    }
+    // The API document and its page, where the deployment publishes them (Diagnostics:ApiDocument).
+    app.MapPlatformOpenApi();
 
     // The account pages' script (wwwroot): before authentication, since the pages that load it are open to anyone.
     app.UseStaticFiles();
@@ -114,9 +112,13 @@ try
     // Seed BFF confidential clients after the schema exists.
     await OpenIddictClientSeeder.SeedAsync(app.Services, app.Logger);
 
-    // The roles, and the owner while the platform has none; production does not start without its owner.
+    // The roles, and the owner while the platform has none. A deployment — whatever its environment's name, the one that
+    // mounts its environment file — does not start without its owner; the local stack and the tests seed one when named.
     await OwnerSeeder.SeedAsync(
-        app.Services, app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value, app.Environment.IsProduction(), app.Logger);
+        app.Services,
+        app.Services.GetRequiredService<IOptions<OwnerOptions>>().Value,
+        ownerRequired: File.Exists(EnvironmentFileExtensions.DefaultPath),
+        app.Logger);
 
     app.Run();
 }

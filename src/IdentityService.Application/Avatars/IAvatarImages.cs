@@ -39,6 +39,9 @@ public static class AvatarSizes
     /// <summary>The largest width or height accepted, in pixels: decoded, a picture takes width × height × 4 bytes.</summary>
     public const int MaxSourcePixels = 1024;
 
+    /// <summary>The media type of every size: each is encoded anew as WebP.</summary>
+    public const string ContentType = "image/webp";
+
     /// <summary>The object key of one size of an avatar.</summary>
     public static string Key(Guid playerId, string version, int size) => $"{Folder(playerId)}{version}/{size}.webp";
 

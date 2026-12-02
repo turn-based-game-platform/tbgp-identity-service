@@ -40,9 +40,9 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
     [TestCase("GET", "/admin/email-templates", false, HttpStatusCode.OK)]
     [TestCase("GET", "/admin/email-templates/" + Template, false, HttpStatusCode.OK)]
     [TestCase("POST", "/admin/email-templates", true, HttpStatusCode.Created)]
-    [TestCase("PATCH", "/admin/email-templates/" + Template, true, HttpStatusCode.OK)]
+    [TestCase("PATCH", "/admin/email-templates/" + Template, true, HttpStatusCode.NoContent)]
     [TestCase("DELETE", "/admin/email-templates/" + Template, false, HttpStatusCode.NoContent)]
-    [TestCase("POST", "/admin/email-templates/" + Template + "/publish", false, HttpStatusCode.OK)]
+    [TestCase("POST", "/admin/email-templates/" + Template + "/publish", false, HttpStatusCode.NoContent)]
     public async Task ACallTheProviderAccepts_ShouldAnswerAsTheRoutePromises(string method, string path, bool withTemplate, HttpStatusCode expected)
     {
         var (client, token) = await OwnerAsync();
@@ -69,7 +69,7 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
         var byOwner = await owner.SendAsync(Bearer(HttpMethod.Get, "/admin/email-templates", ownerToken));
 
         TestLog.Assert("the admin is refused before the provider is asked; the owner gets the list");
-        byAdmin.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await byAdmin.ShouldBeProblemAsync(HttpStatusCode.Forbidden, "General.Forbidden");
         sentForTheAdmin.Should().Be(0);
         byOwner.StatusCode.Should().Be(HttpStatusCode.OK, await byOwner.Content.ReadAsStringAsync());
     }
@@ -84,7 +84,7 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
         (await client.SendAsync(Bearer(HttpMethod.Post, "/admin/email-templates", token, TemplateBody)))
             .StatusCode.Should().Be(HttpStatusCode.Created);
         (await client.SendAsync(Bearer(HttpMethod.Patch, $"/admin/email-templates/{Template}", token, TemplateBody)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Assert("both requests the provider got comply with its contract");
         var created = EmailProvider.Requests.Last(exchange => exchange.Request is { Method: "POST", Path: "/templates" });

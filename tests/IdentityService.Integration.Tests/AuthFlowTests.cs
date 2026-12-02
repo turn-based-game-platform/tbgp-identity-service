@@ -256,7 +256,7 @@ public sealed class AuthFlowTests : IdentityIntegrationTestBase
         var response = await client.SendAsync(
             Bearer(HttpMethod.Post, $"/admin/accounts/{playerId}/ban", adminToken, new { reason = "Griefing" }));
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     // ── a refresh re-checks the sign-in ──────────────────────────────────────────────────────────

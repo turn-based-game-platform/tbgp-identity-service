@@ -58,7 +58,7 @@ public sealed class PlayerPickerTests : IdentityIntegrationTestBase
         var playerId = await RegisterAndConfirmAsync(player, email);
         var playerToken = (await CompleteAuthorizationCodeFlowAsync(player, email)).access_token;
         (await player.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", playerToken, new { displayName = CyrillicDisplayName })))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Act("the caller searches the picker by a part of the display name");
         var page = await PageAsync(caller, token, $"q={Uri.EscapeDataString(CyrillicSearch)}");

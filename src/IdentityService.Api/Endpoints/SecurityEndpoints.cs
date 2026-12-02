@@ -29,26 +29,28 @@ public static class SecurityEndpoints
 {
     public static IEndpointRouteBuilder MapSecurityEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.AccountSecurity, OpenSecurityPage).RequireAuthorization(IdentityPolicies.SignedInHere);
+        var pages = app.MapAccountPages();
+
+        pages.MapGet(PageLinks.AccountSecurity, OpenSecurityPage).RequireAuthorization(IdentityPolicies.SignedInHere);
 
         // Each sends an email to the account's own address; the cooldown is the account's, the limit the address's.
-        app.MapPost(PageLinks.AskToAddPasskey, AskToAdd)
+        pages.MapPost(PageLinks.AskToAddPasskey, AskToAdd)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.Registration);
-        app.MapPost(PageLinks.AskToRemovePasskey, AskToRemove)
+        pages.MapPost(PageLinks.AskToRemovePasskey, AskToRemove)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.Registration);
 
         // The links' pages and what they post change what the account signs in with: the sign-in's limit.
-        app.MapGet(PageLinks.AddPasskey, OpenAddLink).RequireAuthorization(IdentityPolicies.SignedInHere);
-        app.MapPost(PageLinks.PasskeyCreationOptions, CreationOptions)
+        pages.MapGet(PageLinks.AddPasskey, OpenAddLink).RequireAuthorization(IdentityPolicies.SignedInHere);
+        pages.MapPost(PageLinks.PasskeyCreationOptions, CreationOptions)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
-        app.MapPost(PageLinks.AddPasskey, Add)
+        pages.MapPost(PageLinks.AddPasskey, Add)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
-        app.MapGet(PageLinks.RemovePasskey, OpenRemoveLink).RequireAuthorization(IdentityPolicies.SignedInHere);
-        app.MapPost(PageLinks.RemovePasskey, Remove)
+        pages.MapGet(PageLinks.RemovePasskey, OpenRemoveLink).RequireAuthorization(IdentityPolicies.SignedInHere);
+        pages.MapPost(PageLinks.RemovePasskey, Remove)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
 
@@ -102,7 +104,7 @@ public static class SecurityEndpoints
         var accountId = caller.RequireUserId();
         return await LinkHoldsAsync(mediator, accountId, token, passkeyId: null, ct) is not null
             ? TypedResults.Content(await passkeys.MakeCreationOptionsAsync(accountId, ct), "application/json")
-            : Result.Failure(DomainErrors.Account.InvalidPasskeyLink()).ToProblem(http);
+            : Result.Failure(DomainErrors.Account.InvalidPasskeyLink()).ToResponse(http);
     }
 
     private static async Task<IResult> Add(

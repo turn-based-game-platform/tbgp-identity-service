@@ -2,6 +2,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using FluentValidation.Validators;
 using MediatR;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using Platform.Shared.Kernel.Paging;
@@ -46,82 +47,99 @@ public static class IdentityEndpoints
         var players = app.MapGroup("/players").WithTags("Players");
 
         players.MapGet("", GetPlayers).RequireAuthorization();
-        players.MapGet("/me", GetMyProfile).RequireAuthorization();
-        players.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization();
+        players.MapGet("/me", GetMyProfile).RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        players.MapGet("/{id:guid}", GetPlayerById).RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         players.MapGet("/by-ids", GetPlayersByIds).RequireAuthorization();
+
+        // The upload reads its form itself (a form bound by the framework would ask for an anti-forgery token, which an
+        // app's request does not carry), so the document is told what it takes and what refuses it.
         players.MapPut("/me/avatar", UploadAvatar).RequireAuthorization()
-            .WithMetadata(new RequestSizeLimitAttribute(AvatarUploadBytes));
-        players.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization();
-        players.MapPut("/me/nickname", UpdateNickname).RequireAuthorization();
-        players.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization();
+            .WithMetadata(new RequestSizeLimitAttribute(AvatarUploadBytes))
+            .Accepts<IFormFile>("multipart/form-data")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
+        players.MapGet("/{id:guid}/avatar", GetAvatar).RequireAuthorization()
+            .Produces<Stream>(StatusCodes.Status200OK, AvatarSizes.ContentType)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        players.MapPut("/me/nickname", UpdateNickname).RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        players.MapPut("/me/display-name", UpdateDisplayName).RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         // The caller's own account. The User BFF proxies /api/accounts/** — it has no /api/admin/** route, so the admin
         // routes below are physically unreachable through it; the Admin BFF reaches /admin/**. The policies hold either way.
         app.MapGroup("/accounts").WithTags("Accounts")
-            .MapDelete("/me", DeactivateAccount).RequireAuthorization();
+            .MapDelete("/me", DeactivateAccount).RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         var accounts = app.MapGroup("/admin/accounts").WithTags("Accounts");
 
         accounts.MapGet("", GetAccounts).RequireAuthorization(PlatformPolicies.Admin);
-        accounts.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization(PlatformPolicies.Admin);
-        accounts.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization(PlatformPolicies.Admin);
-        accounts.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization(PlatformPolicies.Admin);
-        accounts.MapPost("/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization(PlatformPolicies.Admin);
+        accounts.MapPost("/{id:guid}/ban", BanPlayer).RequireAuthorization(PlatformPolicies.Admin)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        accounts.MapPost("/{id:guid}/unban", UnbanPlayer).RequireAuthorization(PlatformPolicies.Admin)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        accounts.MapPost("/{id:guid}/deactivate", DeactivatePlayer).RequireAuthorization(PlatformPolicies.Admin)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        accounts.MapPost("/{id:guid}/reactivate", ReactivatePlayer).RequireAuthorization(PlatformPolicies.Admin)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         // The owner's actions — managing the admins: the owner only, the role read from this service's own account store
         // on every call.
-        accounts.MapPost("/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner);
-        accounts.MapPost("/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner);
+        accounts.MapPost("/{id:guid}/grant-admin", GrantAdmin).RequireAuthorization(IdentityPolicies.Owner)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        accounts.MapPost("/{id:guid}/revoke-admin", RevokeAdmin).RequireAuthorization(IdentityPolicies.Owner)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return app;
     }
 
-    private static async Task<IResult> GrantAdmin(Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new SetAdminRoleCommand(id, IsAdmin: true), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> GrantAdmin(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new SetAdminRoleCommand(id, IsAdmin: true), ct)).ToResponse(http);
 
-    private static async Task<IResult> RevokeAdmin(Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new SetAdminRoleCommand(id, IsAdmin: false), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> RevokeAdmin(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new SetAdminRoleCommand(id, IsAdmin: false), ct)).ToResponse(http);
 
     // The caller's own profile is read as any player's is, by the one id: an account that is not activated cannot
     // sign in, so it never asks.
-    private static async Task<IResult> GetMyProfile(
-        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new GetPlayerByIdQuery(userContext.RequireUserId()), ct);
-        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
-    }
+    private static async Task<Results<Ok<PlayerProfileDto>, ProblemHttpResult>> GetMyProfile(
+        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new GetPlayerByIdQuery(userContext.RequireUserId()), ct)).ToResponse(http);
 
-    private static async Task<IResult> GetPlayerById(
-        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new GetPlayerByIdQuery(id), ct);
-        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
-    }
+    private static async Task<Results<Ok<PlayerProfileDto>, ProblemHttpResult>> GetPlayerById(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new GetPlayerByIdQuery(id), ct)).ToResponse(http);
 
-    private static async Task<IResult> GetPlayersByIds(
-        [FromQuery] Guid[] ids, IMediator mediator, CancellationToken ct)
-    {
-        var result = await mediator.Send(new GetPlayersByIdsQuery(ids), ct);
-        return Results.Ok(result);
-    }
+    private static async Task<Ok<List<PlayerProfileDto>>> GetPlayersByIds(
+        [FromQuery] Guid[] ids, IMediator mediator, CancellationToken ct) =>
+        TypedResults.Ok(await mediator.Send(new GetPlayersByIdsQuery(ids), ct));
 
     // The player picker: a cursor feed of players to find and invite (banned and deactivated excluded).
-    private static async Task<IResult> GetPlayers(
+    private static async Task<Ok<CursorPage<PlayerProfileDto>>> GetPlayers(
         IMediator mediator, CancellationToken ct,
         [FromQuery] string? q = null, [FromQuery] string? sort = null,
-        [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null)
-    {
-        var page = await mediator.Send(new GetPlayersQuery(new CursorPageRequest(limit, before, after, sort), q), ct);
-        return Results.Ok(page);
-    }
+        [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null) =>
+        TypedResults.Ok(await mediator.Send(new GetPlayersQuery(new CursorPageRequest(limit, before, after, sort), q), ct));
 
-    private static async Task<IResult> UploadAvatar(
+    private static async Task<Ok<AvatarUploaded>> UploadAvatar(
         HttpRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
     {
         var userId = userContext.RequireUserId();
@@ -149,19 +167,20 @@ public static class IdentityEndpoints
         }
 
         await using var stream = file.OpenReadStream();
-        return Results.Ok(await mediator.Send(new UploadAvatarCommand(userId, stream), ct));
+        return TypedResults.Ok(await mediator.Send(new UploadAvatarCommand(userId, stream), ct));
     }
 
     // One size of a player's avatar. Asked with its current version (`v`, from the profile), the answer never changes,
     // and a browser keeps it for good; asked without it or with an old one, it is the current image, checked each time.
-    private static async Task<IResult> GetAvatar(
+    private static async Task<Results<FileStreamHttpResult, ProblemHttpResult>> GetAvatar(
         Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
         [FromQuery] int size = 128, [FromQuery] string? v = null)
     {
+        // A failure is answered as every endpoint answers one; a success is the image itself, not a body.
         var result = await mediator.Send(new GetAvatarQuery(id, size), ct);
-        if (result.IsFailure)
+        if (result.ToResponse(http).Result is ProblemHttpResult problem)
         {
-            return result.ToProblem(http);
+            return problem;
         }
 
         var avatar = result.Value;
@@ -170,70 +189,44 @@ public static class IdentityEndpoints
             ? "private, max-age=31536000, immutable"
             : "private, no-cache";
         http.Response.Headers.XContentTypeOptions = "nosniff";
-        return Results.Stream(
+        return TypedResults.Stream(
             avatar.Image.Content, avatar.Image.ContentType, entityTag: new EntityTagHeaderValue(avatar.Image.ETag));
     }
 
-    private static async Task<IResult> UpdateNickname(
-        UpdateNicknameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new UpdateNicknameCommand(userContext.RequireUserId(), request.Nickname), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> UpdateNickname(
+        UpdateNicknameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new UpdateNicknameCommand(userContext.RequireUserId(), request.Nickname), ct)).ToResponse(http);
 
-    private static async Task<IResult> UpdateDisplayName(
-        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new UpdateDisplayNameCommand(userContext.RequireUserId(), request.DisplayName), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> UpdateDisplayName(
+        UpdateDisplayNameRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new UpdateDisplayNameCommand(userContext.RequireUserId(), request.DisplayName), ct)).ToResponse(http);
 
-    private static async Task<IResult> DeactivateAccount(
-        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new DeactivateAccountCommand(userContext.RequireUserId()), ct);
-        return result.IsSuccess ? Results.NoContent() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeactivateAccount(
+        IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new DeactivateAccountCommand(userContext.RequireUserId()), ct)).ToResponse(http);
 
-    private static async Task<IResult> DeactivatePlayer(
-        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new DeactivatePlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeactivatePlayer(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new DeactivatePlayerCommand(id), ct)).ToResponse(http);
 
-    private static async Task<IResult> ReactivatePlayer(
-        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new ReactivatePlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> ReactivatePlayer(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new ReactivatePlayerCommand(id), ct)).ToResponse(http);
 
-    private static async Task<IResult> BanPlayer(
-        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
-    {
-        var cmd = new BanPlayerCommand(id, userContext.RequireUserId(), request.Reason);
-        var result = await mediator.Send(cmd, ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> BanPlayer(
+        Guid id, BanPlayerRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new BanPlayerCommand(id, userContext.RequireUserId(), request.Reason), ct)).ToResponse(http);
 
-    private static async Task<IResult> UnbanPlayer(
-        Guid id, IMediator mediator, HttpContext http, CancellationToken ct)
-    {
-        var result = await mediator.Send(new UnbanPlayerCommand(id), ct);
-        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
-    }
+    private static async Task<Results<NoContent, ProblemHttpResult>> UnbanPlayer(
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct) =>
+        (await mediator.Send(new UnbanPlayerCommand(id), ct)).ToResponse(http);
 
-    private static async Task<IResult> GetAccounts(
+    private static async Task<Ok<PageResult<AdminAccountDto>>> GetAccounts(
         IMediator mediator, CancellationToken ct,
         [FromQuery] string? q = null, [FromQuery] EnumName<PlayerStatus>? status = null, [FromQuery] string? sort = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = ListLimits.DefaultPageSize)
     {
         var result = await mediator.Send(new GetAdminPlayersQuery(new OffsetPageRequest(page, pageSize, sort), q, status?.Value), ct);
-        return Results.Ok(PageResult<AdminAccountDto>.Create(result.Items, result.TotalItems, page, pageSize));
+        return TypedResults.Ok(PageResult<AdminAccountDto>.Create(result.Items, result.TotalItems, page, pageSize));
     }
 }
-
-public sealed record UpdateNicknameRequest(string Nickname);
-public sealed record UpdateDisplayNameRequest(string? DisplayName);
-public sealed record BanPlayerRequest(string Reason);

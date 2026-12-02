@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A success with nothing to say answers 204** (it was 200 with no body): `PUT /players/me/nickname`,
+  `PUT /players/me/display-name`, `POST /admin/accounts/{id}/ban`, `/unban`, `/deactivate`, `/reactivate`, `/grant-admin`,
+  `/revoke-admin`, `PATCH /admin/email-templates/{id}` and `POST /admin/email-templates/{id}/publish`.
+- **The API document names every answer:** each route's success by its type and each refusal its domain may answer (404,
+  409, 422, 403 …) as the platform's problem, beside those the platform gives every route; the bodies a client sends carry
+  their fields' rules — a nickname's length and characters, a display name's and a ban reason's length. The account pages
+  are forms of this service, not the API, and the document leaves them out. It is published where the deployment says so
+  (`Diagnostics:ApiDocument`), whatever its environment's name — it was Development's alone; an error answer carries the
+  exception's stack only by `Diagnostics:StackTraces`.
+- **The registry is read by page down to 100 000 rows:** a deeper page (`page × pageSize`) is a 400 under `page`,
+  `Validation.PageTooDeep`; a search, a filter or a sort reaches further.
+- **A deployment does not start without its owner, whatever its environment's name:** the owner is required where the
+  deployment's environment file is mounted — it was in Production alone; elsewhere (the local stack, the tests) the seed is
+  skipped without one, as before.
 - **An account's name in the account system is its id,** never changing — no longer a copy of its e-mail address: the
   sign-in finds the account by its address (unique among the accounts), and the tokens' `name` is the address, as before.
   The address, which an account now changes on its page, is kept in one place.
@@ -141,9 +155,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Dependencies
 
 - Bumped `TurnBasedGame.Contracts` to **1.3.0**: the event of what an account signs in with changed (only added).
-- Bumped `Platform.Shared.*` to **1.33.1**: the request log writes only the levels `Logging:LogLevel` lets through — at
-  the default of Information a probe that answers is no longer written — and a start on an empty database logs no failed
-  command of the migrations.
+- Bumped `Platform.Shared.*` to **1.34.0**: an endpoint's answer typed and the API document naming every answer, the
+  document and the stacks by the deployment's settings, a number sent in quotes refused (400 `Request.InvalidJson`), a
+  registry read by page down to 100 000 rows, a client counted by its network, the cache's eviction always on; past
+  1.33.1, whose request log writes only the levels `Logging:LogLevel` lets through — at the default of Information a probe
+  that answers is no longer written — and whose start on an empty database logs no failed command of the migrations. The
+  commit `/version` reports is read by the SDK's own Source Link: the repository's step that asked git for it is gone, and
+  a test holds the stamp.
 
 ## [0.7.0] - 2026-11-29
 

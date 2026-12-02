@@ -72,7 +72,7 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
         var playerId = await RegisterAndConfirmAsync(player, email);
         var playerToken = (await CompleteAuthorizationCodeFlowAsync(player, email)).access_token;
         (await player.SendAsync(Bearer(HttpMethod.Put, "/players/me/display-name", playerToken, new { displayName = CyrillicDisplayName })))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         TestLog.Act("the admin searches the registry by a part of the display name");
         var page = await RegistryAsync(admin, adminToken, $"q={Uri.EscapeDataString(CyrillicSearch)}");
@@ -126,7 +126,7 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
 
         TestLog.Act("the admin bans the player with a reason in several scripts, and reads the registry");
         (await admin.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{player.Id}/ban", adminToken, new { reason })))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
         var row = (await RegistryAsync(admin, adminToken, $"q={tag}")).Items.Single();
 
         TestLog.Assert("the reason comes back character for character");
@@ -144,6 +144,22 @@ public sealed class AdminPlayersTests : IdentityIntegrationTestBase
         (await ErrorAsync(admin, adminToken, "q=ab")).Field.Should().Be("q");
         (await ErrorAsync(admin, adminToken, "status=active")).Should().Be(("status", "Request.InvalidValue"));
         (await ErrorAsync(admin, adminToken, "status=1")).Should().Be(("status", "Request.InvalidValue"));
+    }
+
+    [Test]
+    public async Task Registry_ShouldBeReadByPage_DownToItsDeepestRow()
+    {
+        // The database would walk every row before a deep page only to throw them away: a search, a filter or a sort
+        // reaches further.
+        var admin = CreateClient();
+        var adminToken = await RegisterConfirmAndGetTokenAsync(admin, UniqueEmail("registry-deep"), admin: true);
+        const int pageSize = ListLimits.MaxLimit;
+        const int deepestPage = ListLimits.MaxOffsetRows / pageSize;
+
+        (await admin.SendAsync(Bearer(HttpMethod.Get, $"/admin/accounts?page={deepestPage}&pageSize={pageSize}", adminToken)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ErrorAsync(admin, adminToken, $"page={deepestPage + 1}&pageSize={pageSize}"))
+            .Should().Be(("page", ListErrorCodes.PageTooDeep));
     }
 
     [Test]

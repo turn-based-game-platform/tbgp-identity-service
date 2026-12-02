@@ -29,16 +29,16 @@ Clean Architecture / DDD / CQRS — four layers:
 | **Domain** | `TurnBasedGame.IdentityService.Domain` | `PlayerProfile` aggregate, domain errors, repository interfaces |
 | **Application** | `TurnBasedGame.IdentityService.Application` | Commands, Queries, DTOs, FluentValidation validators, MediatR pipeline |
 | **Infrastructure** | `TurnBasedGame.IdentityService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations |
-| **Api** | `TurnBasedGame.IdentityService.Api` | Minimal API endpoints, Serilog, Swagger, health checks |
+| **Api** | `TurnBasedGame.IdentityService.Api` | Minimal API endpoints and the account pages, Serilog, the API document, health checks |
 
 ## Settings
 
-`appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name,
-the token and link lifetimes, the lockout, the attempt limits, how long a call waits for the email provider, the
-console log — and is the same everywhere. A
-deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like
-`appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment
-variables. A missing or invalid value stops the start, naming the key.
+`appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name
+and its jobs' schedules, the token and link lifetimes, the lockout, the attempt limits, how long a call waits for
+the email provider, the console log — and is the same everywhere. A deployment's environment comes from its environment
+file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it when it exists,
+whatever the environment's name; the local stack gives the same keys as environment variables. A missing or invalid value
+stops the start, naming the key.
 
 | Key | What |
 |---|---|
@@ -54,9 +54,10 @@ variables. A missing or invalid value stops the start, naming the key.
 | `Resend:ApiUrl` | The email provider's API: Resend in production, its stub elsewhere; https, or plain http only when it is local |
 | `Resend:ApiKey`, `Resend:SenderName`, `Resend:SenderEmail` | The email provider's key and the sender (the name may be empty); the templates the emails are made of are the service's own setting (`Resend:Templates` in `appsettings.json`, their aliases) |
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
-| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in Production until then; a password outside the rule (below) stops the start |
-| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
+| `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in a deployment (where its environment file is) until then; a password outside the rule (below) stops the start |
+| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — the logs go to Seq where the deployment names it |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
+| `Diagnostics:ApiDocument`, `Diagnostics:StackTraces` | Whether the API document (`/openapi/v1.json`) and the page that reads it are published, and whether an error answer carries the exception's stack — both off without the key (a developer's stack: both `true`) |
 
 ## Endpoints
 
@@ -115,6 +116,9 @@ variables. A missing or invalid value stops the start, naming the key.
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
+- **The API document** names every answer — the success's type and each refusal as the platform's problem — and the rules
+  of the fields a request body carries; it leaves the account pages out (forms, not the API) and is published where the
+  deployment says so (`Diagnostics:ApiDocument`). A success with nothing to say is 204.
 - **Request bodies:** at most 64 KB on any route; the avatar's upload takes its picture and form, an email template
   256 KB; a larger body is a 413 as it is read.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks

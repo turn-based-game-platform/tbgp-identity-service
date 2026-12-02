@@ -40,7 +40,7 @@ public sealed class AccessEndingEventsTests : IdentityIntegrationTestBase
 
         var closed = await CreateClient().SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{accountId}/deactivate", adminToken));
 
-        closed.StatusCode.Should().Be(HttpStatusCode.OK, await closed.Content.ReadAsStringAsync());
+        closed.StatusCode.Should().Be(HttpStatusCode.NoContent, await closed.Content.ReadAsStringAsync());
         (await OutboxEventsAsync<AccountDeactivatedEvent>()).Should().ContainSingle(e => e.AccountId == accountId);
     }
 
@@ -52,14 +52,14 @@ public sealed class AccessEndingEventsTests : IdentityIntegrationTestBase
         var ownerToken = await OwnerTokenAsync();
         var owner = CreateClient();
         (await owner.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{accountId}/grant-admin", ownerToken))).StatusCode
-            .Should().Be(HttpStatusCode.OK);
+            .Should().Be(HttpStatusCode.NoContent);
         (await OutboxEventsAsync<AdminRightsRevokedEvent>()).Should().NotContain(e => e.AccountId == accountId);
 
         TestLog.Act("the owner takes the rights back");
         var revoked = await owner.SendAsync(Bearer(HttpMethod.Post, $"/admin/accounts/{accountId}/revoke-admin", ownerToken));
 
         TestLog.Assert("one event naming the account");
-        revoked.StatusCode.Should().Be(HttpStatusCode.OK, await revoked.Content.ReadAsStringAsync());
+        revoked.StatusCode.Should().Be(HttpStatusCode.NoContent, await revoked.Content.ReadAsStringAsync());
         (await OutboxEventsAsync<AdminRightsRevokedEvent>()).Should().ContainSingle(e => e.AccountId == accountId);
     }
 

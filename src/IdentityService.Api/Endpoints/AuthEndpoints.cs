@@ -20,18 +20,20 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed, bool? reset) =>
+        var pages = app.MapAccountPages();
+
+        pages.MapGet(PageLinks.Login, (string? returnUrl, bool? confirmed, bool? reset) =>
             new RazorComponentResult<LoginPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl), Confirmed = confirmed == true, Reset = reset == true }))
             .AllowAnonymous();
 
-        app.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+        pages.MapPost(PageLinks.Login, Login).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
         // A sign-in with a passkey: its options, then what the device signed — the same limit as the sign-in.
-        app.MapPost(PageLinks.PasskeyRequestOptions, async (IAccountPasskeys passkeys, CancellationToken ct) =>
+        pages.MapPost(PageLinks.PasskeyRequestOptions, async (IAccountPasskeys passkeys, CancellationToken ct) =>
                 TypedResults.Content(await passkeys.MakeRequestOptionsAsync(ct), "application/json"))
             .AllowAnonymous()
             .RequireRateLimiting(AttemptLimits.SignIn);
-        app.MapPost(PageLinks.PasskeySignIn, PasskeySignIn).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+        pages.MapPost(PageLinks.PasskeySignIn, PasskeySignIn).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
         return app;
     }

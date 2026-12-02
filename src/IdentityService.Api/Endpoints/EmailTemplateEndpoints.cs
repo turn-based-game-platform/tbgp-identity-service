@@ -1,5 +1,6 @@
 using System.Net;
 using FluentValidation;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Kernel.Primitives;
 using Resend;
@@ -37,65 +38,83 @@ public static class EmailTemplateEndpoints
             .RequireAuthorization(IdentityPolicies.Owner)
             .WithMetadata(new RequestSizeLimitAttribute(TemplateBodyBytes));
 
-        group.MapGet("/", ListTemplates);
-        group.MapGet("/{id}", GetTemplate);
-        group.MapPost("/", CreateTemplate);
-        group.MapPatch("/{id}", UpdateTemplate);
-        group.MapDelete("/{id}", DeleteTemplate);
-        group.MapPost("/{id}/publish", PublishTemplate);
+        // Every call may meet the provider's refusal of the template (422) or its failure (502); one naming a template, a
+        // template it does not know (404).
+        group.MapGet("/", ListTemplates)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+        group.MapGet("/{id}", GetTemplate)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+        group.MapPost("/", CreateTemplate)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+        group.MapPatch("/{id}", UpdateTemplate)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+        group.MapDelete("/{id}", DeleteTemplate)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+        group.MapPost("/{id}/publish", PublishTemplate)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
 
         return app;
     }
 
-    private static async Task<IResult> ListTemplates(IResend resend, CancellationToken ct)
+    private static async Task<Ok<List<TemplateSummary>>> ListTemplates(IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateListAsync(cancellationToken: ct);
         return response.Success
-            ? Results.Ok(response.Content.Data)
+            ? TypedResults.Ok(response.Content.Data)
             : throw ProviderFailure(response.Exception, templateId: null);
     }
 
-    private static async Task<IResult> GetTemplate(string id, IResend resend, CancellationToken ct)
+    private static async Task<Ok<Template>> GetTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateRetrieveAsync(id, ct);
         return response.Success
-            ? Results.Ok(response.Content)
+            ? TypedResults.Ok(response.Content)
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<IResult> CreateTemplate(
+    private static async Task<Created<TemplateCreated>> CreateTemplate(
         TemplateData template, IResend resend, CancellationToken ct)
     {
         await Validator.ValidateAndThrowAsync(template, ct);
         var response = await resend.TemplateCreateAsync(template, ct);
         return response.Success
-            ? Results.Created($"/admin/email-templates/{response.Content}", new { id = response.Content })
+            ? TypedResults.Created($"/admin/email-templates/{response.Content}", new TemplateCreated(response.Content))
             : throw ProviderFailure(response.Exception, templateId: null);
     }
 
-    private static async Task<IResult> UpdateTemplate(
+    private static async Task<NoContent> UpdateTemplate(
         string id, TemplateData template, IResend resend, CancellationToken ct)
     {
         await Validator.ValidateAndThrowAsync(template, ct);
         var response = await resend.TemplateUpdateAsync(id, template, ct);
         return response.Success
-            ? Results.Ok()
+            ? TypedResults.NoContent()
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<IResult> DeleteTemplate(string id, IResend resend, CancellationToken ct)
+    private static async Task<NoContent> DeleteTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateDeleteAsync(id, ct);
         return response.Success
-            ? Results.NoContent()
+            ? TypedResults.NoContent()
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<IResult> PublishTemplate(string id, IResend resend, CancellationToken ct)
+    private static async Task<NoContent> PublishTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplatePublishAsync(id, ct);
         return response.Success
-            ? Results.Ok()
+            ? TypedResults.NoContent()
             : throw ProviderFailure(response.Exception, id);
     }
 
@@ -142,3 +161,6 @@ public static class EmailTemplateEndpoints
         public const string Rejected = "EmailTemplate.Rejected";
     }
 }
+
+/// <summary>A template the provider made, by the id it gave it.</summary>
+public sealed record TemplateCreated(Guid Id);

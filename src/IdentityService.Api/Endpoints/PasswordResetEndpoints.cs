@@ -21,26 +21,28 @@ public static class PasswordResetEndpoints
 {
     public static IEndpointRouteBuilder MapPasswordResetEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.ForgotPassword, (string? returnUrl) =>
+        var pages = app.MapAccountPages();
+
+        pages.MapGet(PageLinks.ForgotPassword, (string? returnUrl) =>
             new RazorComponentResult<ForgotPasswordPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl) }))
             .AllowAnonymous();
 
         // It sends an email to an address the visitor names, as the registration does: the same limit.
-        app.MapPost(PageLinks.ForgotPassword, ForgotPassword).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
+        pages.MapPost(PageLinks.ForgotPassword, ForgotPassword).AllowAnonymous().RequireRateLimiting(AttemptLimits.Registration);
 
-        app.MapGet(PageLinks.ForgotPasswordSent, (string? returnUrl) =>
+        pages.MapGet(PageLinks.ForgotPasswordSent, (string? returnUrl) =>
             new RazorComponentResult<ForgotPasswordSentPage>(new { ReturnUrl = ReturnUrls.Local(returnUrl) }))
             .AllowAnonymous();
 
-        app.MapGet(PageLinks.ResetPassword, OpenResetLink).AllowAnonymous();
+        pages.MapGet(PageLinks.ResetPassword, OpenResetLink).AllowAnonymous();
 
         // It sets a password, as the sign-in tries one: the same limit.
-        app.MapPost(PageLinks.ResetPassword, ResetPassword).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+        pages.MapPost(PageLinks.ResetPassword, ResetPassword).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
         // The way back of an e-mail change: no sign-in asked — whoever changed the address may have changed the password.
         // Opening it changes nothing (a mail scanner opens links); it sets a password, so it shares the sign-in's limit.
-        app.MapGet(PageLinks.EmailRevert, OpenRevertLink).AllowAnonymous();
-        app.MapPost(PageLinks.EmailRevert, RevertEmail).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
+        pages.MapGet(PageLinks.EmailRevert, OpenRevertLink).AllowAnonymous();
+        pages.MapPost(PageLinks.EmailRevert, RevertEmail).AllowAnonymous().RequireRateLimiting(AttemptLimits.SignIn);
 
         return app;
     }

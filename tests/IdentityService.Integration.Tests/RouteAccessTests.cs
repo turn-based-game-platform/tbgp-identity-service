@@ -8,7 +8,8 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 
 /// <summary>
 /// Who may call each route, read from the routes themselves: anyone only the account pages a visitor needs before
-/// signing in and the process's probes; the pages of one's own account only the person signed in here; an admin route
+/// signing in, the process's probes and — where the deployment publishes it, as the tests' host does — the API document;
+/// the pages of one's own account only the person signed in here; an admin route
 /// only an admin, or the owner on the owner's own — managing the admins and the email templates; closing one's own
 /// account any signed-in caller — so a new route cannot open, or a route lose its policy, without this test failing.
 /// </summary>
@@ -16,7 +17,7 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 public sealed class RouteAccessTests : IdentityIntegrationTestBase
 {
     [Test]
-    public void TheRoutesAnyoneMayCall_ShouldBeTheAccountPagesAndTheProbes()
+    public void TheRoutesAnyoneMayCall_ShouldBeTheAccountPagesTheProbesAndTheApiDocument()
     {
         var open = RouteAccess.Of(Factory.Services).Where(route => route.Anonymous).Select(route => route.Route);
 
@@ -25,7 +26,8 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
             "GET /register", "POST /register", "GET /register/sent", "POST /resend-confirmation", "GET /confirm-email",
             "GET /forgot-password", "POST /forgot-password", "GET /forgot-password/sent", "GET /reset-password", "POST /reset-password",
             "GET /restore-email", "POST /restore-email",
-            "GET /health", "GET /ready", "GET /version");
+            "GET /health", "GET /ready", "GET /version",
+            "GET /openapi/{documentName}.json");
     }
 
     [Test]

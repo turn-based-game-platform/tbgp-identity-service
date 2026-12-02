@@ -24,30 +24,32 @@ public static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet(PageLinks.ChangePassword, (bool? changed, IOptions<AuthOptions> options) =>
+        var pages = app.MapAccountPages();
+
+        pages.MapGet(PageLinks.ChangePassword, (bool? changed, IOptions<AuthOptions> options) =>
                 PasswordPage(options, changed == true, []))
             .RequireAuthorization(IdentityPolicies.SignedInHere);
 
         // A wrong current password is a guess like a wrong password at the sign-in: the same limit per address.
-        app.MapPost(PageLinks.ChangePassword, ChangePassword)
+        pages.MapPost(PageLinks.ChangePassword, ChangePassword)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
 
-        app.MapGet(PageLinks.ChangeEmail, OpenEmailPage)
+        pages.MapGet(PageLinks.ChangeEmail, OpenEmailPage)
             .RequireAuthorization(IdentityPolicies.SignedInHere);
 
         // It takes the current password too: the same limit as the sign-in. The emails it sends have a cooldown of their own.
-        app.MapPost(PageLinks.ChangeEmail, RequestEmailChange)
+        pages.MapPost(PageLinks.ChangeEmail, RequestEmailChange)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
 
         // The link to a new address works signed in to its account: an address mistyped into someone else's mailbox, or a
         // link that leaked, changes nothing without the account's own sign-in.
-        app.MapGet(PageLinks.ConfirmEmailChange, OpenEmailChangeLink)
+        pages.MapGet(PageLinks.ConfirmEmailChange, OpenEmailChangeLink)
             .RequireAuthorization(IdentityPolicies.SignedInHere);
 
         // It changes what the account signs in with, as a reset link does: the same limit as the sign-in.
-        app.MapPost(PageLinks.ConfirmEmailChange, ConfirmEmailChange)
+        pages.MapPost(PageLinks.ConfirmEmailChange, ConfirmEmailChange)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
 
