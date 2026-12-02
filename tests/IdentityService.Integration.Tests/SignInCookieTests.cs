@@ -40,6 +40,33 @@ public sealed class SignInCookieTests : IdentityIntegrationTestBase
         SignInPageAsked(response).Should().BeTrue();
     }
 
+    [TestCase(true, TestName = "ASignIn_OfAnAccountBanned_ShouldEndAtOnce")]
+    [TestCase(false, TestName = "ASignIn_OfAnAccountItsPlayerClosed_ShouldEndAtOnce")]
+    public async Task ASignIn_OfAnAccountWhoseAccessWasTakenAway_ShouldEndAtOnce(bool banned)
+    {
+        TestLog.Arrange("a player signed in here, its own account's pages open to it");
+        var (client, email) = await SignedInAsync("taken-away");
+        (await client.GetAsync("/account/password")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        TestLog.Act(banned ? "an admin bans the player" : "the player closes their account from the app");
+        if (banned)
+        {
+            var admin = await RegisterConfirmAndGetTokenAsync(CreateClient(), UniqueEmail("taken-away-admin"), admin: true);
+            var ban = Bearer(HttpMethod.Post, $"/admin/accounts/{await AccountIdAsync(email)}/ban", admin, new { reason = "Spam" });
+            (await CreateClient().SendAsync(ban)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+        else
+        {
+            var token = (await TokensOfSignInAsync(client)).access_token;
+            (await CreateClient().SendAsync(Bearer(HttpMethod.Delete, "/accounts/me", token))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+
+        var page = await client.GetAsync("/account/password");
+
+        TestLog.Assert("the sign-in here is over: the page leads to the sign-in");
+        SignInPageAsked(page).Should().BeTrue();
+    }
+
     [TestCase(29, false, TestName = "ASignIn_UsedWithinItsLifetime_ShouldLetTheAppInWithoutThePassword")]
     [TestCase(31, true, TestName = "ASignIn_UnusedLongerThanItsLifetime_ShouldAskForThePasswordAgain")]
     public async Task ASignIn_ShouldLiveItsLifetimeWithoutUse(int minutesLater, bool asksForThePassword)

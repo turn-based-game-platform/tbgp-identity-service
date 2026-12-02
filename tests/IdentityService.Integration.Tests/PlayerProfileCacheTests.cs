@@ -213,5 +213,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
 
         public Task RevokeTokensAsync(Guid userId, CancellationToken ct = default)
             => throw new NotSupportedException();
+
+        public Task EndSignInsAsync(Guid userId, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

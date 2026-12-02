@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A ban or a closed account ends the sign-in here at once:** neither changed the account's security stamp, so its
+  sign-in cookie lived on — up to its half hour without use — and its own account's pages (the password, the address,
+  the passkeys) stayed open to it; the apps were closed to it already. Both now renew the stamp.
 - **Avatars uploaded at once:** two uploads of one player both read the version before them; one was refused (409) and
   its images stayed in the storage for good. An upload now holds the player's avatar first, so they run one after the
   other, each replacing the version before it.

@@ -332,6 +332,9 @@ public sealed class AccountService(
     public async Task RevokeTokensAsync(Guid userId, CancellationToken ct = default) =>
         await tokens.RevokeBySubjectAsync(userId.ToString(), ct);
 
+    public async Task EndSignInsAsync(Guid userId, CancellationToken ct = default) =>
+        Ensure(await userManager.UpdateSecurityStampAsync(await FindAccountAsync(userId)), "renew the security stamp");
+
     public async Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
     {
         var user = await userManager.FindByIdAsync(userId.ToString());
