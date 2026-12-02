@@ -7,35 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **A success with nothing to say answers 204** (it was 200 with no body): `PUT /players/me/nickname`,
-  `PUT /players/me/display-name`, `POST /admin/accounts/{id}/ban`, `/unban`, `/deactivate`, `/reactivate`, `/grant-admin`,
-  `/revoke-admin`, `PATCH /admin/email-templates/{id}` and `POST /admin/email-templates/{id}/publish`.
-- **The API document names every answer:** each route's success by its type and each refusal its domain may answer (404,
-  409, 422, 403 …) as the platform's problem, beside those the platform gives every route; the bodies a client sends carry
-  their fields' rules — a nickname's length and characters, a display name's and a ban reason's length. The account pages
-  are forms of this service, not the API, and the document leaves them out. It is published where the deployment says so
-  (`Diagnostics:ApiDocument`), whatever its environment's name — it was Development's alone; an error answer carries the
-  exception's stack only by `Diagnostics:StackTraces`.
-- **The registry is read by page down to 100 000 rows:** a deeper page (`page × pageSize`) is a 400 under `page`,
-  `Validation.PageTooDeep`; a search, a filter or a sort reaches further.
-- **A deployment does not start without its owner, whatever its environment's name:** the owner is required where the
-  deployment's environment file is mounted — it was in Production alone; elsewhere (the local stack, the tests) the seed is
-  skipped without one, as before.
-- **An account's name in the account system is its id,** never changing — no longer a copy of its e-mail address: the
-  sign-in finds the account by its address (unique among the accounts), and the tokens' `name` is the address, as before.
-  The address, which an account now changes on its page, is kept in one place.
-- **The emails' templates are the service's own setting:** their aliases (`Resend:Templates`, `appsettings.json`) are
-  the same in every environment, not a deployment's — `Resend:ConfirmationTemplateId` left the environment (an
-  environment that still gives it changes nothing).
-
-- **A password is at least 16 characters and not an obvious one** (at most 100, as before; no rule of composition):
-  registration refuses a shorter one, one made mostly of runs — one character repeated, a sequence of letters or digits,
-  a stretch of a keyboard row, either way (`Account.PasswordObvious`) — and one that holds the nickname or the name of
-  the e-mail address (`Account.PasswordHoldsName`), saying why on the page; the page tells the browser the bounds of the
-  password and the nickname. The owner's seed refuses such a password too, naming `Owner:Password` and never its value —
-  the start stops. A password chosen before still signs in.
+## [0.8.0] - 2026-12-02
 
 ### Security
 
@@ -93,19 +65,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once. The cookie carried no stamp: Identity's check, every 30 minutes, refused it then, and until then a sign-in in
   someone else's browser outlived such a change. It lives `Auth:SignInLifetime` without use — 30 minutes, as it did by
   accident before.
-
-### Fixed
-
-- **Two registrations at once on one nickname or one address are answered by the page:** the one that lost the race got a
-  409 in JSON instead of the registration page. A nickname is now held while a registration or a change checks it, so the
-  second is told on the page that it is taken; an address taken meanwhile is answered as any taken address is — "check
-  your email", its holder told.
-- **An e-mail address is one account's, held by the database:** only the account system's check before a write held it,
-  and two registrations at once on one address — or a registration and a change to it — could both pass it, leaving two
-  accounts under the address, whose every sign-in then failed. The address's index is unique now; the second write is
-  refused (409), as a nickname's race is (the schema regenerated, as before the first release).
-- **An app asking for no page (`prompt=none`) without a sign-in here is told so** — `login_required` back to the app,
-  as OpenID Connect says — instead of being sent to the sign-in page.
 
 ### Added
 
@@ -167,6 +126,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A random password on the registration page:** "Suggest a password" fills the field with 20 random letters and
   digits in groups of five and shows them, so they can be kept — the page's first script, a static file of this service
   (`/account.js`); without it the button stays hidden.
+
+### Changed
+
+- **A success with nothing to say answers 204** (it was 200 with no body): `PUT /players/me/nickname`,
+  `PUT /players/me/display-name`, `POST /admin/accounts/{id}/ban`, `/unban`, `/deactivate`, `/reactivate`, `/grant-admin`,
+  `/revoke-admin`, `PATCH /admin/email-templates/{id}` and `POST /admin/email-templates/{id}/publish`.
+- **The API document names every answer:** each route's success by its type and each refusal its domain may answer (404,
+  409, 422, 403 …) as the platform's problem, beside those the platform gives every route; the bodies a client sends carry
+  their fields' rules — a nickname's length and characters, a display name's and a ban reason's length. The account pages
+  are forms of this service, not the API, and the document leaves them out. It is published where the deployment says so
+  (`Diagnostics:ApiDocument`), whatever its environment's name — it was Development's alone; an error answer carries the
+  exception's stack only by `Diagnostics:StackTraces`.
+- **The registry is read by page down to 100 000 rows:** a deeper page (`page × pageSize`) is a 400 under `page`,
+  `Validation.PageTooDeep`; a search, a filter or a sort reaches further.
+- **A deployment does not start without its owner, whatever its environment's name:** the owner is required where the
+  deployment's environment file is mounted — it was in Production alone; elsewhere (the local stack, the tests) the seed is
+  skipped without one, as before.
+- **An account's name in the account system is its id,** never changing — no longer a copy of its e-mail address: the
+  sign-in finds the account by its address (unique among the accounts), and the tokens' `name` is the address, as before.
+  The address, which an account now changes on its page, is kept in one place.
+- **The emails' templates are the service's own setting:** their aliases (`Resend:Templates`, `appsettings.json`) are
+  the same in every environment, not a deployment's — `Resend:ConfirmationTemplateId` left the environment (an
+  environment that still gives it changes nothing).
+- **A password is at least 16 characters and not an obvious one** (at most 100, as before; no rule of composition):
+  registration refuses a shorter one, one made mostly of runs — one character repeated, a sequence of letters or digits,
+  a stretch of a keyboard row, either way (`Account.PasswordObvious`) — and one that holds the nickname or the name of
+  the e-mail address (`Account.PasswordHoldsName`), saying why on the page; the page tells the browser the bounds of the
+  password and the nickname. The owner's seed refuses such a password too, naming `Owner:Password` and never its value —
+  the start stops. A password chosen before still signs in.
+
+### Fixed
+
+- **Two registrations at once on one nickname or one address are answered by the page:** the one that lost the race got a
+  409 in JSON instead of the registration page. A nickname is now held while a registration or a change checks it, so the
+  second is told on the page that it is taken; an address taken meanwhile is answered as any taken address is — "check
+  your email", its holder told.
+- **An e-mail address is one account's, held by the database:** only the account system's check before a write held it,
+  and two registrations at once on one address — or a registration and a change to it — could both pass it, leaving two
+  accounts under the address, whose every sign-in then failed. The address's index is unique now; the second write is
+  refused (409), as a nickname's race is (the schema regenerated, as before the first release).
+- **An app asking for no page (`prompt=none`) without a sign-in here is told so** — `login_required` back to the app,
+  as OpenID Connect says — instead of being sent to the sign-in page.
 
 ### Dependencies
 
