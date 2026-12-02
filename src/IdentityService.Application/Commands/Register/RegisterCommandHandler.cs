@@ -18,8 +18,9 @@ public sealed class RegisterCommandHandler(
 {
     public async Task<Result> Handle(RegisterCommand cmd, CancellationToken ct)
     {
-        // A taken nickname is said before an account is made — a nickname is public; two registrations racing for one end
-        // at the unique index (409) all the same.
+        // A taken nickname is said before an account is made — a nickname is public. Held first, so a registration racing
+        // for it waits for this one's commit and is told the same.
+        await profileRepository.HoldNicknameAsync(cmd.Nickname, ct);
         if (await profileRepository.IsNicknameTakenAsync(cmd.Nickname, ct: ct))
         {
             return DomainErrors.PlayerProfile.NicknameTaken(cmd.Nickname);

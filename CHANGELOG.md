@@ -96,6 +96,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Two registrations at once on one nickname or one address are answered by the page:** the one that lost the race got a
+  409 in JSON instead of the registration page. A nickname is now held while a registration or a change checks it, so the
+  second is told on the page that it is taken; an address taken meanwhile is answered as any taken address is — "check
+  your email", its holder told.
 - **An e-mail address is one account's, held by the database:** only the account system's check before a write held it,
   and two registrations at once on one address — or a registration and a change to it — could both pass it, leaving two
   accounts under the address, whose every sign-in then failed. The address's index is unique now; the second write is

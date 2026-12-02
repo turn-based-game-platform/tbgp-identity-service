@@ -20,7 +20,9 @@ public sealed class UpdateNicknameCommandHandler(
             return DomainErrors.PlayerProfile.NotFound(cmd.PlayerId);
         }
 
-        // Another player's nickname, whatever its case; the player's own in another case is theirs to take.
+        // Another player's nickname, whatever its case; the player's own in another case is theirs to take. Held first, as
+        // a registration holds it, so a command racing for it waits and is told it is taken.
+        await repository.HoldNicknameAsync(cmd.Nickname, ct);
         if (await repository.IsNicknameTakenAsync(cmd.Nickname, exceptId: profile.Id, ct))
         {
             return DomainErrors.PlayerProfile.NicknameTaken(cmd.Nickname);

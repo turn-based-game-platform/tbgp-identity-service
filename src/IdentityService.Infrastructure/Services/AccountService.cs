@@ -1,7 +1,9 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using OpenIddict.Abstractions;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
@@ -38,7 +40,7 @@ public sealed class AccountService(
         var user = NewAccount(email);
 
         // Identity checks and hashes the password before it checks the address, so a taken address costs what a free one does.
-        var result = await userManager.CreateAsync(user, password);
+        var result = await CreateAsync(user, password);
         if (result.Succeeded)
         {
             return Result<Registration>.Success(new AccountCreated(user.Id));
@@ -55,6 +57,29 @@ public sealed class AccountService(
         // Remaining ASP.NET Identity failures (weak password, invalid email, etc.) are input validation.
         return Result<Registration>.Failure(result.Errors.Select(e =>
             DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
+    }
+
+    /// <summary>
+    /// Identity's creation of an account, a race for its address lost at the write answered as Identity answers an address
+    /// it found taken.
+    /// </summary>
+    private async Task<IdentityResult> CreateAsync(IdentityUser<Guid> user, string password)
+    {
+        try
+        {
+            return await userManager.CreateAsync(user, password);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: IdentityDbContext.EmailIndex
+        })
+        {
+            // Another account took the address between Identity's check and this write. The save went back to the
+            // savepoint EF Core sets in a running transaction, so the command goes on — without this account, let go.
+            db.Entry(user).State = EntityState.Detached;
+            return IdentityResult.Failed(userManager.ErrorDescriber.DuplicateEmail(user.Email!));
+        }
     }
 
     public async Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default)
