@@ -45,8 +45,8 @@ public interface IPlayerProfileRepository
 
     /// <summary>
     /// Removes the players whose account never confirmed its address and registered before
-    /// <paramref name="registeredBeforeUtc"/>, with their accounts — the one deletion of an account there is. Answers how
-    /// many went.
+    /// <paramref name="registeredBeforeUtc"/>, with their accounts — the one deletion of an account there is; one confirmed
+    /// while it runs stays. Answers how many went.
     /// </summary>
     Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default);
 

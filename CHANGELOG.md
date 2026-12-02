@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An account confirmed as the unconfirmed ones are removed stays:** the removal read which players had expired, then
+  deleted them and their accounts by id without asking again, so an account confirmed in between was deleted with its
+  player. Each delete now asks again, and an account goes only with its player.
 - **A ban or a closed account ends the sign-in here at once:** neither changed the account's security stamp, so its
   sign-in cookie lived on — up to its half hour without use — and its own account's pages (the password, the address,
   the passkeys) stayed open to it; the apps were closed to it already. Both now renew the stamp.
