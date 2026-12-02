@@ -50,6 +50,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IEmailChangeRevertRepository, EmailChangeRevertRepository>();
         services.AddScoped<IPasswordLockoutRepository, PasswordLockoutRepository>();
+        services.AddScoped<SignInGate>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IAccountPasskeys, AccountPasskeys>();
 

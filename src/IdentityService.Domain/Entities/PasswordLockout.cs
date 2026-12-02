@@ -44,23 +44,24 @@ public sealed class PasswordLockout : Entity<Guid>
 
     /// <summary>
     /// Counts a wrong password given at <paramref name="nowUtc"/>: none while the pair is locked; the last of the rule's row
-    /// locks it, and the count starts again.
+    /// locks it, and the count starts again. Returns whether this one locked the pair.
     /// </summary>
-    public void Fail(DateTime nowUtc, LockoutRule rule)
+    public bool Fail(DateTime nowUtc, LockoutRule rule)
     {
         if (IsLocked(nowUtc))
         {
-            return;
+            return false;
         }
 
         LastFailureAtUtc = nowUtc;
         if (++FailedAttempts < rule.MaxFailedAttempts)
         {
-            return;
+            return false;
         }
 
         FailedAttempts = 0;
         LockedUntilUtc = nowUtc + rule.DurationOf(++Lockouts);
+        return true;
     }
 }
 

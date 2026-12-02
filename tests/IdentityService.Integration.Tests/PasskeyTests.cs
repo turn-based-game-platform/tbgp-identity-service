@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NUnit.Framework;
@@ -29,7 +31,10 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past the emails' cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
+    // The test host logs Warning and above; a refused key's line is Information, so this provider takes them all.
+    protected override void ConfigureTestServices(IServiceCollection services) =>
+        services.AddSingleton<TimeProvider>(_clock)
+            .AddLogging(logging => logging.AddFakeLogging().AddFilter<FakeLoggerProvider>(null, LogLevel.Information));
 
     /// <summary>Just past the cooldown of the passkeys' emails.</summary>
     private TimeSpan Cooldown =>
@@ -276,9 +281,12 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         TestLog.Act("the key signs in");
         var refused = await SignInWithPasskeyAsync(CreateClient(), device, accountId);
 
-        TestLog.Assert("refused as the sign-in refuses a banned account");
+        TestLog.Assert("refused as the sign-in refuses a banned account, its line the same Warning");
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.Banned().Message);
+        Factory.Services.GetFakeLogCollector().GetSnapshot().Should().ContainSingle(line => line.Id.Name == "BannedAccountRefused"
+                && line.StructuredState!.Contains(new KeyValuePair<string, string?>("TargetUserId", accountId.ToString())))
+            .Which.Level.Should().Be(LogLevel.Warning);
     }
 
     [Test]
@@ -308,11 +316,14 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
 
         TestLog.Act("it is posted");
+        var before = Factory.Services.GetFakeLogCollector().GetSnapshot().Count(line => line.Id.Name == "PasskeyRefused");
         var refused = await SignInWithPasskeyAsync(CreateClient(), device, accountId, origin: "https://elsewhere.example");
 
-        TestLog.Assert("refused");
+        TestLog.Assert("refused, and a line says so");
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeySignInFailedMessage);
+        Factory.Services.GetFakeLogCollector().GetSnapshot().Where(line => line.Id.Name == "PasskeyRefused")
+            .Should().HaveCount(before + 1).And.OnlyContain(line => line.Level == LogLevel.Information);
     }
 
     [Test]

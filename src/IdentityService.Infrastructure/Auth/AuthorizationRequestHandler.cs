@@ -9,20 +9,19 @@ using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using TurnBasedGame.IdentityService.Application.Commands.SyncAdminBadge;
 using TurnBasedGame.IdentityService.Domain.Entities;
-using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
 /// Handles the authorization endpoint (Authorization Code flow + PKCE). The user is
 /// already authenticated via the Identity Service's own cookie (login session). This
-/// handler enforces the login gate (ban, deactivation, email confirmation), brings the
+/// handler enforces the login gate (<see cref="SignInGate"/>), brings the
 /// admin badge up to date, decides the granted scopes (<see cref="ScopeGrant"/>) and signs
 /// in the authorization code principal. The code is later exchanged at the token endpoint.
 /// </summary>
 public sealed class AuthorizationRequestHandler(
     UserManager<IdentityUser<Guid>> userManager,
-    IPlayerProfileRepository profiles,
+    SignInGate gate,
     ISender sender,
     TimeProvider clock)
     : IOpenIddictServerHandler<OpenIddictServerEvents.HandleAuthorizationRequestContext>
@@ -67,29 +66,9 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        // Include deactivated profiles (hidden by the query filter) so the gate can reject them.
-        var profile = await profiles.GetForSignInAsync(user.Id, httpContext.RequestAborted);
-        if (profile is { IsBanned: true })
+        if (await gate.RefusalAsync(user, httpContext.RequestAborted) is { } refusal)
         {
-            context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
-                description: "This account has been banned.");
-            return;
-        }
-
-        if (profile is { IsDeleted: true })
-        {
-            context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
-                description: "This account has been deactivated.");
-            return;
-        }
-
-        if (!user.EmailConfirmed)
-        {
-            context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
-                description: "Email address is not confirmed.");
+            context.Reject(error: OpenIddictConstants.Errors.AccessDenied, description: refusal.Message);
             return;
         }
 

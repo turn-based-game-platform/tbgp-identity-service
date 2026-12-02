@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The sign-in's security lines:** each refusal of a sign-in is a line saying why, naming the account it was for — an
+  address no account holds (naming nothing), a wrong password, a password refused while its pair of an account and a
+  network is locked, a passkey's answer that did not hold, an account not confirmed yet, at Information; a pair locked
+  by a row of wrong passwords (until when), a banned or deactivated account trying to get in — by its password, a
+  passkey, an app's authorization or a refresh of its tokens — as Warnings. The client's address stays the request
+  line's, in the same trace; no line carries an address or a password.
+
 ### Changed
 
 - **One line for a sent email:** the consumer's, naming the account the email went to, at Information; the provider's

@@ -42,11 +42,32 @@ internal static partial class IdentityLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "The email provider did not answer the email {Template}: {Reason}")]
     public static partial void ProviderUnavailable(ILogger logger, string template, string reason);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of banned user {TargetUserId}")]
-    public static partial void RefreshRejectedBanned(ILogger logger, Guid targetUserId);
+    // The sign-in's security lines: each refusal says why, naming the account it was for; the client's address is the
+    // request line's, in the same trace. A person's slip is Information; a lock, and an account whose access was taken
+    // away trying to get in, are Warnings.
+    [LoggerMessage(Level = LogLevel.Information, Message = "A sign-in named an address no account holds")]
+    public static partial void SignInNamedNoAccount(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of deactivated user {TargetUserId}")]
-    public static partial void RefreshRejectedDeactivated(ILogger logger, Guid targetUserId);
+    [LoggerMessage(Level = LogLevel.Information, Message = "A wrong password for account {TargetUserId}")]
+    public static partial void PasswordWrong(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Account {TargetUserId} locked out of a client network until {LockedUntilUtc}: a row of wrong passwords")]
+    public static partial void PairLocked(ILogger logger, Guid targetUserId, DateTime lockedUntilUtc);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A password for account {TargetUserId} refused unchecked: its client network is locked out")]
+    public static partial void PasswordWhileLocked(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A passkey's sign-in refused: the device's answer did not hold")]
+    public static partial void PasskeyRefused(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Banned account {TargetUserId} refused")]
+    public static partial void BannedAccountRefused(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Deactivated account {TargetUserId} refused")]
+    public static partial void DeactivatedAccountRefused(ILogger logger, Guid targetUserId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {TargetUserId} refused: its address is not confirmed")]
+    public static partial void UnconfirmedAccountRefused(ILogger logger, Guid targetUserId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejecting the refresh token of user {TargetUserId}: no longer allowed {Scopes}")]
     public static partial void RefreshRejectedScopes(ILogger logger, Guid targetUserId, string scopes);

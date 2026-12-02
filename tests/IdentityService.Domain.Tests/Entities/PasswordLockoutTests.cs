@@ -33,11 +33,13 @@ public sealed class PasswordLockoutTests
     {
         var pair = PasswordLockout.Start(Guid.NewGuid(), "203.0.113.7");
 
-        FailTimes(pair, Rule.MaxFailedAttempts - 1, Start);
+        var lockedBefore = FailTimes(pair, Rule.MaxFailedAttempts - 1, Start);
         var beforeTheLast = pair.IsLocked(Start);
-        pair.Fail(Start, Rule);
+        var lockedByTheLast = pair.Fail(Start, Rule);
 
+        lockedBefore.Should().BeFalse("none before the row's last locked the pair");
         beforeTheLast.Should().BeFalse();
+        lockedByTheLast.Should().BeTrue("the row's last says it locked the pair");
         pair.IsLocked(Start).Should().BeTrue();
         pair.LockedUntilUtc.Should().Be(Start + Rule.Duration);
         pair.Lockouts.Should().Be(1);
@@ -53,8 +55,9 @@ public sealed class PasswordLockoutTests
         FailTimes(pair, Rule.MaxFailedAttempts, Start);
         var later = Start + TimeSpan.FromMinutes(1);
 
-        FailTimes(pair, Rule.MaxFailedAttempts, later);
+        var lockedAgain = FailTimes(pair, Rule.MaxFailedAttempts, later);
 
+        lockedAgain.Should().BeFalse("a locked pair is not locked again");
         pair.LockedUntilUtc.Should().Be(Start + Rule.Duration, "the lock is not made longer");
         pair.FailedAttempts.Should().Be(0);
         pair.Lockouts.Should().Be(1);
@@ -74,11 +77,15 @@ public sealed class PasswordLockoutTests
         pair.LockedUntilUtc.Should().Be(afterTheLock + (2 * Rule.Duration));
     }
 
-    private static void FailTimes(PasswordLockout pair, int times, DateTime nowUtc)
+    /// <summary>Counts <paramref name="times"/> wrong passwords; whether any of them locked the pair.</summary>
+    private static bool FailTimes(PasswordLockout pair, int times, DateTime nowUtc)
     {
+        var locked = false;
         for (var attempt = 0; attempt < times; attempt++)
         {
-            pair.Fail(nowUtc, Rule);
+            locked |= pair.Fail(nowUtc, Rule);
         }
+
+        return locked;
     }
 }
