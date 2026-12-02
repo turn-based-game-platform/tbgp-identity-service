@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **No avatar image stays in the storage for good:** an upload whose commit failed left its images there, named by no
+  profile, and the next upload removed only the profile's version. An upload now first removes every image of the
+  player, so what a failed one left goes with the next.
 - **An account confirmed as the unconfirmed ones are removed stays:** the removal read which players had expired, then
   deleted them and their accounts by id without asking again, so an account confirmed in between was deleted with its
   player. Each delete now asks again, and an account goes only with its player.

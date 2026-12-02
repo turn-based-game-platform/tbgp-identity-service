@@ -132,8 +132,9 @@ stops the start, naming the key.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks
   it first) is read by its content — JPEG, PNG or WebP, whatever type the client claims — and encoded anew as WebP in
   64, 128 and 256 pixels, so no metadata (a photo's location) and nothing embedded is kept; the images live in the
-  object storage under their version (a short hash), the previous version is removed; uploads of one player run one after
-  the other, so none is refused and no image stays behind. `GET /players/{id}/avatar` serves one size: at the current
+  object storage under their version (a short hash), and an upload first removes every earlier image of the player — the
+  previous version and any a failed upload left; uploads of one player run one after the other, so none is refused and
+  no image stays behind. `GET /players/{id}/avatar` serves one size: at the current
   version (`v`, from the profile's `avatarVersion`) cached by the browser for good (`immutable`), otherwise checked each
   time; the version comes with the cached profile and is the image's tag, so a browser holding it gets a 304 without the
   storage being read.

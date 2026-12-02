@@ -32,20 +32,15 @@ public sealed class UploadAvatarCommandHandler(
         var result = avatarImages.Create(cmd.Content);
         var images = result.Images ?? throw Refused(result.Rejection);
 
-        // Written before the commit: a failed commit leaves these images in the storage, named by no profile, for good —
-        // accepted; no sweep compares the storage with the profiles.
+        // Every image of the player goes first — the profile's version and any a failed upload left behind, which no
+        // profile names — then the new version is written, before the commit. A failed commit leaves the profile on a
+        // version whose images are gone (its avatar not found until the next upload) and its own images to the next
+        // upload, which removes them; nothing stays for good.
+        await storage.DeletePrefixAsync(IdentityStorage.Bucket, AvatarSizes.Folder(profile.Id), ct);
         foreach (var (size, bytes) in images.BySize)
         {
             await using var content = new MemoryStream(bytes);
             await storage.PutObjectAsync(IdentityStorage.Bucket, AvatarSizes.Key(profile.Id, images.Version, size), content, AvatarSizes.ContentType, ct);
-        }
-
-        // The previous version goes now, before the commit: a failed commit then leaves the profile on a version whose
-        // images are gone — its avatar not found until the next upload — rather than old pictures kept for good.
-        var previous = profile.AvatarVersion;
-        if (previous is not null && previous != images.Version)
-        {
-            await storage.DeletePrefixAsync(IdentityStorage.Bucket, $"{AvatarSizes.Folder(profile.Id)}{previous}/", ct);
         }
 
         profile.SetAvatar(images.Version);

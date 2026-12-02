@@ -107,6 +107,49 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task ImagesNoProfileNames_ShouldGoWithTheNextUpload()
+    {
+        TestLog.Arrange("a player with an avatar, and the images of a version no profile names — what a failed commit leaves");
+        var (client, token) = await SignedInPlayerAsync();
+        await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Orange));
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+        var storage = Factory.Services.GetRequiredService<IObjectStorageClient>();
+        var orphan = AvatarSizes.Key(profileId, "left-behind", 64);
+        using (var content = new MemoryStream(Jpeg(64, 64, SKColors.Gray)))
+        {
+            await storage.PutObjectAsync(IdentityStorage.Bucket, orphan, content, AvatarSizes.ContentType);
+        }
+
+        TestLog.Act("the next upload");
+        var next = await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Navy));
+
+        TestLog.Assert("the images no profile named are gone; the new version's are there");
+        (await storage.ObjectExistsAsync(IdentityStorage.Bucket, orphan)).Should().BeFalse();
+        (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, next, 64))).Should().BeTrue();
+    }
+
+    [Test]
+    public async Task TheSamePictureAgain_ShouldKeepItsImages()
+    {
+        TestLog.Arrange("a player with an avatar");
+        var (client, token) = await SignedInPlayerAsync();
+        var picture = Jpeg(200, 200, SKColors.Coral);
+        var version = await UploadOkAsync(client, token, picture);
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+
+        TestLog.Act("the same picture uploaded again");
+        var again = await UploadOkAsync(client, token, picture);
+
+        TestLog.Assert("the same version, its images kept");
+        again.Should().Be(version);
+        var storage = Factory.Services.GetRequiredService<IObjectStorageClient>();
+        foreach (var size in AvatarSizes.All)
+        {
+            (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, version, size))).Should().BeTrue();
+        }
+    }
+
+    [Test]
     public async Task ARevalidationAtTheCurrentVersion_ShouldBeA304_WithoutReadingTheStorage()
     {
         TestLog.Arrange("a player with an avatar, its images then gone from the storage");
