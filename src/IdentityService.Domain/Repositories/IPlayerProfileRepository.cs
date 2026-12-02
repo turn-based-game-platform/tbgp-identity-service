@@ -51,7 +51,8 @@ public interface IPlayerProfileRepository
     Task<int> RemoveUnconfirmedAsync(DateTime registeredBeforeUtc, CancellationToken ct = default);
 
     // The reads players make: for players an account whose e-mail is not confirmed does not exist — it never signed in,
-    // and anyone can make one under any name. Admin commands load by id with GetByIdAsync, whatever the account.
+    // and anyone can make one under any name. A command loads by id with GetByIdAsync, an unconfirmed account included; one
+    // that acts on a deactivated account, with GetByIdIncludingDeactivatedAsync.
 
     /// <summary>
     /// A profile as players see it, untracked: <c>null</c> for an unknown id and for an account whose e-mail is not

@@ -139,7 +139,7 @@ public static class DomainErrors
         public static Error InvalidResetLink() =>
             new("Account.InvalidResetLink", "The link is invalid, expired or already used.", kind: DomainErrorKind.Validation);
 
-        // A locked account is answered so too, as the sign-in answers it as a wrong password.
+        // A locked pair of the account and a network is answered so too, as the sign-in answers it: as a wrong password.
         public static Error CurrentPasswordWrong() =>
             new("Account.CurrentPasswordWrong", "The current password is wrong.", kind: DomainErrorKind.Validation);
 
@@ -223,8 +223,8 @@ public static class DomainErrors
         public static Error InvalidConfirmationToken() =>
             new("Account.InvalidConfirmationToken", "Invalid or expired confirmation token.", kind: DomainErrorKind.Validation);
 
-        // Wraps a raw ASP.NET Core Identity failure (weak password, invalid email, ...) as a typed
-        // input-validation error, keeping the error code catalogued here rather than built inline.
+        // The account system's refusal (a password it does not take, an address it finds invalid, ...) as a validation error,
+        // under the account system's own code prefixed "Account.".
         public static Error IdentityFailure(string code, string description) =>
             new($"Account.{code}", description, kind: DomainErrorKind.Validation);
     }
