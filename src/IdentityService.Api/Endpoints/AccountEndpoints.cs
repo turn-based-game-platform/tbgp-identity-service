@@ -30,7 +30,7 @@ public static class AccountEndpoints
                 PasswordPage(options, changed == true, []))
             .RequireAuthorization(IdentityPolicies.SignedInHere);
 
-        // A wrong current password is a guess like a wrong password at the sign-in: the same limit per address.
+        // A wrong current password is a guess like a wrong password at the sign-in: the same limit per network.
         pages.MapPost(PageLinks.ChangePassword, ChangePassword)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.SignIn);
@@ -59,6 +59,7 @@ public static class AccountEndpoints
     private static async Task<IResult> ChangePassword(
         [FromForm] string? currentPassword,
         [FromForm] string? newPassword,
+        HttpContext http,
         IUserContext caller,
         IValidator<ChangePasswordCommand> validator,
         IMediator mediator,
@@ -68,7 +69,8 @@ public static class AccountEndpoints
         CancellationToken ct)
     {
         var accountId = caller.RequireUserId();
-        var command = new ChangePasswordCommand(accountId, currentPassword ?? string.Empty, newPassword ?? string.Empty);
+        var command = new ChangePasswordCommand(
+            accountId, currentPassword ?? string.Empty, newPassword ?? string.Empty, ClientNetwork.Of(http));
 
         // The page shows what is wrong next to the form; the validation behaviour behind the mediator stays the guard
         // for any other caller.
@@ -99,6 +101,7 @@ public static class AccountEndpoints
     private static async Task<IResult> RequestEmailChange(
         [FromForm] string? newEmail,
         [FromForm] string? currentPassword,
+        HttpContext http,
         IUserContext caller,
         IValidator<RequestEmailChangeCommand> validator,
         IMediator mediator,
@@ -107,7 +110,8 @@ public static class AccountEndpoints
         CancellationToken ct)
     {
         var accountId = caller.RequireUserId();
-        var command = new RequestEmailChangeCommand(accountId, newEmail?.Trim() ?? string.Empty, currentPassword ?? string.Empty);
+        var command = new RequestEmailChangeCommand(
+            accountId, newEmail?.Trim() ?? string.Empty, currentPassword ?? string.Empty, ClientNetwork.Of(http));
 
         // The page shows what is wrong next to the form; the validation behaviour behind the mediator stays the guard
         // for any other caller.

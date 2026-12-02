@@ -302,6 +302,29 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "password_lockouts",
+            columns: table => new
+            {
+                id = table.Column<Guid>(type: "uuid", nullable: false),
+                account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                network = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                failed_attempts = table.Column<int>(type: "integer", nullable: false),
+                lockouts = table.Column<int>(type: "integer", nullable: false),
+                locked_until_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                last_failure_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_password_lockouts", x => x.id);
+                table.ForeignKey(
+                    name: "fk_password_lockouts_asp_net_users_account_id",
+                    column: x => x.account_id,
+                    principalTable: "asp_net_users",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "player_profiles",
             columns: table => new
             {
@@ -602,6 +625,17 @@ public partial class InitialCreate : Migration
             column: "created");
 
         migrationBuilder.CreateIndex(
+            name: "ix_password_lockouts_last_failure",
+            table: "password_lockouts",
+            column: "last_failure_at_utc");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_password_lockouts_pair",
+            table: "password_lockouts",
+            columns: new[] { "account_id", "network" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "ix_player_profiles_banned_by_admin_id",
             table: "player_profiles",
             column: "banned_by_admin_id");
@@ -695,6 +729,9 @@ public partial class InitialCreate : Migration
 
         migrationBuilder.DropTable(
             name: "passkey_sign_ins");
+
+        migrationBuilder.DropTable(
+            name: "password_lockouts");
 
         migrationBuilder.DropTable(
             name: "player_profiles");

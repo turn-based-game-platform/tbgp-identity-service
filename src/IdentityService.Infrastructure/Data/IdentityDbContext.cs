@@ -29,6 +29,9 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
 
     public DbSet<EmailChangeRevert> EmailChangeReverts => Set<EmailChangeRevert>();
 
+    /// <summary>The pairs of an account and a client network wrong passwords were given from (<see cref="PasswordLockout"/>).</summary>
+    public DbSet<PasswordLockout> PasswordLockouts => Set<PasswordLockout>();
+
     /// <summary>
     /// The version of Identity's schema this context holds — the one with the passkeys' table. Identity reads it from the
     /// application's options (<c>IdentityOptions.Stores</c>), so whatever builds the model gives it there: the service's

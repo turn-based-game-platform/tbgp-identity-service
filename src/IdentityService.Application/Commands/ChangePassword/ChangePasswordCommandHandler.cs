@@ -34,7 +34,7 @@ public sealed class ChangePasswordCommandHandler(
             return DomainErrors.Account.PasswordHoldsName();
         }
 
-        var changed = await accounts.ChangePasswordAsync(cmd.AccountId, cmd.CurrentPassword, cmd.NewPassword, ct);
+        var changed = await accounts.ChangePasswordAsync(cmd.AccountId, cmd.CurrentPassword, cmd.NewPassword, cmd.ClientNetwork, ct);
         if (changed.IsFailure)
         {
             return changed;

@@ -54,6 +54,9 @@ public static partial class AccountLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Removed {Count} ways back of e-mail changes past their lifetime")]
     public static partial void EmailRevertsRemoved(ILogger logger, int count);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot {Count} pairs of an account and a network, their last wrong password long past")]
+    public static partial void PasswordLockoutsForgotten(ILogger logger, int count);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Account {TargetUserId} recovered by the operator's command: a new address, every sign-in ended, its keys removed")]
     public static partial void AccountRecovered(ILogger logger, Guid targetUserId);
 

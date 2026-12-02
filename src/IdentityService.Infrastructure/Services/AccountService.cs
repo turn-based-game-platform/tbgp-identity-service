@@ -1,9 +1,11 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
+using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
@@ -19,7 +21,10 @@ public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
     IdentityDbContext db,
     IPlayerProfileRepository profiles,
-    IOpenIddictTokenManager tokens) : IAccountService
+    IPasswordLockoutRepository lockouts,
+    IOpenIddictTokenManager tokens,
+    IOptions<AuthOptions> auth,
+    TimeProvider clock) : IAccountService
 {
     private static readonly IdentityUser<Guid> DummyUser = new();
     private static string? _dummyHash;
@@ -111,10 +116,10 @@ public sealed class AccountService(
             : Result.Failure(DomainErrors.Account.InvalidConfirmationToken());
     }
 
-    public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
+    public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, string network, CancellationToken ct = default)
     {
         // Every answer up to the password check costs one password hash and reads the same, so neither the time
-        // nor the text tells an unknown address, a wrong password and a locked account apart. An account is found by its
+        // nor the text tells an unknown address, a wrong password and a locked pair apart. An account is found by its
         // address, unique among the accounts; its name is its id.
         var user = await userManager.FindByEmailAsync(email);
         if (user is null)
@@ -123,19 +128,10 @@ public sealed class AccountService(
             return DomainErrors.Account.InvalidCredentials();
         }
 
-        var passwordMatches = await userManager.CheckPasswordAsync(user, password);
-        if (await userManager.IsLockedOutAsync(user))
+        if (!await PasswordOpensAsync(user, password, network, ct))
         {
             return DomainErrors.Account.InvalidCredentials();
         }
-
-        if (!passwordMatches)
-        {
-            await userManager.AccessFailedAsync(user);
-            return DomainErrors.Account.InvalidCredentials();
-        }
-
-        await ForgiveFailedAttemptsAsync(user);
 
         // Include deactivated profiles — they are hidden by the global query filter, but the
         // login gate must still see them to reject a deactivated (or banned) account.
@@ -200,8 +196,7 @@ public sealed class AccountService(
             return Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
         }
 
-        await userManager.ResetAccessFailedCountAsync(user);
-        await userManager.SetLockoutEndDateAsync(user, null);
+        await lockouts.LiftAllAsync(user.Id, ct);
 
         // The link proved the mailbox: an address never confirmed is confirmed now, through Identity's own path — whoever
         // registered it first, without the mailbox, no longer knows the password either.
@@ -217,48 +212,32 @@ public sealed class AccountService(
         (await FindAccountAsync(userId)).Email
         ?? throw new InvalidOperationException($"The account {userId} of a player profile has no e-mail address.");
 
-    public async Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct = default)
+    public async Task<Result> ChangePasswordAsync(
+        Guid userId, string currentPassword, string newPassword, string network, CancellationToken ct = default)
     {
         var user = await FindAccountAsync(userId);
-        if (await userManager.IsLockedOutAsync(user))
+        if (!await PasswordOpensAsync(user, currentPassword, network, ct))
         {
             return DomainErrors.Account.CurrentPasswordWrong();
         }
 
-        // Identity checks the current password, then keeps the new one under a new security stamp.
+        // Identity checks the current password again — a password changed meanwhile is a mismatch — then keeps the new one
+        // under a new security stamp.
         var result = await userManager.ChangePasswordAsync(user, currentPassword, newPassword);
         if (result.Errors.Any(e => e.Code == userManager.ErrorDescriber.PasswordMismatch().Code))
         {
-            await userManager.AccessFailedAsync(user);
             return DomainErrors.Account.CurrentPasswordWrong();
         }
 
-        if (!result.Succeeded)
-        {
-            return Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
-        }
-
-        await ForgiveFailedAttemptsAsync(user);
-        return Result.Success();
+        return result.Succeeded
+            ? Result.Success()
+            : Result.Failure(result.Errors.Select(e => DomainErrors.Account.IdentityFailure(e.Code, e.Description)).ToList());
     }
 
-    public async Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default)
-    {
-        var user = await FindAccountAsync(userId);
-        if (await userManager.IsLockedOutAsync(user))
-        {
-            return DomainErrors.Account.CurrentPasswordWrong();
-        }
-
-        if (!await userManager.CheckPasswordAsync(user, password))
-        {
-            await userManager.AccessFailedAsync(user);
-            return DomainErrors.Account.CurrentPasswordWrong();
-        }
-
-        await ForgiveFailedAttemptsAsync(user);
-        return Result.Success();
-    }
+    public async Task<Result> CheckPasswordAsync(Guid userId, string password, string network, CancellationToken ct = default) =>
+        await PasswordOpensAsync(await FindAccountAsync(userId), password, network, ct)
+            ? Result.Success()
+            : DomainErrors.Account.CurrentPasswordWrong();
 
     public async Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default) =>
         await userManager.GenerateChangeEmailTokenAsync(await FindAccountAsync(userId), newEmail);
@@ -295,8 +274,7 @@ public sealed class AccountService(
         // the person, as the link checks a mailbox.
         Ensure(await userManager.SetEmailAsync(user, newEmail), "set the address");
         Ensure(await userManager.ConfirmEmailAsync(user, await userManager.GenerateEmailConfirmationTokenAsync(user)), "confirm the address");
-        Ensure(await userManager.ResetAccessFailedCountAsync(user), "forgive the failed attempts");
-        Ensure(await userManager.SetLockoutEndDateAsync(user, null), "lift the lockout");
+        await lockouts.LiftAllAsync(user.Id, ct);
 
         // Whoever took the account may have added keys of their own: the person adds theirs anew.
         foreach (var passkey in await userManager.GetPasskeysAsync(user))
@@ -322,8 +300,7 @@ public sealed class AccountService(
 
         Ensure(await userManager.SetEmailAsync(user, previousEmail), "set the address");
         Ensure(await userManager.ConfirmEmailAsync(user, await userManager.GenerateEmailConfirmationTokenAsync(user)), "confirm the address");
-        Ensure(await userManager.ResetAccessFailedCountAsync(user), "forgive the failed attempts");
-        Ensure(await userManager.SetLockoutEndDateAsync(user, null), "lift the lockout");
+        await lockouts.LiftAllAsync(user.Id, ct);
 
         // The keys added since the change are whoever made it.
         foreach (var passkey in await userManager.GetPasskeysAsync(user))
@@ -385,12 +362,52 @@ public sealed class AccountService(
         }
     }
 
-    /// <summary>The right password given: the wrong ones before it no longer count towards the lockout.</summary>
-    private async Task ForgiveFailedAttemptsAsync(IdentityUser<Guid> user)
+    /// <summary>
+    /// Whether <paramref name="password"/>, given for the account from <paramref name="network"/>, opens it. A locked pair is
+    /// answered as a wrong password, whatever was given — the hash is checked all the same, so the time tells nothing; a
+    /// wrong one counts for the pair; the right one forgets the pair's wrong ones.
+    /// </summary>
+    private async Task<bool> PasswordOpensAsync(IdentityUser<Guid> user, string password, string network, CancellationToken ct)
     {
-        if (await userManager.GetAccessFailedCountAsync(user) > 0)
+        var matches = await userManager.CheckPasswordAsync(user, password);
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        if (await lockouts.IsLockedAsync(user.Id, network, nowUtc, ct))
         {
-            await userManager.ResetAccessFailedCountAsync(user);
+            return false;
+        }
+
+        if (!matches)
+        {
+            await CountFailureAsync(user.Id, network, nowUtc, ct);
+            return false;
+        }
+
+        await lockouts.ForgiveAsync(user.Id, network, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Counts a wrong password for the pair, saved at once whatever the caller answers next: the pair's record is read held
+    /// and written back in one transaction — the command's, or one of its own at the sign-in, which runs in none.
+    /// </summary>
+    private async Task CountFailureAsync(Guid accountId, string network, DateTime nowUtc, CancellationToken ct)
+    {
+        var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        await using (own)
+        {
+            var pair = await lockouts.GetForUpdateAsync(accountId, network, ct);
+            if (pair is null)
+            {
+                pair = PasswordLockout.Start(accountId, network);
+                await lockouts.AddAsync(pair, ct);
+            }
+
+            pair.Fail(nowUtc, auth.Value.Lockout.Rule);
+            await db.SaveChangesAsync(ct);
+            if (own is not null)
+            {
+                await own.CommitAsync(ct);
+            }
         }
     }
 

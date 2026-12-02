@@ -66,6 +66,7 @@ public static class AuthEndpoints
         [FromForm] string email,
         [FromForm] string password,
         [FromForm] string? returnUrl,
+        HttpContext http,
         IAccountService accountService,
         UserManager<IdentityUser<Guid>> userManager,
         SignInManager<IdentityUser<Guid>> signIns,
@@ -75,7 +76,7 @@ public static class AuthEndpoints
     {
         var local = ReturnUrls.Local(returnUrl);
 
-        var result = await accountService.ValidateLoginAsync(email, password, ct);
+        var result = await accountService.ValidateLoginAsync(email, password, ClientNetwork.Of(http), ct);
         if (result.IsFailure)
         {
             // Past a wrong address or password the gate says what stops the account (the password was right).

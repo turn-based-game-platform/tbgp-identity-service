@@ -1,3 +1,5 @@
+using TurnBasedGame.IdentityService.Domain.Entities;
+
 namespace TurnBasedGame.IdentityService.Application.Auth;
 
 /// <summary>
@@ -91,19 +93,19 @@ public sealed class AuthOptions
     public TimeSpan UnconfirmedAccountLifetime { get; init; }
 
     /// <summary>
-    /// Wrong passwords in a row that lock an account, and for how long. A locked account gets the same answer as
-    /// a wrong password, so the lock reveals nothing; a successful sign-in resets the count.
+    /// When wrong passwords lock the pair of an account and a client network, and for how long. A locked pair gets the same
+    /// answer as a wrong password, so the lock reveals nothing; the right password forgets the pair's wrong ones.
     /// </summary>
     public LockoutLimit Lockout { get; init; } = new();
 
     /// <summary>
-    /// Attempts at a password per client address — signing in, changing it, setting it by a reset link, asking to change
+    /// Attempts at a password per client network — signing in, changing it, setting it by a reset link, asking to change
     /// the e-mail address (which takes it) and changing it by its link, together: the main guard against guessing passwords.
     /// </summary>
     public AttemptLimit SignInLimit { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) };
 
     /// <summary>
-    /// Registrations and requests for the confirmation email again and for a reset link, together, per client address:
+    /// Registrations and requests for the confirmation email again and for a reset link, together, per client network:
     /// each sends an email to an address the visitor names.
     /// </summary>
     public AttemptLimit RegistrationLimit { get; init; } = new() { PermitLimit = 5, Window = TimeSpan.FromMinutes(15) };
@@ -119,11 +121,29 @@ public sealed class TokenKeys
     public string Encryption { get; init; } = string.Empty;
 }
 
+/// <summary>
+/// The lock of a pair of an account and a client network (an IPv4 address, an IPv6 /64): the pair, not the account, so a
+/// stranger's guesses never lock the account's owner out from another network. Each key is required, checked at start.
+/// </summary>
 public sealed class LockoutLimit
 {
-    public int MaxFailedAttempts { get; init; } = 5;
+    /// <summary>Wrong passwords in a row that lock the pair.</summary>
+    public int MaxFailedAttempts { get; init; }
 
-    public TimeSpan Duration { get; init; } = TimeSpan.FromMinutes(5);
+    /// <summary>How long the pair's first lock lasts; each next one twice the one before.</summary>
+    public TimeSpan Duration { get; init; }
+
+    /// <summary>The longest a lock lasts, however many came before it.</summary>
+    public TimeSpan MaxDuration { get; init; }
+
+    /// <summary>
+    /// How long after its last wrong password a pair is forgotten, its locks with it — at least <see cref="MaxDuration"/>,
+    /// so no lock is cut short.
+    /// </summary>
+    public TimeSpan ForgetAfter { get; init; }
+
+    /// <summary>The rule a pair is locked by.</summary>
+    public LockoutRule Rule => new(MaxFailedAttempts, Duration, MaxDuration);
 }
 
 /// <summary>At most <see cref="PermitLimit"/> attempts per <see cref="Window"/> (a fixed window).</summary>

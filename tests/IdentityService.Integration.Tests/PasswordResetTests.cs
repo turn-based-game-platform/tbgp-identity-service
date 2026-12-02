@@ -208,14 +208,18 @@ public sealed class PasswordResetTests : IdentityIntegrationTestBase
     }
 
     [Test]
-    public async Task AReset_ShouldLiftALockout()
+    public async Task AReset_ShouldLiftEveryLockOfTheAccount()
     {
-        TestLog.Arrange("an account locked by wrong passwords");
+        TestLog.Arrange("an account locked by wrong passwords from two networks");
         var email = UniqueEmail("reset-locked");
         await RegisterAndConfirmAsync(CreateClient(), email);
-        for (var attempt = 0; attempt < 5; attempt++)
+        var networks = new[] { "198.51.100.1", "198.51.100.2" };
+        foreach (var network in networks)
         {
-            (await PostLoginAsync(CreateClient(), email, "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                (await PostLoginAsync(CreateClient(network), email, "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            }
         }
 
         TestLog.Act("its owner resets the password by the emailed link");
@@ -223,8 +227,11 @@ public sealed class PasswordResetTests : IdentityIntegrationTestBase
         var link = (await QueuedPasswordResetsAsync(email)).Single().Link;
         (await ResetPasswordAsync(CreateClient(), link, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
 
-        TestLog.Assert("the new password signs in at once: owning the mailbox proved the account");
-        (await PostLoginAsync(CreateClient(), email, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        TestLog.Assert("the new password signs in at once from both: owning the mailbox proved the account");
+        foreach (var network in networks)
+        {
+            (await PostLoginAsync(CreateClient(network), email, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        }
     }
 
     [Test]

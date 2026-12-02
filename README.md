@@ -34,7 +34,7 @@ Clean Architecture / DDD / CQRS — four layers:
 ## Settings
 
 `appsettings.json` holds only the service's behaviour — the log levels, the consumer retry ladder, the scheduler's name
-and its jobs' schedules, the token and link lifetimes, the lockout, the attempt limits, how long a call waits for
+and its jobs' schedules, the token and link lifetimes, the password lockout, the attempt limits, how long a call waits for
 the email provider, the console log — and is the same everywhere. A deployment's environment comes from its environment
 file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it when it exists,
 whatever the environment's name; the local stack gives the same keys as environment variables. A missing or invalid value
@@ -56,7 +56,7 @@ stops the start, naming the key.
 | `Branding:Name` | The platform's name on the account pages (their titles and above their headings) |
 | `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in a deployment (where its environment file is) until then; a password outside the rule (below) stops the start |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — the logs go to Seq where the deployment names it |
-| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress` |
+| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress`, and for the client's own address, by whose network the attempt limits and the password lockout count |
 | `Diagnostics:ApiDocument`, `Diagnostics:StackTraces` | Whether the API document (`/openapi/v1.json`) and the page that reads it are published, and whether an error answer carries the exception's stack — both off without the key (a developer's stack: both `true`) |
 
 ## Endpoints
@@ -65,14 +65,14 @@ stops the start, naming the key.
 
 | Method | Route | Access |
 |---|---|---|
-| `GET`/`POST` | `/register` | Anonymous (page; POST limited per address) |
+| `GET`/`POST` | `/register` | Anonymous (page; POST limited per client network) |
 | `GET` | `/register/sent` | Anonymous (page: "check your email" + send again) |
 | `POST` | `/resend-confirmation` | Anonymous (form; the same answer for any address) |
 | `GET` | `/confirm-email?userId=&token=&returnUrl=` | Anonymous (the emailed link) |
 | `GET` | `/login` | Anonymous (renders login form) |
-| `POST` | `/login` | Anonymous (sets login cookie; limited per address; lockout) |
-| `GET`/`POST` | `/account/password` | Signed in here (page: the sign-in cookie, never an app's token; POST limited with the sign-in; lockout) |
-| `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST limited with the sign-in; lockout) |
+| `POST` | `/login` | Anonymous (sets login cookie; limited per client network; the lockout of the account and the network) |
+| `GET`/`POST` | `/account/password` | Signed in here (page: the sign-in cookie, never an app's token; POST limited with the sign-in; the lockout of the account and the network) |
+| `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST limited with the sign-in; the lockout of the account and the network) |
 | `GET`/`POST` | `/account/email/confirm?email=&token=` | Signed in here, to the link's account (the emailed link: the button changes the address; POST limited with the sign-in) |
 | `GET` | `/account/security` | Signed in here (page: the account's passkeys) |
 | `POST` | `/account/security/passkeys/ask-to-add`, `/ask-to-remove` | Signed in here (an emailed link to the account's address; limited with `/register`) |
@@ -116,6 +116,13 @@ stops the start, naming the key.
 
 - **Auth flow:** Authorization Code + PKCE (mandatory) + refresh token. Password grant is **not** supported (BFF pattern — credentials never pass through the SPA).
 - **Ban as flat fields** on `PlayerProfile` (no separate `PlayerBan` entity). Simpler; no append-only ban journal is needed so far.
+- **The password lockout locks the pair of an account and a client network,** never the account: a client network is an
+  IPv4 address or an IPv6 /64, so a stranger's guesses lock the stranger's network out, not the account's owner on
+  another. Five wrong passwords in a row lock the pair for five minutes, each next lock twice as long, at most a day; a
+  locked pair is answered as a wrong password; the sign-in, the password change and the e-mail change count alike, and a
+  passkey's sign-in is not locked. A reset, an e-mail address given back and the operator's recovery lift every lock of the
+  account; the scheduler forgets a pair a day after its last wrong password. The attempt limits count a client by the same
+  network.
 - **The API document** names every answer — the success's type and each refusal as the platform's problem — and the rules
   of the fields a request body carries; it leaves the account pages out (forms, not the API) and is published where the
   deployment says so (`Diagnostics:ApiDocument`). A success with nothing to say is 204.
@@ -135,7 +142,7 @@ stops the start, naming the key.
   this service's own (the stamp), the apps' (their tokens revoked, and `identity-service.account-credentials-changed`
   ends their sessions and hub connections), while the browser that made it stays signed in. A forgotten password is
   reset by an emailed link (`/forgot-password`): one answer for any address, a link living an hour
-  (`Auth:PasswordResetTokenLifetime`) and working once; the reset ends every sign-in the same way, lifts a lockout and
+  (`Auth:PasswordResetTokenLifetime`) and working once; the reset ends every sign-in the same way, lifts every lock and
   tells the account by a second email. An address another account holds says nothing of itself: a registration with it
   is answered as any registration, an e-mail change to it as to a free address, and the account holding it gets an
   email that someone tried, with the way to sign in or set a new password — at most one every half hour

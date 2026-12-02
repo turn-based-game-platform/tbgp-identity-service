@@ -13,7 +13,7 @@ using TurnBasedGame.IdentityService.Infrastructure.Data;
 namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(IdentityDbContext))]
-    [Migration("20261201162338_InitialCreate")]
+    [Migration("20261201174400_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -872,6 +872,52 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                     b.ToTable("email_change_reverts", (string)null);
                 });
 
+            modelBuilder.Entity("TurnBasedGame.IdentityService.Domain.Entities.PasswordLockout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_attempts");
+
+                    b.Property<DateTime>("LastFailureAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_failure_at_utc");
+
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until_utc");
+
+                    b.Property<int>("Lockouts")
+                        .HasColumnType("integer")
+                        .HasColumnName("lockouts");
+
+                    b.Property<string>("Network")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("network");
+
+                    b.HasKey("Id")
+                        .HasName("pk_password_lockouts");
+
+                    b.HasIndex(new[] { "LastFailureAtUtc" }, "ix_password_lockouts_last_failure")
+                        .HasDatabaseName("ix_password_lockouts_last_failure");
+
+                    b.HasIndex(new[] { "AccountId", "Network" }, "ix_password_lockouts_pair")
+                        .IsUnique()
+                        .HasDatabaseName("ix_password_lockouts_pair");
+
+                    b.ToTable("password_lockouts", (string)null);
+                });
+
             modelBuilder.Entity("TurnBasedGame.IdentityService.Domain.Entities.PlayerProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1217,6 +1263,16 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_email_change_reverts_asp_net_users_account_id");
+                });
+
+            modelBuilder.Entity("TurnBasedGame.IdentityService.Domain.Entities.PasswordLockout", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_password_lockouts_asp_net_users_account_id");
                 });
 
             modelBuilder.Entity("TurnBasedGame.IdentityService.Domain.Entities.PlayerProfile", b =>

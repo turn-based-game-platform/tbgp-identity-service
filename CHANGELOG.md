@@ -39,6 +39,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Wrong passwords lock the pair of an account and a client network, not the account:** a stranger's guesses locked the
+  account's owner out everywhere. A client network is an IPv4 address or an IPv6 /64 — the prefix one home or device is
+  given, inside which a client takes any address. Five wrong passwords in a row lock the pair for five minutes, each next
+  lock of the pair twice as long, at most a day (`Auth:Lockout`: `MaxFailedAttempts`, `Duration`, `MaxDuration`); a locked
+  pair is answered as a wrong password, and the right password forgets the pair's wrong ones. The sign-in, the password
+  change and the e-mail change count alike; a passkey's sign-in is not locked. A password reset, an e-mail address given
+  back and the operator's recovery lift every lock of the account. The scheduler forgets a pair a day after its last wrong
+  password (`Auth:Lockout:ForgetAfter`; `Scheduler:Jobs:forget-password-lockouts:Cron`, hourly), its locks with it. The
+  account system's own lockout counts nothing any more. A table of its own (the schema regenerated, as before the first
+  release).
+- **The attempt limits count a client by its network:** an IPv6 client is counted by its /64, so taking another address of
+  it no longer brings a new budget.
 - **An e-mail change is undone from the previous address:** the email telling the previous address of a change now
   carries a link giving it back if the change was not its owner's — for a week (`Auth:EmailRevertLifetime`), once, and
   without a sign-in, since whoever changed the address may have changed the password too (`/restore-email`). Opening it

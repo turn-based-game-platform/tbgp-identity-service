@@ -35,10 +35,11 @@ public static class ServiceCollectionExtensions
 
         // The platform scheduler (Quartz, its store in this database, clustered): it runs OpenIddict's pruning of
         // tokens and authorizations (AddIdentityOpenIddict), the removal of the accounts never confirmed and that of the
-        // e-mail changes' ways back past their lifetime.
+        // e-mail changes' ways back past their lifetime, and the forgetting of the password lockouts' old pairs.
         services.AddPlatformScheduler(configuration)
             .AddJob<UnconfirmedAccountsJob>(UnconfirmedAccountsJob.Name)
-            .AddJob<EmailRevertsJob>(EmailRevertsJob.Name);
+            .AddJob<EmailRevertsJob>(EmailRevertsJob.Name)
+            .AddJob<PasswordLockoutsJob>(PasswordLockoutsJob.Name);
 
         // The Data Protection key ring in this database, under the certificate of the settings.
         services.AddKeyRingInDatabase(configuration);
@@ -48,6 +49,7 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped<IPlayerProfileRepository, PlayerProfileRepository>();
         services.AddScoped<IEmailChangeRevertRepository, EmailChangeRevertRepository>();
+        services.AddScoped<IPasswordLockoutRepository, PasswordLockoutRepository>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IAccountPasskeys, AccountPasskeys>();
 
@@ -92,6 +94,14 @@ public static class ServiceCollectionExtensions
             .Validate(
                 o => o.EmailRevertLifetime > TimeSpan.Zero,
                 $"{AuthOptions.SectionName}:{nameof(AuthOptions.EmailRevertLifetime)} must be positive.")
+            .Validate(o => o.Lockout.MaxFailedAttempts > 0, $"{LockoutKey(nameof(LockoutLimit.MaxFailedAttempts))} must be positive.")
+            .Validate(o => o.Lockout.Duration > TimeSpan.Zero, $"{LockoutKey(nameof(LockoutLimit.Duration))} must be positive.")
+            .Validate(
+                o => o.Lockout.MaxDuration >= o.Lockout.Duration,
+                $"{LockoutKey(nameof(LockoutLimit.MaxDuration))} must be at least {LockoutKey(nameof(LockoutLimit.Duration))}.")
+            .Validate(
+                o => o.Lockout.ForgetAfter >= o.Lockout.MaxDuration,
+                $"{LockoutKey(nameof(LockoutLimit.ForgetAfter))} must be at least {LockoutKey(nameof(LockoutLimit.MaxDuration))}.")
             .ValidateOnStart();
 
         // The BFFs' clients (OpenIddictClientSeeder brings the database up to them at every start) — the deployment's
@@ -116,15 +126,6 @@ public static class ServiceCollectionExtensions
             .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.EmailConfirmationTokenLifetime);
         services.AddOptions<PasswordResetTokenProviderOptions>()
             .Configure<IOptions<AuthOptions>>((provider, auth) => provider.TokenLifespan = auth.Value.PasswordResetTokenLifetime);
-
-        // ASP.NET Identity's own lockout, counted by the login gate (AccountService.ValidateLoginAsync).
-        services.AddOptions<IdentityOptions>()
-            .Configure<IOptions<AuthOptions>>((identity, auth) =>
-            {
-                identity.Lockout.AllowedForNewUsers = true;
-                identity.Lockout.MaxFailedAccessAttempts = auth.Value.Lockout.MaxFailedAttempts;
-                identity.Lockout.DefaultLockoutTimeSpan = auth.Value.Lockout.Duration;
-            });
 
         // Every email goes through the Resend SDK, to the API address of the settings: Resend in production, its stub
         // everywhere else — one path of code in every environment.
@@ -170,6 +171,11 @@ public static class ServiceCollectionExtensions
                 options.Password.RequireUppercase = false;
                 options.Password.RequireLowercase = false;
                 options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProvider.ProviderName;
+
+                // Wrong passwords lock the pair of an account and a client network (PasswordLockout), never the account — a
+                // stranger's guesses would lock its owner out. Identity's own lockout is off for every account, so nothing
+                // counts twice and no framework path locks an account.
+                options.Lockout.AllowedForNewUsers = false;
 
                 // The schema with the passkeys' table, which the context's model is built by.
                 options.Stores.SchemaVersion = IdentityDbContext.IdentitySchema;
@@ -238,6 +244,8 @@ public static class ServiceCollectionExtensions
 
     private static bool IsPublicAddress(string value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var address) && PublicAddress.IsAllowed(address);
+
+    private static string LockoutKey(string key) => $"{AuthOptions.SectionName}:{nameof(AuthOptions.Lockout)}:{key}";
 
     private static string ClientMessage(string client, string key, string rule) =>
         $"{ClientsOptions.SectionName}:{client}:{key} {rule}.";

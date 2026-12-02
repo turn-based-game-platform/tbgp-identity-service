@@ -163,7 +163,7 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default)
+        public Task<Result<Guid>> ValidateLoginAsync(string email, string password, string network, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task SetAdminAsync(Guid userId, bool isAdmin, CancellationToken ct = default)
@@ -184,10 +184,11 @@ public sealed class PlayerProfileCacheTests : IdentityIntegrationTestBase
         public Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct = default)
+        public Task<Result> ChangePasswordAsync(
+            Guid userId, string currentPassword, string newPassword, string network, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default)
+        public Task<Result> CheckPasswordAsync(Guid userId, string password, string network, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<string> GenerateEmailChangeTokenAsync(Guid userId, string newEmail, CancellationToken ct = default)

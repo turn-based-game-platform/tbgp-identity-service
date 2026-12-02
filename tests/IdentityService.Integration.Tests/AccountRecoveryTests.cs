@@ -48,6 +48,26 @@ public sealed class AccountRecoveryTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task TheCommand_ShouldLiftEveryLockOfTheAccount()
+    {
+        TestLog.Arrange("a player whose network is locked by wrong passwords");
+        var lost = UniqueEmail("lost-locked");
+        var accountId = await RegisterAndConfirmAsync(CreateClient(), lost);
+        const string network = "198.51.100.20";
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await PostLoginAsync(CreateClient(network), lost, "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        TestLog.Act("the operator gives the account a new address");
+        var recovered = UniqueEmail("recovered-locked");
+        (await RecoverAsync(accountId, recovered, recovered)).ExitCode.Should().Be(0);
+
+        TestLog.Assert("the password the person still has signs in from that network at once, by the new address");
+        (await PostLoginAsync(CreateClient(network), recovered, Password)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [Test]
     public async Task TheCommand_ShouldEndEverythingTheAccountWasSignedInWith_AndRemoveItsKeys()
     {
         TestLog.Arrange("a player signed in here in one browser, to the player app in another, with a passkey");

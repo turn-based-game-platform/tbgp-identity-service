@@ -63,6 +63,26 @@ public sealed class EmailRevertTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task GivingTheAddressBack_ShouldLiftEveryLockOfTheAccount()
+    {
+        TestLog.Arrange("a player whose address was changed, and its owner's network locked by wrong passwords to it");
+        var (taker, email, _) = await SignedInAsync("revert-locked");
+        var stolen = UniqueEmail("revert-locked-stolen");
+        var link = await ChangeAsync(taker, email, stolen);
+        const string ownersNetwork = "198.51.100.10";
+        for (var attempt = 0; attempt < Auth.Lockout.MaxFailedAttempts; attempt++)
+        {
+            (await PostLoginAsync(CreateClient(ownersNetwork), stolen, "WrongPassword")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        TestLog.Act("the owner gives the address back by the link, with a new password");
+        (await RevertAsync(CreateClient(), link, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+
+        TestLog.Assert("the owner's network signs in at once");
+        (await PostLoginAsync(CreateClient(ownersNetwork), email, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
+
+    [Test]
     public async Task TheKeysAddedSinceTheChange_ShouldBeRemoved_TheEarlierOnesKept()
     {
         TestLog.Arrange("a player with a key, whose address was changed, and a key added after it");

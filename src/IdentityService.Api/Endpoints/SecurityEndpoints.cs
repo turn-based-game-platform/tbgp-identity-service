@@ -33,7 +33,7 @@ public static class SecurityEndpoints
 
         pages.MapGet(PageLinks.AccountSecurity, OpenSecurityPage).RequireAuthorization(IdentityPolicies.SignedInHere);
 
-        // Each sends an email to the account's own address; the cooldown is the account's, the limit the address's.
+        // Each sends an email to the account's own address; the cooldown is the account's, the limit the network's.
         pages.MapPost(PageLinks.AskToAddPasskey, AskToAdd)
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.Registration);

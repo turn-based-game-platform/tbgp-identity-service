@@ -39,11 +39,12 @@ public interface IAccountService
     Task<Result> ConfirmEmailAsync(Guid userId, string token, CancellationToken ct = default);
 
     /// <summary>
-    /// Validates login credentials and returns the user ID on success. Enforces the
-    /// full login gate: correct password, not locked out (too many wrong passwords — answered as a wrong password),
-    /// not banned, not deactivated, email confirmed.
+    /// Validates login credentials given from the client <paramref name="network"/> and returns the user ID on success.
+    /// Enforces the full login gate: correct password, the pair of the account and the network not locked (too many wrong
+    /// passwords from it — answered as a wrong password; a wrong one counts for the pair), not banned, not deactivated,
+    /// email confirmed.
     /// </summary>
-    Task<Result<Guid>> ValidateLoginAsync(string email, string password, CancellationToken ct = default);
+    Task<Result<Guid>> ValidateLoginAsync(string email, string password, string network, CancellationToken ct = default);
 
     /// <summary>The account behind an address, confirmed or not, if there is one — an address is one account's at most.</summary>
     Task<RegisteredAccount?> FindAccountAsync(string email, CancellationToken ct = default);
@@ -59,7 +60,7 @@ public interface IAccountService
 
     /// <summary>
     /// Sets the account's password by a reset token, under a new security stamp — every sign-in of the account here ends,
-    /// and the token with it — and lifts a lockout: owning the mailbox proved the account, and confirms its address if it
+    /// and the token with it — and lifts every lock of its pairs: owning the mailbox proved the account, and confirms its address if it
     /// was not (an address someone registered before its owner passes to the owner). The new password may not be the
     /// current one; a token that does not reset this account's password is <c>Account.InvalidResetLink</c>, checked first.
     /// </summary>
@@ -69,17 +70,19 @@ public interface IAccountService
     Task<string> GetEmailAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>
-    /// Changes the account's password once its current one is given, under a new security stamp — the account's other
-    /// sign-ins here end with it. A wrong current password counts towards the lockout, as at the sign-in, and a locked
-    /// account is answered as a wrong current password.
+    /// Changes the account's password once its current one is given from the client <paramref name="network"/>, under a new
+    /// security stamp — the account's other sign-ins here end with it. A wrong current password counts for the pair of the
+    /// account and the network, as at the sign-in, and a locked pair is answered as a wrong current password.
     /// </summary>
-    Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct = default);
+    Task<Result> ChangePasswordAsync(
+        Guid userId, string currentPassword, string newPassword, string network, CancellationToken ct = default);
 
     /// <summary>
-    /// Checks the account's current password as <see cref="ChangePasswordAsync"/> does: a wrong one counts towards the
-    /// lockout, as at the sign-in, and a locked account is answered as a wrong one (<c>Account.CurrentPasswordWrong</c>).
+    /// Checks the account's current password given from the client <paramref name="network"/> as
+    /// <see cref="ChangePasswordAsync"/> does: a wrong one counts for the pair, as at the sign-in, and a locked pair is
+    /// answered as a wrong one (<c>Account.CurrentPasswordWrong</c>).
     /// </summary>
-    Task<Result> CheckPasswordAsync(Guid userId, string password, CancellationToken ct = default);
+    Task<Result> CheckPasswordAsync(Guid userId, string password, string network, CancellationToken ct = default);
 
     /// <summary>
     /// A token that changes the account's e-mail address to <paramref name="newEmail"/> — bound to that address and to the
@@ -99,14 +102,14 @@ public interface IAccountService
 
     /// <summary>
     /// Gives the account to <paramref name="newEmail"/> by the operator's command: the address set and confirmed under a new
-    /// security stamp (every sign-in here ends), a lockout lifted, every passkey removed. The caller checked the address is
+    /// security stamp (every sign-in here ends), every lock of its pairs lifted, every passkey removed. The caller checked the address is
     /// no other account's; the account must exist.
     /// </summary>
     Task RecoverAsync(Guid userId, string newEmail, CancellationToken ct = default);
 
     /// <summary>
     /// Gives the account its previous address back by a change's way back: the address set and confirmed, the new password
-    /// (the account system's rule; the caller checked the account's names), a new security stamp, a lockout lifted, every
+    /// (the account system's rule; the caller checked the account's names), a new security stamp, every lock of its pairs lifted, every
     /// passkey but <paramref name="keptPasskeyIds"/> (base64url) removed. A password the account system refuses is a failure.
     /// </summary>
     Task<Result> RevertEmailAsync(

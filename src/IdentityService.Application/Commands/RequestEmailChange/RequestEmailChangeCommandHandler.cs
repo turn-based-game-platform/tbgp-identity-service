@@ -32,7 +32,7 @@ public sealed class RequestEmailChangeCommandHandler(
 
         // The password first: the address is the key to the account — a reset goes to it — so a sign-in left in someone
         // else's browser may not take it.
-        var password = await accounts.CheckPasswordAsync(cmd.AccountId, cmd.CurrentPassword, ct);
+        var password = await accounts.CheckPasswordAsync(cmd.AccountId, cmd.CurrentPassword, cmd.ClientNetwork, ct);
         if (password.IsFailure)
         {
             return password;

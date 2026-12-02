@@ -139,6 +139,9 @@ public abstract class IdentityIntegrationTestBase
 
                 builder.ConfigureTestServices(services =>
                 {
+                    // A test server has no connection: every request comes from the loopback, as a local client's would,
+                    // unless a test names an address of its own (the filter added second runs after the first).
+                    services.AddPlatformTestRemoteAddress(IPAddress.Loopback);
                     services.AddSingleton<IStartupFilter, ClientAddressFromHeader>();
                     ConfigureTestServices(services);
                 });
@@ -239,7 +242,7 @@ public abstract class IdentityIntegrationTestBase
 
     /// <summary>
     /// A cookie-carrying client with auto-redirect disabled (so redirects are asserted), connecting from
-    /// <paramref name="clientAddress"/> when given (the test server has no client address of its own).
+    /// <paramref name="clientAddress"/> when given, from the loopback otherwise.
     /// </summary>
     protected HttpClient CreateClient(string? clientAddress = null)
     {
@@ -252,7 +255,7 @@ public abstract class IdentityIntegrationTestBase
         return client;
     }
 
-    /// <summary>Gives a request the client address a test chose (the test server leaves it empty).</summary>
+    /// <summary>Gives a request the client address a test chose.</summary>
     private sealed class ClientAddressFromHeader : IStartupFilter
     {
         public const string Header = "X-Test-Client-Address";

@@ -102,14 +102,14 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   `RequestPasswordResetCommand`, `ResetPasswordCommand`): one answer whatever the address; an account with a player, not
   banned, gets the link — an unconfirmed one too, whose address the reset confirms (the link proves the mailbox: an address
   someone registered before its owner passes to the owner, and the player is activated) — at most one per account per `Auth:PasswordResetEmailCooldown` (the profile's
-  `PasswordResetEmailRequestedAtUtc`), the request limited with the registration per address. The link's token is a provider
+  `PasswordResetEmailRequestedAtUtc`), the request limited with the registration per client network. The link's token is a provider
   of its own (`PasswordResetTokenProvider`, `IdentityOptions.Tokens.PasswordResetTokenProvider`) living
   `Auth:PasswordResetTokenLifetime` (an hour), bound to the security stamp — a reset kills it, a new request does not kill
   the earlier links. The link is checked first, then the new password (the rule, not the current one, not the account's
-  names), so a wrong link says nothing of the account. In one transaction: the new password under a new stamp, the lockout
-  lifted, every token revoked, `identity-service.account-credentials-changed` and the notice email; the POST is limited
+  names), so a wrong link says nothing of the account. In one transaction: the new password under a new stamp, every lock
+  of the account's pairs lifted, every token revoked, `identity-service.account-credentials-changed` and the notice email; the POST is limited
   with the sign-in. Keys (passkeys) are not touched by a reset. `PasswordResetTests` hold it
-- **The password change** (`/account/password`, `ChangePasswordCommand`): the current password asked — a wrong one counts towards the lockout as at the sign-in, a locked account is answered as a wrong one, and the POST shares the sign-in's limit per address; the new one by the rule and not the current one. In one transaction: the new password under a new security stamp (the account's other sign-ins here end), every token of the account revoked (`IOpenIddictTokenManager.RevokeBySubjectAsync` — an app's refresh token is an `invalid_grant`), and `identity-service.account-credentials-changed`; the browser that made it gets its sign-in anew (`SignInManager.RefreshSignInAsync`). `PasswordChangeTests` hold it
+- **The password change** (`/account/password`, `ChangePasswordCommand`): the current password asked — a wrong one counts for the request's pair as at the sign-in, a locked pair is answered as a wrong one, and the POST shares the sign-in's limit per network; the new one by the rule and not the current one. In one transaction: the new password under a new security stamp (the account's other sign-ins here end), every token of the account revoked (`IOpenIddictTokenManager.RevokeBySubjectAsync` — an app's refresh token is an `invalid_grant`), and `identity-service.account-credentials-changed`; the browser that made it gets its sign-in anew (`SignInManager.RefreshSignInAsync`). `PasswordChangeTests` hold it
 - **The e-mail change** (`/account/email` → the emailed link `/account/email/confirm?email=&token=`;
   `RequestEmailChangeCommand`, `ConfirmEmailChangeCommand`): the current password asked, counted as at the password
   change; the link goes to the new address — an address another account holds is answered alike and gets no link
@@ -130,8 +130,8 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   password changed would kill the link) and never one per account (a second change would wipe the victim's). The link
   works without a sign-in (whoever changed the address may have changed the password), outside `/account`; its page
   changes nothing on opening, and its button, with a new password by the rule (not holding the account's names), in one
-  transaction: the previous address the account's, confirmed, the password set, a new stamp, the lockout lifted, every
-  passkey added since the change removed (`IAccountService.RevertEmailAsync`), every token revoked,
+  transaction: the previous address the account's, confirmed, the password set, a new stamp, every lock of the account's
+  pairs lifted, every passkey added since the change removed (`IAccountService.RevertEmailAsync`), every token revoked,
   `identity-service.account-credentials-changed`, the record spent with those of the account's later changes — an
   earlier change's link keeps working — then the sign-in page; a link spent, expired or forged, or an address another
   account took since, is "This link does not work" and changes nothing. `AccountLog.EmailReverted` is a Warning. The
@@ -166,11 +166,29 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
   lost both the mailbox and the password — the owner, or a player the owner checked apart from the platform. The service's
   program run with `--recover-account <account id>` (in its container on the server) builds the service, never starts the
   web host, asks the new address twice on the console (not on the command line — a shell keeps it) and, in one
-  transaction: the address the account's, confirmed, a new stamp, the lockout lifted, every passkey removed
+  transaction: the address the account's, confirmed, a new stamp, every lock of the account's pairs lifted, every passkey removed
   (`IAccountService.RecoverAsync`), every token revoked, `identity-service.account-credentials-changed`, the player
   activated and a reset link to the new address whatever the reset's cooldown (`PlayerProfile.Recovered`); an address
   another account holds is `Account.AddressHeld` and nothing changes; `AccountLog.AccountRecovered` is a Warning. Exit codes:
   0 done, 1 refused, 2 run wrong. Never a route — access to the server is the barrier. `AccountRecoveryTests` hold it
+- **The password lockout — by the pair of an account and a client network** (`PasswordLockout`, a table of its own, not
+  Redis: a best-effort store would let a guessing run through): a client network is `ClientNetworks.Of` the request's
+  address (an IPv4 address, an IPv6 /64; `Pages/ClientNetwork.Of` — a request without an address is an error, never a
+  shared key), so a stranger's guesses lock the stranger's network out of the account, never its owner on another one.
+  `Auth:Lockout:MaxFailedAttempts` (5) wrong passwords in a row lock the pair for `Auth:Lockout:Duration` (5 minutes), each
+  next lock twice as long, at most `Auth:Lockout:MaxDuration` (a day; `LockoutRule`); while locked nothing counts and the
+  right password is answered as a wrong one (the hash checked all the same); the right password forgets the pair. The
+  sign-in, the password change and the e-mail change count alike (`AccountService.PasswordOpensAsync`; the commands carry
+  `ClientNetwork`); a passkey's sign-in is not locked. A wrong password is counted in a transaction — the command's, or one
+  of its own at the sign-in — under the pair's transaction lock (a first wrong password has no row yet) and its row read
+  `FOR UPDATE`, so a removal waits and the scheduler never forgets a pair just counted. A password reset, an e-mail address
+  given back and the operator's recovery lift every pair of the account (`IPasswordLockoutRepository.LiftAllAsync`). The
+  scheduler forgets a pair `Auth:Lockout:ForgetAfter` (a day, at least the longest lock) after its last wrong password
+  (`PasswordLockoutsJob`, `Scheduler:Jobs:forget-password-lockouts:Cron`, hourly). Indexes `ix_password_lockouts_pair`
+  (unique: the lookup, the held read, an account's pairs) and `ix_password_lockouts_last_failure` (the forgetting); a pair
+  goes with its account. Identity's own lockout is off (`Lockout.AllowedForNewUsers = false`), so nothing counts twice.
+  `PasswordLockoutTests` (both projects), `PasswordResetTests`, `EmailRevertTests`, `AccountRecoveryTests`, `PasskeyTests`
+  hold it
 - **Sign-out:** a BFF deletes its session, revokes the refresh token (`/connect/revoke`) and sends the browser to `/connect/endsession`, which clears this service's sign-in cookie — "sign in" in the same browser asks for the password again — and returns the browser to the BFF's `…/signout-callback-oidc`. There is no `POST /logout` of its own.
 - **Access taken away is an event:** a ban (`identity-service.user-banned`), a closed account — by its owner or an admin — (`identity-service.account-deactivated`, raised by `PlayerProfile.Deactivate`), admin rights taken (`identity-service.admin-rights-revoked`, raised when the badge goes from true to false) and what it signs in with changed (`identity-service.account-credentials-changed`, raised by `PlayerProfile.CredentialsChanged` — a password changed or reset, an e-mail address changed or given back, an account recovered, a passkey removed) name the account; the BFFs end its sessions and the notification hub its connections at once. `AccessEndingEventsTests` hold it.
 - **Redis — player-profile cache.** A profile is read through the platform's cache (`GetOrSetAsync`; one key, `PlayerCacheKeys.ById`) and evicted after the commit of every change — best effort (`AddPlatformRedisCache`: with Redis down a read goes to the database); a miss is never cached, so an account appears as soon as it is confirmed, nor a profile a write replaced while it was read. The cache policy is tested on the test run's Redis, never on a double. Refresh tokens live in the OpenIddict DB (`open_iddict_tokens`), not Redis; BFF sessions/presence are a separate, BFF-owned concern.
@@ -186,15 +204,15 @@ Authentication (OpenIddict/OAuth2/OIDC) + player profile management (nicknames, 
 ## Endpoints
 | Method | Route | Access |
 |---|---|---|
-| `GET`/`POST` | `/register` | Anonymous (page; POST rate-limited per address) |
+| `GET`/`POST` | `/register` | Anonymous (page; POST rate-limited per client network) |
 | `GET` | `/register/sent` | Anonymous (page: "check your email" + send again) |
 | `POST` | `/resend-confirmation` | Anonymous (form; same answer for any address; rate-limited with `/register`) |
 | `GET` | `/confirm-email?userId=&token=&returnUrl=` | Anonymous (the emailed link; confirms, then leads to sign-in) |
 | `GET` | `/login` | Anonymous (renders login form) |
-| `POST` | `/login` | Anonymous (sets login cookie; rate-limited per address; lockout) |
+| `POST` | `/login` | Anonymous (sets login cookie; rate-limited per client network; the pair's lockout) |
 | `POST` | `/login/passkey/request-options`, `/login/passkey` | Anonymous (a sign-in with a passkey: its options, then what the device signed; rate-limited with the sign-in; no lockout) |
-| `GET`/`POST` | `/account/password` | Signed in here (page; `IdentityPolicies.SignedInHere` — the cookie, never a token; POST rate-limited with the sign-in; lockout) |
-| `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST rate-limited with the sign-in; lockout) |
+| `GET`/`POST` | `/account/password` | Signed in here (page; `IdentityPolicies.SignedInHere` — the cookie, never a token; POST rate-limited with the sign-in; the pair's lockout) |
+| `GET`/`POST` | `/account/email` | Signed in here (page: a new address and the current password; POST rate-limited with the sign-in; the pair's lockout) |
 | `GET`/`POST` | `/account/email/confirm?email=&token=` | Signed in here, to the link's account (the emailed link's page; the POST changes the address; rate-limited with the sign-in) |
 | `GET` | `/account/security?notice=` | Signed in here (page: the account's passkeys) |
 | `POST` | `/account/security/passkeys/ask-to-add`, `/ask-to-remove` | Signed in here (a link to the account's address; rate-limited with `/register`) |

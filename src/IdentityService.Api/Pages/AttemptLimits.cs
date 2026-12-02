@@ -7,11 +7,11 @@ using TurnBasedGame.IdentityService.Application.Auth;
 namespace TurnBasedGame.IdentityService.Api.Pages;
 
 /// <summary>
-/// Limits on the account pages' form posts, per client address: signing in, with the password change — whose current
-/// password is a guess too — and the reset (against guessing passwords — the account lockout alone would let one client
-/// lock every account it tries) and registration with requests for the confirmation email again and for a reset link
-/// (against enumerating addresses and flooding mailboxes). A refused attempt is a 429 with <c>Retry-After</c> and a page saying when to try again. Limits
-/// come from <see cref="AuthOptions"/>.
+/// Limits on the account pages' form posts, per client network (<see cref="ClientNetwork"/>): signing in, with the password
+/// change — whose current password is a guess too — and the reset (against guessing passwords — the lock of a pair of an
+/// account and a network holds one account; this holds a network trying many) and registration with requests for the
+/// confirmation email again and for a reset link (against enumerating addresses and flooding mailboxes). A refused attempt
+/// is a 429 with <c>Retry-After</c> and a page saying when to try again. Limits come from <see cref="AuthOptions"/>.
 /// </summary>
 public static class AttemptLimits
 {
@@ -45,10 +45,8 @@ public static class AttemptLimits
     private static RateLimitPartition<string> PerClient(HttpContext context, Func<AuthOptions, AttemptLimit> limitOf)
     {
         var limit = limitOf(context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value);
-        // The client address as this service sees the connection: behind a reverse proxy it is the proxy's until
-        // forwarded headers from the known proxies are honoured (a deployment setting).
         return RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            ClientNetwork.Of(context),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limit.PermitLimit, Window = limit.Window, QueueLimit = 0 });
     }
 }
