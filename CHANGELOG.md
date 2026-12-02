@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Nicknames kept for the platform:** a player may no longer register or rename themselves as admin, administrator,
+  moderator, support, system, owner, root, staff or official, in any case — a 400 `PlayerProfile.NicknameReserved` under
+  `nickname`, on the registration page too. The owner configured for the platform is seeded whatever their nickname.
+
 ### Added
 
 - **The sign-in's security lines:** each refusal of a sign-in is a line saying why, naming the account it was for — an

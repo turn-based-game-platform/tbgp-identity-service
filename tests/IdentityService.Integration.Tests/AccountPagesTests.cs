@@ -89,6 +89,19 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Register_WithANicknameKeptForThePlatform_ShouldSaySoOnThePage_AndMakeNoAccount()
+    {
+        var email = UniqueEmail("name-kept");
+
+        var response = await RegisterAsync(CreateClient(), email, nickname: "Support");
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain("kept for the platform");
+        (await QueuedConfirmationEmailsAsync(email)).Should().BeEmpty();
+    }
+
+    [Test]
     public async Task Register_WithInvalidFields_ShouldShowEachProblem_AndKeepWhatWasTyped()
     {
         var response = await RegisterAsync(CreateClient(), "not-an-email", password: "short", nickname: "");

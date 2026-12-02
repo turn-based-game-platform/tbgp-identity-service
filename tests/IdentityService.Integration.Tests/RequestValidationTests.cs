@@ -54,6 +54,21 @@ public sealed class RequestValidationTests : IdentityIntegrationTestBase
         errors.Should().ContainKey("nickname").WhoseValue.GetProperty("code").GetString().Should().Be("Validation.MinimumLength");
     }
 
+    [TestCase("admin")]
+    [TestCase("System")]
+    [TestCase("OWNER")]
+    public async Task UpdateNickname_KeptForThePlatform_ShouldBeRefusedUnderTheField_WhateverItsCase(string nickname)
+    {
+        // A player named so would pass for the platform's own; the badge tells a real admin, the name must not pretend.
+        var client = CreateClient();
+        var token = await RegisterConfirmAndGetTokenAsync(client, UniqueEmail("rename-kept"));
+
+        var response = await client.SendAsync(Bearer(HttpMethod.Put, "/players/me/nickname", token, new { nickname }));
+
+        var errors = await ErrorsAsync(response);
+        errors.Should().ContainKey("nickname").WhoseValue.GetProperty("code").GetString().Should().Be("PlayerProfile.NicknameReserved");
+    }
+
     [Test]
     public async Task Ban_ShouldNameTheReasonField()
     {

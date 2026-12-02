@@ -35,6 +35,10 @@ public static class DomainErrors
         public static Error NicknameInvalid() =>
             new(NicknameInvalidCode, NicknameInvalidMessage, kind: DomainErrorKind.Validation);
 
+        public const string NicknameReservedCode = "PlayerProfile.NicknameReserved";
+
+        public const string NicknameReservedMessage = "This nickname is kept for the platform.";
+
         // The nickname is public, yet the text names none: the client sent it, and params carry it back.
         public static Error NicknameTaken(string nickname) =>
             new("PlayerProfile.NicknameTaken", "This nickname is taken.",
