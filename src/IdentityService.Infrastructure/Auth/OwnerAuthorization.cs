@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
-using OpenIddict.Abstractions;
+using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Security;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Domain.Entities;
@@ -34,8 +34,7 @@ public sealed class OwnerAuthorizationHandler(IAccountService accounts) : Author
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, OwnerRequirement requirement)
     {
-        var subject = context.User.FindFirst(OpenIddictConstants.Claims.Subject)?.Value;
-        if (Guid.TryParse(subject, out var userId) && await accounts.GetRoleAsync(userId) == AccountRole.Owner)
+        if (Guid.TryParse(TokenSubject.Of(context.User), out var userId) && await accounts.GetRoleAsync(userId) == AccountRole.Owner)
         {
             context.Succeed(requirement);
         }
