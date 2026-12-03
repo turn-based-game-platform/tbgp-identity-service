@@ -14,5 +14,6 @@ public sealed record UploadAvatarCommand(Guid PlayerId, Stream Content)
     public const string FileField = "file";
 }
 
-/// <summary>The avatar's new version: the <c>v</c> of the avatar's address.</summary>
+/// <summary>The avatar just uploaded.</summary>
+/// <param name="AvatarVersion">The version of its images: the <c>v</c> of the avatar's address.</param>
 public sealed record AvatarUploaded(string AvatarVersion);

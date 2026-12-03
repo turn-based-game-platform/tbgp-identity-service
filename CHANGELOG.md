@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `List`); a template made is answered as its `templateId`. The provider's version id is not passed on — no route takes
   it — nor a variable's fallback value, which the SDK writes and reads under a name the provider does not use, so it never
   reached the provider.
+- **A player's and an account's answers name every member required:** as the service always writes them (a null where
+  there is no value), so a client's generated type makes none of them optional; each member is described. The JSON is
+  the same.
 - **One line for a sent email:** the consumer's, naming the account the email went to, at Information; the provider's
   acceptance with its id of the email is a detail at Debug. A refused email is a Warning at each attempt, as one the
   provider did not answer: the consumer retries it, and the bus writes the final failure once, as an Error.

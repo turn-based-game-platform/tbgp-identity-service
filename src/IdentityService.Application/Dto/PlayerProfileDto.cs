@@ -8,25 +8,29 @@ namespace TurnBasedGame.IdentityService.Application.Dto;
 /// </summary>
 public sealed record PlayerProfileDto
 {
-    public Guid Id { get; init; }
+    /// <summary>The player's id — its account's.</summary>
+    public required Guid Id { get; init; }
 
     /// <summary>The @-name the player is known by everywhere; unique whatever its case.</summary>
-    public string Nickname { get; init; } = null!;
+    public required string Nickname { get; init; }
 
     /// <summary>The player's own name, any language; null without one.</summary>
-    public string? DisplayName { get; init; }
+    public required string? DisplayName { get; init; }
 
     /// <summary>
     /// The version of the avatar's images, null without an avatar: its address is
     /// <c>/players/{id}/avatar?size=64|128|256&amp;v={version}</c>, cached by a browser for good.
     /// </summary>
-    public string? AvatarVersion { get; init; }
+    public required string? AvatarVersion { get; init; }
 
-    public DateTime RegisteredAtUtc { get; init; }
-    public bool IsBanned { get; init; }
+    /// <summary>When the player registered, in UTC.</summary>
+    public required DateTime RegisteredAtUtc { get; init; }
+
+    /// <summary>Whether an admin banned the player: a banned player cannot sign in.</summary>
+    public required bool IsBanned { get; init; }
 
     /// <summary>The admin badge: the account holds the admin's rights (an admin or the owner).</summary>
-    public bool IsAdmin { get; init; }
+    public required bool IsAdmin { get; init; }
 
     public static PlayerProfileDto FromEntity(PlayerProfile entity) => new()
     {
