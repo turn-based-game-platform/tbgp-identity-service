@@ -24,6 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The email templates speak the service's own contract, its fields renamed:** the owner's template routes answered
+  and took the email provider's SDK types as they were — the SDK's names (`from`, `published_at`, a variable's `key`, a
+  type in lower case) and every change of its shape. They answer and take the service's own records now
+  (`EmailTemplateSummary`, `EmailTemplate`, `EmailTemplateContent`, `EmailTemplateVariable`), which the route carries over
+  into the provider's terms and back: a template's `sender`, its `replyTo`, its moments in UTC (`createdAtUtc`,
+  `updatedAtUtc`, `publishedAtUtc`), whether it changed since it was published (`hasUnpublishedChanges`), a variable's
+  `name` and `type`, a status and a type by their names (`Draft`, `Published`; `String`, `Number`, `Boolean`, `Object`,
+  `List`); a template made is answered as its `templateId`. The provider's version id is not passed on — no route takes
+  it — nor a variable's fallback value, which the SDK writes and reads under a name the provider does not use, so it never
+  reached the provider.
 - **One line for a sent email:** the consumer's, naming the account the email went to, at Information; the provider's
   acceptance with its id of the email is a detail at Debug. A refused email is a Warning at each attempt, as one the
   provider did not answer: the consumer retries it, and the bus writes the final failure once, as an Error.

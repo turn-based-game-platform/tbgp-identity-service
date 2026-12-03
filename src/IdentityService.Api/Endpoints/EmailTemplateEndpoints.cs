@@ -9,14 +9,14 @@ using TurnBasedGame.IdentityService.Infrastructure.Auth;
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 /// <summary>
-/// The owner's endpoints for managing Resend email templates. A thin passthrough over the
-/// Resend SDK — Resend is the source of truth (no local persistence). Only the owner reaches them: a template is what
-/// the platform sends in its own name — the confirmation email among them — so an admin who could change one could
-/// stop the registrations or send a phishing text from the platform's address. A failed provider call becomes the platform
-/// problem for what went wrong: an unknown template → 404, a call the provider refuses as
-/// invalid (400 or 422 — about the admin's input, or a key it does not accept, which it also
-/// answers with 400 here and names without the key) → 422 with the provider's reason, anything
-/// else (a missing key, a rate limit, an outage) → 502 without the provider's own message.
+/// The owner's endpoints for the email provider's templates — the provider is their only store (no local persistence).
+/// The routes speak the service's own records: each call carries them over into the provider's SDK types and its answer
+/// back, so the service's contract never follows the SDK's. Only the owner reaches them: a template is what the platform
+/// sends in its own name — the confirmation email among them — so an admin who could change one could stop the
+/// registrations or send a phishing text from the platform's address. A failed provider call becomes the platform
+/// problem for what went wrong: an unknown template → 404, a call the provider refuses as invalid (400 or 422 — about the
+/// admin's input, or a key it does not accept, which it also answers with 400 here and names without the key) → 422 with
+/// the provider's reason, anything else (a missing key, a rate limit, an outage) → 502 without the provider's own message.
 /// </summary>
 public static class EmailTemplateEndpoints
 {
@@ -66,37 +66,37 @@ public static class EmailTemplateEndpoints
         return app;
     }
 
-    private static async Task<Ok<List<TemplateSummary>>> ListTemplates(IResend resend, CancellationToken ct)
+    private static async Task<Ok<List<EmailTemplateSummary>>> ListTemplates(IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateListAsync(cancellationToken: ct);
         return response.Success
-            ? TypedResults.Ok(response.Content.Data)
+            ? TypedResults.Ok(response.Content.Data.Select(SummaryOf).ToList())
             : throw ProviderFailure(response.Exception, templateId: null);
     }
 
-    private static async Task<Ok<Template>> GetTemplate(string id, IResend resend, CancellationToken ct)
+    private static async Task<Ok<EmailTemplate>> GetTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateRetrieveAsync(id, ct);
         return response.Success
-            ? TypedResults.Ok(response.Content)
+            ? TypedResults.Ok(TemplateOf(response.Content))
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<Created<TemplateCreated>> CreateTemplate(
-        TemplateData template, IResend resend, CancellationToken ct)
+    private static async Task<Created<CreatedEmailTemplate>> CreateTemplate(
+        EmailTemplateContent template, IResend resend, CancellationToken ct)
     {
         await Validator.ValidateAndThrowAsync(template, ct);
-        var response = await resend.TemplateCreateAsync(template, ct);
+        var response = await resend.TemplateCreateAsync(TheProvidersTemplate(template), ct);
         return response.Success
-            ? TypedResults.Created($"/admin/email-templates/{response.Content}", new TemplateCreated(response.Content))
+            ? TypedResults.Created($"/admin/email-templates/{response.Content}", new CreatedEmailTemplate(response.Content))
             : throw ProviderFailure(response.Exception, templateId: null);
     }
 
     private static async Task<NoContent> UpdateTemplate(
-        string id, TemplateData template, IResend resend, CancellationToken ct)
+        string id, EmailTemplateContent template, IResend resend, CancellationToken ct)
     {
         await Validator.ValidateAndThrowAsync(template, ct);
-        var response = await resend.TemplateUpdateAsync(id, template, ct);
+        var response = await resend.TemplateUpdateAsync(id, TheProvidersTemplate(template), ct);
         return response.Success
             ? TypedResults.NoContent()
             : throw ProviderFailure(response.Exception, id);
@@ -145,11 +145,66 @@ public static class EmailTemplateEndpoints
         };
     }
 
+    // The provider's terms carried over into the service's and back, field by field: its sender address is the sender
+    // here, a variable's key its name, its moments the times in UTC.
+
+    private static EmailTemplateSummary SummaryOf(TemplateSummary template) => new(
+        template.Id, template.Name, template.Alias, StatusOf(template.Status),
+        template.MomentCreated, template.MomentUpdated, template.MomentPublished);
+
+    private static EmailTemplate TemplateOf(Template template) => new(
+        template.Id, template.Name, template.Alias, StatusOf(template.Status),
+        template.From?.ToString(), template.Subject, template.ReplyTo?.Select(address => address.ToString()).ToList(),
+        template.HtmlBody, template.TextBody,
+        [.. (template.Variables ?? []).Select(variable => new EmailTemplateVariable(variable.Key, TypeOf(variable.Type)))],
+        template.HasUnpublishedVersions, template.MomentCreated, template.MomentUpdated, template.MomentPublished);
+
+    private static TemplateData TheProvidersTemplate(EmailTemplateContent template) => new()
+    {
+        Name = template.Name,
+        Alias = template.Alias,
+        From = template.Sender is null ? null : EmailAddress.Parse(template.Sender),
+        Subject = template.Subject,
+        ReplyTo = template.ReplyTo is null ? null : EmailAddressList.From(template.ReplyTo),
+        HtmlBody = template.Html,
+        TextBody = template.Text,
+        Variables = template.Variables?
+            .Select(variable => new TemplateVariable { Key = variable.Name, Type = TheProvidersType(variable.Type) })
+            .ToList(),
+    };
+
+    private static EmailTemplateStatus StatusOf(TemplateStatus status) => status switch
+    {
+        TemplateStatus.Draft => EmailTemplateStatus.Draft,
+        TemplateStatus.Published => EmailTemplateStatus.Published,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "A template status the service does not know.")
+    };
+
+    private static EmailTemplateVariableType TypeOf(TemplateVariableType type) => type switch
+    {
+        TemplateVariableType.String => EmailTemplateVariableType.String,
+        TemplateVariableType.Number => EmailTemplateVariableType.Number,
+        TemplateVariableType.Boolean => EmailTemplateVariableType.Boolean,
+        TemplateVariableType.Object => EmailTemplateVariableType.Object,
+        TemplateVariableType.List => EmailTemplateVariableType.List,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "A variable's type the service does not know.")
+    };
+
+    private static TemplateVariableType TheProvidersType(EmailTemplateVariableType type) => type switch
+    {
+        EmailTemplateVariableType.String => TemplateVariableType.String,
+        EmailTemplateVariableType.Number => TemplateVariableType.Number,
+        EmailTemplateVariableType.Boolean => TemplateVariableType.Boolean,
+        EmailTemplateVariableType.Object => TemplateVariableType.Object,
+        EmailTemplateVariableType.List => TemplateVariableType.List,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "A variable's type the provider does not know.")
+    };
+
     /// <summary>
     /// A template the routes pass on carries its variables — an empty list for none: the provider's SDK cannot leave the
     /// field out, the provider takes no null, and an empty list in an update would clear the template's variables.
     /// </summary>
-    private sealed class TemplateValidator : AbstractValidator<TemplateData>
+    private sealed class TemplateValidator : AbstractValidator<EmailTemplateContent>
     {
         public TemplateValidator() => RuleFor(template => template.Variables).NotNull();
     }
@@ -162,5 +217,89 @@ public static class EmailTemplateEndpoints
     }
 }
 
-/// <summary>A template the provider made, by the id it gave it.</summary>
-public sealed record TemplateCreated(Guid Id);
+/// <summary>A template the email provider keeps, as a list of them names it.</summary>
+/// <param name="Id">The template's id.</param>
+/// <param name="Name">Its name, for the owner.</param>
+/// <param name="Alias">The name the service sends it by, the same in every environment; null when it has none.</param>
+/// <param name="Status">Whether it is published.</param>
+/// <param name="CreatedAtUtc">When it was made.</param>
+/// <param name="UpdatedAtUtc">When it was last changed.</param>
+/// <param name="PublishedAtUtc">When it was last published; null while it never was.</param>
+public sealed record EmailTemplateSummary(
+    Guid Id, string Name, string? Alias, EmailTemplateStatus Status,
+    DateTime CreatedAtUtc, DateTime UpdatedAtUtc, DateTime? PublishedAtUtc);
+
+/// <summary>A template the email provider keeps, whole — its last version, published or not.</summary>
+/// <param name="Id">The template's id.</param>
+/// <param name="Name">Its name, for the owner.</param>
+/// <param name="Alias">The name the service sends it by, the same in every environment; null when it has none.</param>
+/// <param name="Status">Whether it is published.</param>
+/// <param name="Sender">
+/// Whom an email made of it comes from — an address, or a name and an address (<c>Name &lt;address&gt;</c>); null when
+/// it names none.
+/// </param>
+/// <param name="Subject">The subject of an email made of it; null when it names none.</param>
+/// <param name="ReplyTo">The addresses a reply goes to; null when it names none.</param>
+/// <param name="Html">The email's HTML, a variable written in it as <c>{{{name}}}</c>.</param>
+/// <param name="Text">The email's plain text; null when it has none.</param>
+/// <param name="Variables">The values an email made of it fills in.</param>
+/// <param name="HasUnpublishedChanges">Whether it was changed since it was last published — a change is sent only once published.</param>
+/// <param name="CreatedAtUtc">When it was made.</param>
+/// <param name="UpdatedAtUtc">When it was last changed.</param>
+/// <param name="PublishedAtUtc">When it was last published; null while it never was.</param>
+public sealed record EmailTemplate(
+    Guid Id, string Name, string? Alias, EmailTemplateStatus Status,
+    string? Sender, string? Subject, IReadOnlyList<string>? ReplyTo, string Html, string? Text,
+    IReadOnlyList<EmailTemplateVariable> Variables, bool HasUnpublishedChanges,
+    DateTime CreatedAtUtc, DateTime UpdatedAtUtc, DateTime? PublishedAtUtc);
+
+/// <summary>A template's content, as the owner makes it or changes it; an email is made of it once it is published.</summary>
+/// <param name="Name">Its name, for the owner.</param>
+/// <param name="Alias">The name the service sends it by; a change without one keeps the one it has.</param>
+/// <param name="Sender">
+/// Whom an email made of it comes from — an address, or a name and an address (<c>Name &lt;address&gt;</c>); a change
+/// without one keeps the one it has.
+/// </param>
+/// <param name="Subject">The subject of an email made of it; a change without one keeps the one it has.</param>
+/// <param name="ReplyTo">The addresses a reply goes to; a change without them keeps the ones it has.</param>
+/// <param name="Html">The email's HTML, a variable written in it as <c>{{{name}}}</c>.</param>
+/// <param name="Text">The email's plain text; a change without one keeps the one it has.</param>
+/// <param name="Variables">The values an email made of it fills in — required, an empty list for none: it replaces the template's.</param>
+public sealed record EmailTemplateContent(
+    string Name, string? Alias, string? Sender, string? Subject, IReadOnlyList<string>? ReplyTo, string Html, string? Text,
+    IReadOnlyList<EmailTemplateVariable>? Variables);
+
+// The provider's fallback value of a variable is not carried: its SDK writes and reads it under a name the provider does
+// not use (`fallbackValue`, the provider's `fallback_value`), so it would never reach the provider nor come back.
+
+/// <summary>A value an email made of a template fills in.</summary>
+/// <param name="Name">The name the template writes it by, <c>{{{name}}}</c>.</param>
+/// <param name="Type">The kind of value it takes.</param>
+public sealed record EmailTemplateVariable(string Name, EmailTemplateVariableType Type);
+
+/// <summary>
+/// Whether a template is sent: <c>Draft</c> — made and never published, so no email is made of it; <c>Published</c> — an
+/// email is made of its last published version.
+/// </summary>
+public enum EmailTemplateStatus
+{
+    Draft,
+    Published
+}
+
+/// <summary>
+/// The kind of value a template's variable takes: <c>String</c>, <c>Number</c>, <c>Boolean</c>, <c>Object</c> — a JSON
+/// object — or <c>List</c> — a list of values.
+/// </summary>
+public enum EmailTemplateVariableType
+{
+    String,
+    Number,
+    Boolean,
+    Object,
+    List
+}
+
+/// <summary>The template just made.</summary>
+/// <param name="TemplateId">The id the provider gave it.</param>
+public sealed record CreatedEmailTemplate(Guid TemplateId);

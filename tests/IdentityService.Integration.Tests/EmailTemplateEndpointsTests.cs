@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using NUnit.Framework;
@@ -24,10 +25,10 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
     private static readonly object TemplateBody = new
     {
         name = "Email confirmation",
-        from = "Platform <noreply@stub.invalid>",
+        sender = "Platform <noreply@stub.invalid>",
         subject = "Confirm your email",
         html = "<p><a href=\"{{{confirmationUrl}}}\">Confirm your email</a></p>",
-        variables = new[] { new { key = "confirmationUrl", type = "string" } },
+        variables = new[] { new { name = "confirmationUrl", type = "String" } },
     };
 
     private static readonly object TemplateBodyWithoutVariables = new
@@ -86,11 +87,68 @@ public sealed class EmailTemplateEndpointsTests : IdentityIntegrationTestBase
         (await client.SendAsync(Bearer(HttpMethod.Patch, $"/admin/email-templates/{Template}", token, TemplateBody)))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        TestLog.Assert("both requests the provider got comply with its contract");
+        TestLog.Assert("both requests the provider got comply with its contract and carry the owner's template in its terms");
         var created = EmailProvider.Requests.Last(exchange => exchange.Request is { Method: "POST", Path: "/templates" });
         var changed = EmailProvider.Requests.Last(exchange => exchange.Request is { Method: "PATCH", Path: $"/templates/{Template}" });
-        ResendContract.CheckRequest("templates/create", JsonDocument.Parse(created.Request.Body!).RootElement).Should().BeEmpty();
-        ResendContract.CheckRequest("templates/update", JsonDocument.Parse(changed.Request.Body!).RootElement).Should().BeEmpty();
+        var theProvidersTemplate = JsonSerializer.SerializeToNode(new
+        {
+            name = "Email confirmation",
+            from = "Platform <noreply@stub.invalid>",
+            subject = "Confirm your email",
+            html = "<p><a href=\"{{{confirmationUrl}}}\">Confirm your email</a></p>",
+            variables = new[] { new { key = "confirmationUrl", type = "string" } },
+        });
+        foreach (var (operation, sent) in new[] { ("templates/create", created), ("templates/update", changed) })
+        {
+            ResendContract.CheckRequest(operation, JsonDocument.Parse(sent.Request.Body!).RootElement).Should().BeEmpty();
+            JsonNode.DeepEquals(JsonNode.Parse(sent.Request.Body!), theProvidersTemplate).Should().BeTrue(sent.Request.Body);
+        }
+    }
+
+    [Test]
+    public async Task TheProvidersTemplates_ShouldReachTheOwner_InTheServicesOwnTerms()
+    {
+        // The service's contract is its own: the provider's answer is carried over into the service's records — their
+        // names, an enum by its name — and never passed on as the provider's SDK shapes it. The stub's one template.
+        TestLog.Arrange("the owner");
+        var (client, token) = await OwnerAsync();
+
+        TestLog.Act("the owner lists the templates and opens one");
+        var list = await client.SendAsync(Bearer(HttpMethod.Get, "/admin/email-templates", token));
+        var one = await client.SendAsync(Bearer(HttpMethod.Get, $"/admin/email-templates/{Template}", token));
+
+        TestLog.Assert("each answers the template in the service's terms");
+        var summary = new
+        {
+            id = "c0c1d06f-9b1a-4f0e-8d2a-6f0b3c1e2a77",
+            name = "Email confirmation",
+            alias = Template,
+            status = "Published",
+            createdAtUtc = "2026-11-01T09:00:00Z",
+            updatedAtUtc = "2026-11-01T10:00:00Z",
+            publishedAtUtc = "2026-11-01T10:00:00Z",
+        };
+        var template = new
+        {
+            summary.id,
+            summary.name,
+            summary.alias,
+            summary.status,
+            sender = "Platform <noreply@stub.invalid>",
+            subject = "Confirm your email",
+            replyTo = (string[]?)null,
+            html = "<p><a href=\"{{{confirmationUrl}}}\">Confirm your email</a></p>",
+            text = "Confirm your email: {{{confirmationUrl}}}",
+            variables = new[] { new { name = "confirmationUrl", type = "String" } },
+            hasUnpublishedChanges = false,
+            summary.createdAtUtc,
+            summary.updatedAtUtc,
+            summary.publishedAtUtc,
+        };
+        var listed = await list.Content.ReadAsStringAsync();
+        var opened = await one.Content.ReadAsStringAsync();
+        JsonNode.DeepEquals(JsonNode.Parse(listed), JsonSerializer.SerializeToNode(new[] { summary })).Should().BeTrue(listed);
+        JsonNode.DeepEquals(JsonNode.Parse(opened), JsonSerializer.SerializeToNode(template)).Should().BeTrue(opened);
     }
 
     [TestCase("POST", "/admin/email-templates")]
