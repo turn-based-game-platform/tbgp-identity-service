@@ -1,9 +1,12 @@
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Kernel.Primitives;
 using Platform.Shared.Testing;
+using TurnBasedGame.IdentityService.Api.Endpoints;
 using TurnBasedGame.IdentityService.Application.Avatars;
 using TurnBasedGame.IdentityService.Domain.Entities;
+using Errors = TurnBasedGame.IdentityService.Domain.Errors.DomainErrors;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -15,29 +18,76 @@ namespace TurnBasedGame.IdentityService.Integration.Tests;
 [TestFixture]
 public sealed class ApiDocumentTests : IdentityIntegrationTestBase
 {
-    // The refusals each route's handler, domain or the email provider may answer; the platform's own — 400, 401, 403 of a
-    // policy, 413, 415, 429, 503 — it adds by what the route is.
-    private static readonly Dictionary<string, int[]> DomainRefusals = new()
+    // The refusals each route's handler, domain or the email provider may answer, by their codes: 404 a profile, an avatar
+    // or a template that is missing or not the caller's to see, 403 an action on an admin or the owner, 409 a state that
+    // refuses it or a concurrent write of the same profile, 422 and 502 the provider's refusal and failure. The platform's
+    // own — 400, 401, 403 of a policy, 413, 415, 429, 503 — it adds by what the route is; the avatar's upload reads its
+    // form itself, so it names its 400, 413 and 415.
+    private static readonly (int Status, string Code)[] TheProvidersAnswers =
+        [(422, EmailTemplateErrors.Rejected), (502, PlatformErrorCodes.UpstreamFailure)];
+
+    private static readonly (int Status, string Code)[] ATemplatesAnswers =
+        [(404, EmailTemplateErrors.NotFound), .. TheProvidersAnswers];
+
+    private static readonly Dictionary<string, (int Status, string Code)[]> DomainRefusals = new()
     {
-        ["GET /players/me"] = [404],
-        ["GET /players/{id}"] = [404],
-        ["PUT /players/me/avatar"] = [400, 404, 413, 415],
-        ["GET /players/{id}/avatar"] = [404],
-        ["PUT /players/me/nickname"] = [404, 409, 422],
-        ["PUT /players/me/display-name"] = [404, 422],
-        ["DELETE /accounts/me"] = [404, 409],
-        ["POST /admin/accounts/{id}/ban"] = [403, 404, 409],
-        ["POST /admin/accounts/{id}/unban"] = [404, 409],
-        ["POST /admin/accounts/{id}/deactivate"] = [403, 404, 409],
-        ["POST /admin/accounts/{id}/reactivate"] = [404, 409],
-        ["POST /admin/accounts/{id}/grant-admin"] = [404, 409],
-        ["POST /admin/accounts/{id}/revoke-admin"] = [404, 409],
-        ["GET /admin/email-templates"] = [422, 502],
-        ["GET /admin/email-templates/{id}"] = [404, 422, 502],
-        ["POST /admin/email-templates"] = [422, 502],
-        ["PATCH /admin/email-templates/{id}"] = [404, 422, 502],
-        ["DELETE /admin/email-templates/{id}"] = [404, 422, 502],
-        ["POST /admin/email-templates/{id}/publish"] = [404, 422, 502],
+        ["GET /players/me"] = [(404, Errors.PlayerProfile.NotFoundCode)],
+        ["GET /players/{id}"] = [(404, Errors.PlayerProfile.NotFoundCode)],
+        ["PUT /players/me/avatar"] =
+        [
+            (400, PlatformErrorCodes.Validation), (404, Errors.PlayerProfile.NotFoundCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict), (413, PlatformErrorCodes.PayloadTooLarge),
+            (415, PlatformErrorCodes.UnsupportedMediaType)
+        ],
+        ["GET /players/{id}/avatar"] = [(404, Errors.Avatar.NotFoundCode)],
+        ["PUT /players/me/nickname"] =
+        [
+            (404, Errors.PlayerProfile.NotFoundCode), (409, Errors.PlayerProfile.NicknameTakenCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["PUT /players/me/display-name"] =
+            [(404, Errors.PlayerProfile.NotFoundCode), (409, PlatformErrorCodes.ConcurrencyConflict)],
+        ["DELETE /accounts/me"] =
+        [
+            (404, Errors.PlayerProfile.NotFoundCode), (409, Errors.Roles.OwnerCannotDeactivateCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["POST /admin/accounts/{id}/ban"] =
+        [
+            (403, Errors.Roles.ProtectedCode), (404, Errors.PlayerProfile.NotFoundCode),
+            (409, Errors.PlayerProfile.AlreadyBannedCode), (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["POST /admin/accounts/{id}/unban"] =
+        [
+            (404, Errors.PlayerProfile.NotFoundCode), (409, Errors.PlayerProfile.NotBannedCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["POST /admin/accounts/{id}/deactivate"] =
+        [
+            (403, Errors.Roles.ProtectedCode), (404, Errors.PlayerProfile.NotFoundCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["POST /admin/accounts/{id}/reactivate"] =
+        [
+            (404, Errors.PlayerProfile.NotFoundCode), (409, Errors.PlayerProfile.NotDeactivatedCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["POST /admin/accounts/{id}/grant-admin"] =
+        [
+            (404, Errors.PlayerProfile.NotFoundCode), (409, Errors.Roles.OwnerFixedCode), (409, Errors.Roles.NotEligibleCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["POST /admin/accounts/{id}/revoke-admin"] =
+        [
+            (404, Errors.PlayerProfile.NotFoundCode), (409, Errors.Roles.OwnerFixedCode),
+            (409, PlatformErrorCodes.ConcurrencyConflict)
+        ],
+        ["GET /admin/email-templates"] = TheProvidersAnswers,
+        ["GET /admin/email-templates/{id}"] = ATemplatesAnswers,
+        ["POST /admin/email-templates"] = TheProvidersAnswers,
+        ["PATCH /admin/email-templates/{id}"] = ATemplatesAnswers,
+        ["DELETE /admin/email-templates/{id}"] = ATemplatesAnswers,
+        ["POST /admin/email-templates/{id}/publish"] = ATemplatesAnswers,
     };
 
     private JsonElement _document;
@@ -46,7 +96,7 @@ public sealed class ApiDocumentTests : IdentityIntegrationTestBase
     public async Task ReadTheDocument() => _document = await ApiDocumentChecks.ReadAsync(CreateClient());
 
     [Test]
-    public void TheDocument_ShouldNameEveryAnswer() => ApiDocumentChecks.ProblemsOf(_document).ShouldBeNone();
+    public void TheDocument_ShouldKeepThePlatformsForm() => ApiDocumentChecks.ProblemsOf(_document).ShouldBeNone();
 
     [Test]
     public void EveryRoute_ShouldDeclareTheRefusalsOfItsDomain() =>

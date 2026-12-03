@@ -57,7 +57,7 @@ stops the start, naming the key.
 | `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in a deployment (where its environment file is) until then; a password outside the rule (below) stops the start |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — the logs go to Seq where the deployment names it |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress`, and for the client's own address, by whose network the attempt limits and the password lockout count |
-| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/swagger`), anonymous; off without the key |
+| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/scalar/v1`, Scalar — nothing sent outward), anonymous; off without the key |
 | `Diagnostics:StackTraces` | `true` puts an exception's stack into its error answer — a developer's setting; off without the key |
 
 ## Endpoints
@@ -124,9 +124,12 @@ stops the start, naming the key.
   passkey's sign-in is not locked. A reset, an e-mail address given back and the operator's recovery lift every lock of the
   account; the scheduler forgets a pair a day after its last wrong password. The attempt limits count a client by the same
   network.
-- **The API document** names every answer — the success's type and each refusal as the platform's problem — and the rules
-  of the fields a request body carries; it leaves the account pages out (forms, not the API) and is published where the
-  deployment says so (`Diagnostics:ApiDocument`). A success with nothing to say is 204.
+- **The API document** says what every route is and does, described from the service's own comments — each operation
+  named and under its resource's tag (`Players`, `Accounts`, `Email templates`), each value and record described, each
+  refusal naming its codes, the rules of the fields a request body carries — in the platform's one form, which its test
+  holds; it leaves the account pages out (forms, not the API) and is published where the deployment says so
+  (`Diagnostics:ApiDocument`). A success with nothing to say is 204. The email templates are the service's own records,
+  carried over into the email provider's SDK and back by the routes — its types never cross the API.
 - **Request bodies:** at most 64 KB on any route; the avatar's upload takes its picture and form, an email template
   256 KB; a larger body is a 413 as it is read.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks

@@ -70,6 +70,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
+- **Platform.Shared 1.38.1** (1.37.0 breaking), past 1.36.0: the API document says what every route is and does — each
+  operation named (`GetPlayers`, `BanPlayer`, `ListTemplates`, …) and described from the service's own comments, under the
+  tag of its resource (`Players`, `Accounts`, `Email templates` — was `Email Templates`); each value of a route, a query
+  and a body described, the lists' bounds stated, the avatar's form too; every record described, member by member, an
+  account's status with its values; each refusal naming its codes — the domain's (`PlayerProfile.NotFound`,
+  `Roles.Protected`, `PlayerProfile.NicknameTaken`, …), the templates' (`EmailTemplate.NotFound`,
+  `EmailTemplate.Rejected`) and the platform's (`General.ConcurrencyConflict` — a concurrent write of the same profile,
+  `General.UpstreamFailure` — the email provider failing); a 422 no request met — a nickname's or a display name's, which
+  the validator refuses first as a 400 under the field — is named no more; who may call each — an access token this
+  service issues — in the platform's one form, which its test holds. Its page is Scalar at `/scalar/v1`, sending nothing
+  outward, where it was Swagger UI at `/swagger`; a readiness check's status is the platform's type — what `/ready`
+  writes is the same.
 - **Platform.Shared 1.36.0**, past 1.35.0: every run of a scheduled job — the removal of unconfirmed accounts, of
   expired e-mail reverts and of forgotten lockouts, the token pruning — is a trace of its own, and its end is written at
   Information, so whether a job ran shows in the log. The API document's check takes the avatar's image as the body it

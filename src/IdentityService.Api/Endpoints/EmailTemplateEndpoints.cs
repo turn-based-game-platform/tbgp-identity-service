@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Shared.Kernel.Primitives;
+using Platform.Shared.Web;
 using Resend;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 
@@ -20,6 +21,9 @@ namespace TurnBasedGame.IdentityService.Api.Endpoints;
 /// </summary>
 public static class EmailTemplateEndpoints
 {
+    /// <summary>The tag of the email templates in the API document.</summary>
+    public const string Tag = "Email templates";
+
     /// <summary>The dependency name a 502 reports — never the provider's own message.</summary>
     private const string EmailProvider = "email-provider";
 
@@ -34,39 +38,32 @@ public static class EmailTemplateEndpoints
     public static IEndpointRouteBuilder MapEmailTemplateEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/admin/email-templates")
-            .WithTags("Email Templates")
+            .WithTags(Tag)
             .RequireAuthorization(IdentityPolicies.Owner)
             .WithMetadata(new RequestSizeLimitAttribute(TemplateBodyBytes));
 
         // Every call may meet the provider's refusal of the template (422) or its failure (502); one naming a template, a
         // template it does not know (404).
-        group.MapGet("/", ListTemplates)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status502BadGateway);
-        group.MapGet("/{id}", GetTemplate)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status502BadGateway);
-        group.MapPost("/", CreateTemplate)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status502BadGateway);
-        group.MapPatch("/{id}", UpdateTemplate)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status502BadGateway);
-        group.MapDelete("/{id}", DeleteTemplate)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status502BadGateway);
-        group.MapPost("/{id}/publish", PublishTemplate)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .ProducesProblem(StatusCodes.Status502BadGateway);
+        group.MapGet("/", ListTemplates).WithName(nameof(ListTemplates)).AnswersTheProvider();
+        group.MapGet("/{id}", GetTemplate).WithName(nameof(GetTemplate)).NamesATemplate().AnswersTheProvider();
+        group.MapPost("/", CreateTemplate).WithName(nameof(CreateTemplate)).AnswersTheProvider();
+        group.MapPatch("/{id}", UpdateTemplate).WithName(nameof(UpdateTemplate)).NamesATemplate().AnswersTheProvider();
+        group.MapDelete("/{id}", DeleteTemplate).WithName(nameof(DeleteTemplate)).NamesATemplate().AnswersTheProvider();
+        group.MapPost("/{id}/publish", PublishTemplate).WithName(nameof(PublishTemplate)).NamesATemplate().AnswersTheProvider();
 
         return app;
     }
 
-    private static async Task<Ok<List<EmailTemplateSummary>>> ListTemplates(IResend resend, CancellationToken ct)
+    private static RouteHandlerBuilder NamesATemplate(this RouteHandlerBuilder route) =>
+        route.ProducesError(StatusCodes.Status404NotFound, EmailTemplateErrors.NotFound);
+
+    private static RouteHandlerBuilder AnswersTheProvider(this RouteHandlerBuilder route) => route
+        .ProducesError(StatusCodes.Status422UnprocessableEntity, EmailTemplateErrors.Rejected)
+        .ProducesError(StatusCodes.Status502BadGateway, PlatformErrorCodes.UpstreamFailure);
+
+    /// <summary>List the email templates</summary>
+    /// <remarks>Every template the email provider keeps, published or not.</remarks>
+    internal static async Task<Ok<List<EmailTemplateSummary>>> ListTemplates(IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateListAsync(cancellationToken: ct);
         return response.Success
@@ -74,7 +71,10 @@ public static class EmailTemplateEndpoints
             : throw ProviderFailure(response.Exception, templateId: null);
     }
 
-    private static async Task<Ok<EmailTemplate>> GetTemplate(string id, IResend resend, CancellationToken ct)
+    /// <summary>Read an email template</summary>
+    /// <remarks>The template whole, as its last version stands, published or not.</remarks>
+    /// <param name="id">The template's id or alias.</param>
+    internal static async Task<Ok<EmailTemplate>> GetTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateRetrieveAsync(id, ct);
         return response.Success
@@ -82,7 +82,10 @@ public static class EmailTemplateEndpoints
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<Created<CreatedEmailTemplate>> CreateTemplate(
+    /// <summary>Make an email template</summary>
+    /// <remarks>A draft: no email is made of it until it is published.</remarks>
+    /// <param name="template">The template's content.</param>
+    internal static async Task<Created<CreatedEmailTemplate>> CreateTemplate(
         EmailTemplateContent template, IResend resend, CancellationToken ct)
     {
         await Validator.ValidateAndThrowAsync(template, ct);
@@ -92,7 +95,11 @@ public static class EmailTemplateEndpoints
             : throw ProviderFailure(response.Exception, templateId: null);
     }
 
-    private static async Task<NoContent> UpdateTemplate(
+    /// <summary>Change an email template</summary>
+    /// <remarks>The change is a draft: emails are made of the published version until the template is published again.</remarks>
+    /// <param name="id">The template's id or alias.</param>
+    /// <param name="template">The template's new content.</param>
+    internal static async Task<NoContent> UpdateTemplate(
         string id, EmailTemplateContent template, IResend resend, CancellationToken ct)
     {
         await Validator.ValidateAndThrowAsync(template, ct);
@@ -102,7 +109,10 @@ public static class EmailTemplateEndpoints
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<NoContent> DeleteTemplate(string id, IResend resend, CancellationToken ct)
+    /// <summary>Remove an email template</summary>
+    /// <remarks>An email the service sends by its alias fails while no template holds the alias.</remarks>
+    /// <param name="id">The template's id or alias.</param>
+    internal static async Task<NoContent> DeleteTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplateDeleteAsync(id, ct);
         return response.Success
@@ -110,7 +120,10 @@ public static class EmailTemplateEndpoints
             : throw ProviderFailure(response.Exception, id);
     }
 
-    private static async Task<NoContent> PublishTemplate(string id, IResend resend, CancellationToken ct)
+    /// <summary>Publish an email template</summary>
+    /// <remarks>Its last version becomes the one emails are made of.</remarks>
+    /// <param name="id">The template's id or alias.</param>
+    internal static async Task<NoContent> PublishTemplate(string id, IResend resend, CancellationToken ct)
     {
         var response = await resend.TemplatePublishAsync(id, ct);
         return response.Success
@@ -208,13 +221,16 @@ public static class EmailTemplateEndpoints
     {
         public TemplateValidator() => RuleFor(template => template.Variables).NotNull();
     }
+}
 
-    /// <summary>Error codes of the email-template endpoints.</summary>
-    private static class EmailTemplateErrors
-    {
-        public const string NotFound = "EmailTemplate.NotFound";
-        public const string Rejected = "EmailTemplate.Rejected";
-    }
+/// <summary>The refusals of the email-template routes, each with its code as a constant.</summary>
+public static class EmailTemplateErrors
+{
+    /// <summary>A template the email provider does not know by the id or the alias given.</summary>
+    public const string NotFound = "EmailTemplate.NotFound";
+
+    /// <summary>A call the email provider refused as invalid, its reason in the answer's parameters.</summary>
+    public const string Rejected = "EmailTemplate.Rejected";
 }
 
 /// <summary>A template the email provider keeps, as a list of them names it.</summary>
