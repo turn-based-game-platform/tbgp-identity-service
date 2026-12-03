@@ -54,8 +54,8 @@ public sealed class UploadAvatarCommandHandler(
         rejection == AvatarRejection.TooLarge
             ? new ValidationFailure(UploadAvatarCommand.FileField,
                 $"Avatar must be at most {AvatarSizes.MaxSourcePixels}x{AvatarSizes.MaxSourcePixels} pixels.")
-            { ErrorCode = "Avatar.TooLarge" }
+            { ErrorCode = DomainErrors.Avatar.TooLargeCode }
             : new ValidationFailure(UploadAvatarCommand.FileField, "Avatar must be a JPEG, PNG or WebP image.")
-            { ErrorCode = "Avatar.NotAnImage" },
+            { ErrorCode = DomainErrors.Avatar.NotAnImageCode },
     ]);
 }

@@ -98,6 +98,12 @@ public static class DomainErrors
         /// <summary>No image to show: the player has no avatar, or players do not see the player — one answer for both.</summary>
         public const string NotFoundCode = "Avatar.NotFound";
 
+        /// <summary>An upload whose content is no JPEG, PNG or WebP image, whatever type it claims — under the file's field.</summary>
+        public const string NotAnImageCode = "Avatar.NotAnImage";
+
+        /// <summary>An image of more pixels than an avatar is made from — under the file's field, refused before it is decoded.</summary>
+        public const string TooLargeCode = "Avatar.TooLarge";
+
         public static Error NotFound(Guid playerId) =>
             new(NotFoundCode, $"Player '{playerId}' has no avatar to show.",
                 new Dictionary<string, object> { ["playerId"] = playerId }, DomainErrorKind.NotFound);

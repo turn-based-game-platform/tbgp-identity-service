@@ -10,6 +10,7 @@ using Platform.Shared.Storage;
 using Platform.Shared.Testing;
 using SkiaSharp;
 using TurnBasedGame.IdentityService.Application.Avatars;
+using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -232,6 +233,7 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var error = await SingleErrorAsync(response);
         error.GetProperty("field").GetString().Should().Be("file");
+        error.GetProperty("code").GetString().Should().Be(DomainErrors.Avatar.NotAnImageCode);
         error.GetProperty("message").GetString().Should().Be("Avatar must be a JPEG, PNG or WebP image.");
     }
 
@@ -243,7 +245,10 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, Form(wide, "image/png"));
 
-        (await SingleErrorAsync(response)).GetProperty("message").GetString()
+        var error = await SingleErrorAsync(response);
+        error.GetProperty("field").GetString().Should().Be("file");
+        error.GetProperty("code").GetString().Should().Be(DomainErrors.Avatar.TooLargeCode);
+        error.GetProperty("message").GetString()
             .Should().Be($"Avatar must be at most {AvatarSizes.MaxSourcePixels}x{AvatarSizes.MaxSourcePixels} pixels.");
     }
 
