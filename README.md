@@ -45,7 +45,7 @@ stops the start, naming the key.
 | `ConnectionStrings:Default` | PostgreSQL — the accounts, the profiles, OpenIddict, the outbox, the scheduler and the key ring |
 | `ConnectionStrings:redis` | Redis — the profile cache |
 | `RabbitMQ:Host` | The broker |
-| `ObjectStorage:ServiceUrl`, `ObjectStorage:Region`, `ObjectStorage:AccessKey`, `ObjectStorage:SecretKey` | The S3-compatible object storage of the avatars: the bucket `identity-service`, which a deployment's storage makes and the key reaches alone — found at start, made only where it is missing; the region is the one the storage is configured with |
+| `ObjectStorage:ServiceUrl`, `ObjectStorage:Region`, `ObjectStorage:AccessKey`, `ObjectStorage:SecretKey` | The S3-compatible object storage of the avatars (the bucket `identity-service` is created at start; once a deployment is up, the key may create no other); the region is the one the storage is configured with |
 | `Auth:PublicAddress` | This service's public address: the issuer of the tokens and the base of the confirmation link; https, or plain http only when it is local. Its scheme decides: on https `/connect/*` takes only https requests |
 | `Auth:DefaultReturnUrl` | Where a sign-in without a return address lands (the player app) |
 | `Auth:Keys:Signing`, `Auth:Keys:Encryption` | The keys that sign the tokens and encrypt the codes and refresh tokens — RSA private keys in PEM |

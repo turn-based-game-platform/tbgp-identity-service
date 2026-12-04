@@ -1,9 +1,8 @@
 namespace TurnBasedGame.IdentityService.Application.Avatars;
 
 /// <summary>
-/// The object storage this service owns: its one bucket, named after the service, holding the avatars under
-/// <see cref="AvatarSizes.Folder"/>. A deployment's storage makes it, and the service's key reaches no other; the
-/// service finds it at start and makes it only where it is missing (the tests' storage).
+/// The object storage this service owns: its one bucket, named after the service and created at start, holding the
+/// avatars under <see cref="AvatarSizes.Folder"/>. Once a deployment is up its key may create no other.
 /// </summary>
 public static class IdentityStorage
 {
