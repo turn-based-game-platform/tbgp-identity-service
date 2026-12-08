@@ -7,7 +7,6 @@ using TurnBasedGame.IdentityService.Domain.Events;
 namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
 /// <summary>
-/// Maps identity domain events to their integration event shapes.
 /// The envelope (EventId, OccurredAtUtc, TraceId, CorrelationId) is filled by the
 /// <see cref="DomainEventDispatcherInterceptor"/>, not here.
 /// </summary>

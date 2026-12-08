@@ -3,7 +3,8 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 namespace TurnBasedGame.IdentityService.Application.Auth;
 
 /// <summary>
-/// The account pages' settings, bound from the "Auth" configuration section.
+/// The sign-in's settings — its public address, the tokens, the emailed links and their cooldowns, the lockout and the
+/// attempt limits — bound from the "Auth" configuration section.
 /// </summary>
 public sealed class AuthOptions
 {
@@ -11,8 +12,8 @@ public sealed class AuthOptions
 
     /// <summary>
     /// This service's public address — where browsers reach its pages and the BFFs its OpenID Connect endpoints: the
-    /// issuer of its tokens and the base of the confirmation link. https, or plain http only when it is local; checked at
-    /// startup. Its scheme decides whether the endpoints take only https requests.
+    /// issuer of its tokens, the base of every emailed link and, by its host, the passkeys' domain. https, or plain http
+    /// only when it is local; checked at startup. Its scheme decides whether the endpoints take only https requests.
     /// </summary>
     public string PublicAddress { get; init; } = string.Empty;
 
@@ -33,9 +34,9 @@ public sealed class AuthOptions
     public TimeSpan ConfirmationEmailCooldown { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// How long a link confirming an e-mail address stays valid — a new account's, and a new address of an account. It is
-    /// the lifespan of ASP.NET Identity's default data-protection token provider, which issues both tokens (the password
-    /// reset has a provider of its own, <see cref="PasswordResetTokenLifetime"/>).
+    /// How long a link confirming an e-mail address (a new account's, a new address of an account) or changing the
+    /// passkeys stays valid. It is the lifespan of ASP.NET Identity's default data-protection token provider, which issues
+    /// all three tokens (the password reset has a provider of its own, <see cref="PasswordResetTokenLifetime"/>).
     /// </summary>
     public TimeSpan EmailConfirmationTokenLifetime { get; init; } = TimeSpan.FromDays(1);
 
@@ -73,9 +74,9 @@ public sealed class AuthOptions
     public TimeSpan PasswordResetTokenLifetime { get; init; }
 
     /// <summary>
-    /// How long an access token lives. Every service validates it on its own and never asks this one, so a ban or a
-    /// removed role reaches a signed-in player only when the token is renewed — it stays short. A BFF
-    /// renews it a minute before it expires.
+    /// How long an access token lives. Every service validates it on its own and never asks this one, so a token stays
+    /// good until it expires — it stays short. A BFF ends its sessions at once when an account's access is taken, and
+    /// renews the token in its last minute.
     /// </summary>
     public TimeSpan AccessTokenLifetime { get; init; } = TimeSpan.FromMinutes(5);
 
@@ -99,14 +100,15 @@ public sealed class AuthOptions
     public LockoutLimit Lockout { get; init; } = new();
 
     /// <summary>
-    /// Attempts at a password per client network — signing in, changing it, setting it by a reset link, asking to change
-    /// the e-mail address (which takes it) and changing it by its link, together: the main guard against guessing passwords.
+    /// Attempts per client network at whatever proves or changes what an account signs in with — a sign-in by password or
+    /// passkey, a password changed or set by a link, an e-mail address changed or given back, a passkey added or removed —
+    /// together: the main guard against guessing passwords.
     /// </summary>
     public AttemptLimit SignInLimit { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) };
 
     /// <summary>
-    /// Registrations and requests for the confirmation email again and for a reset link, together, per client network:
-    /// each sends an email to an address the visitor names.
+    /// Registrations and requests for the confirmation email again, for a reset link and for a link changing the passkeys,
+    /// together, per client network: each sends an email, most to an address the visitor names.
     /// </summary>
     public AttemptLimit RegistrationLimit { get; init; } = new() { PermitLimit = 5, Window = TimeSpan.FromMinutes(15) };
 }

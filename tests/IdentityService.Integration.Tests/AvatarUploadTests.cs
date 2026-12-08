@@ -10,6 +10,8 @@ using Platform.Shared.Storage;
 using Platform.Shared.Testing;
 using SkiaSharp;
 using TurnBasedGame.IdentityService.Application.Avatars;
+using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -41,6 +43,7 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
             response.StatusCode.Should().Be(HttpStatusCode.OK);
             response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
             response.Headers.CacheControl!.ToString().Should().Contain("immutable");
+            response.Headers.ETag!.Tag.Should().Be($"\"{version}\"", "the version names the content, whatever its size");
             response.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
             var bytes = await response.Content.ReadAsByteArrayAsync();
             using var codec = SKCodec.Create(new SKMemoryStream(bytes));
@@ -69,6 +72,121 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
         (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, second, 64))).Should().BeTrue();
         stale.StatusCode.Should().Be(HttpStatusCode.OK);
         stale.Headers.CacheControl!.NoCache.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task UploadsAtOnce_ShouldAllSucceed_LeavingOnlyTheCurrentVersionInTheStorage()
+    {
+        TestLog.Arrange("a player with an avatar");
+        var (client, token) = await SignedInPlayerAsync();
+        var first = await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Orange));
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+
+        TestLog.Act("three other pictures uploaded at once");
+        var uploads = await Task.WhenAll(new[] { SKColors.Teal, SKColors.Crimson, SKColors.Gold }
+            .Select(color => UploadAsync(client, token, Form(Jpeg(200, 200, color), "image/jpeg"))));
+
+        TestLog.Assert("each done, one after the other; the storage keeps the profile's version alone");
+        var versions = new List<string> { first };
+        foreach (var upload in uploads)
+        {
+            upload.StatusCode.Should().Be(HttpStatusCode.OK, await upload.Content.ReadAsStringAsync());
+            versions.Add((await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("avatarVersion").GetString()!);
+        }
+
+        var current = (await MyProfileAsync(client, token)).GetProperty("avatarVersion").GetString()!;
+        versions.Should().Contain(current);
+        var storage = Factory.Services.GetRequiredService<IObjectStorageClient>();
+        foreach (var version in versions.Distinct())
+        {
+            foreach (var size in AvatarSizes.All)
+            {
+                (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, version, size)))
+                    .Should().Be(version == current, $"version {version} at {size} is kept only while it is the profile's");
+            }
+        }
+    }
+
+    [Test]
+    public async Task ImagesNoProfileNames_ShouldGoWithTheNextUpload()
+    {
+        TestLog.Arrange("a player with an avatar, and the images of a version no profile names — what a failed commit leaves");
+        var (client, token) = await SignedInPlayerAsync();
+        await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Orange));
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+        var storage = Factory.Services.GetRequiredService<IObjectStorageClient>();
+        var orphan = AvatarSizes.Key(profileId, "left-behind", 64);
+        using (var content = new MemoryStream(Jpeg(64, 64, SKColors.Gray)))
+        {
+            await storage.PutObjectAsync(IdentityStorage.Bucket, orphan, content, AvatarSizes.ContentType);
+        }
+
+        TestLog.Act("the next upload");
+        var next = await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Navy));
+
+        TestLog.Assert("the images no profile named are gone; the new version's are there");
+        (await storage.ObjectExistsAsync(IdentityStorage.Bucket, orphan)).Should().BeFalse();
+        (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, next, 64))).Should().BeTrue();
+    }
+
+    [Test]
+    public async Task TheSamePictureAgain_ShouldKeepItsImages()
+    {
+        TestLog.Arrange("a player with an avatar");
+        var (client, token) = await SignedInPlayerAsync();
+        var picture = Jpeg(200, 200, SKColors.Coral);
+        var version = await UploadOkAsync(client, token, picture);
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+
+        TestLog.Act("the same picture uploaded again");
+        var again = await UploadOkAsync(client, token, picture);
+
+        TestLog.Assert("the same version, its images kept");
+        again.Should().Be(version);
+        var storage = Factory.Services.GetRequiredService<IObjectStorageClient>();
+        foreach (var size in AvatarSizes.All)
+        {
+            (await storage.ObjectExistsAsync(IdentityStorage.Bucket, AvatarSizes.Key(profileId, version, size))).Should().BeTrue();
+        }
+    }
+
+    [Test]
+    public async Task ARevalidationAtTheCurrentVersion_ShouldBeA304_WithoutReadingTheStorage()
+    {
+        TestLog.Arrange("a player with an avatar, its images then gone from the storage");
+        var (client, token) = await SignedInPlayerAsync();
+        var version = await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Olive));
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+        await Factory.Services.GetRequiredService<IObjectStorageClient>()
+            .DeletePrefixAsync(IdentityStorage.Bucket, AvatarSizes.Folder(profileId));
+
+        TestLog.Act("the browser asks again, naming the version it holds");
+        using var response = await client.SendAsync(Revalidation(profileId, token, version));
+
+        TestLog.Assert("304 and the version's tag: the profile names the version, the storage is not asked");
+        response.StatusCode.Should().Be(HttpStatusCode.NotModified);
+        response.Headers.ETag!.Tag.Should().Be($"\"{version}\"");
+    }
+
+    [Test]
+    public async Task TheAvatarsVersion_ShouldBeReadThroughTheProfilesCache()
+    {
+        TestLog.Arrange("a player with an avatar, its profile read (and cached); then its version changed past the cache");
+        var (client, token) = await SignedInPlayerAsync();
+        var version = await UploadOkAsync(client, token, Jpeg(200, 200, SKColors.Navy));
+        var profileId = Guid.Parse((await MyProfileAsync(client, token)).GetProperty("id").GetString()!);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            db.PlayerProfiles.Single(profile => profile.Id == profileId).SetAvatar("changed-past-the-cache");
+            await db.SaveChangesAsync();
+        }
+
+        TestLog.Act("the browser asks again, naming the version it holds");
+        using var response = await client.SendAsync(Revalidation(profileId, token, version));
+
+        TestLog.Assert("304: the version came from the cached profile, not from a read of the database");
+        response.StatusCode.Should().Be(HttpStatusCode.NotModified);
     }
 
     [Test]
@@ -115,6 +233,7 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var error = await SingleErrorAsync(response);
         error.GetProperty("field").GetString().Should().Be("file");
+        error.GetProperty("code").GetString().Should().Be(DomainErrors.Avatar.NotAnImageCode);
         error.GetProperty("message").GetString().Should().Be("Avatar must be a JPEG, PNG or WebP image.");
     }
 
@@ -126,7 +245,10 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
 
         var response = await UploadAsync(client, token, Form(wide, "image/png"));
 
-        (await SingleErrorAsync(response)).GetProperty("message").GetString()
+        var error = await SingleErrorAsync(response);
+        error.GetProperty("field").GetString().Should().Be("file");
+        error.GetProperty("code").GetString().Should().Be(DomainErrors.Avatar.TooLargeCode);
+        error.GetProperty("message").GetString()
             .Should().Be($"Avatar must be at most {AvatarSizes.MaxSourcePixels}x{AvatarSizes.MaxSourcePixels} pixels.");
     }
 
@@ -174,6 +296,14 @@ public sealed class AvatarUploadTests : IdentityIntegrationTestBase
         var request = Bearer(HttpMethod.Put, "/players/me/avatar", token);
         request.Content = content;
         return client.SendAsync(request);
+    }
+
+    /// <summary>A read of the avatar's 64-pixel size without a version in its address, the browser holding <paramref name="version"/>.</summary>
+    private static HttpRequestMessage Revalidation(Guid profileId, string token, string version)
+    {
+        var request = Bearer(HttpMethod.Get, $"/players/{profileId}/avatar?size=64", token);
+        request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
+        return request;
     }
 
     private static MultipartFormDataContent Form(byte[] bytes, string contentType)

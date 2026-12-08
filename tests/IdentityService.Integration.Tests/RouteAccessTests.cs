@@ -27,7 +27,8 @@ public sealed class RouteAccessTests : IdentityIntegrationTestBase
             "GET /forgot-password", "POST /forgot-password", "GET /forgot-password/sent", "GET /reset-password", "POST /reset-password",
             "GET /restore-email", "POST /restore-email",
             "GET /health", "GET /ready", "GET /version",
-            "GET /openapi/{documentName}.json");
+            "GET /openapi/{documentName}.json",
+            "GET /scalar/{documentName?}", "GET /scalar/scalar.js", "GET /scalar/scalar.aspnetcore.js", "GET /scalar/favicon.svg");
     }
 
     [Test]

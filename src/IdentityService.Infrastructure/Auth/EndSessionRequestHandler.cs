@@ -16,8 +16,8 @@ public sealed class EndSessionRequestHandler
 {
     public async ValueTask HandleAsync(OpenIddictServerEvents.HandleEndSessionRequestContext context)
     {
-        // As at the authorization endpoint, the server's middleware runs before the authentication middleware: the cookie
-        // is cleared through the request's own context.
+        // As at the authorization endpoint, OpenIddict answers the request itself, inside UseAuthentication(): no endpoint
+        // of this service runs, so the cookie is cleared here, through the request's own context.
         if (context.Transaction.GetHttpRequest()?.HttpContext is { } httpContext)
         {
             await httpContext.SignOutAsync(IdentityConstants.ApplicationScheme);

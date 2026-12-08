@@ -9,20 +9,47 @@ namespace TurnBasedGame.IdentityService.Application.Dto;
 /// </summary>
 public sealed record AdminAccountDto
 {
-    public Guid Id { get; init; }
-    public string? Email { get; init; }
-    public bool EmailConfirmed { get; init; }
-    public string Nickname { get; init; } = null!;
-    public string? DisplayName { get; init; }
-    public string? AvatarVersion { get; init; }
-    public DateTime RegisteredAtUtc { get; init; }
-    public PlayerStatus Status { get; init; }
-    public bool IsAdmin { get; init; }
-    public bool IsBanned { get; init; }
-    public string? BanReason { get; init; }
-    public Guid? BannedByAdminId { get; init; }
-    public DateTime? BannedAtUtc { get; init; }
-    public DateTime? DeactivatedAtUtc { get; init; }
+    /// <summary>The account's id — its player's too.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The e-mail address the account signs in with.</summary>
+    public required string? Email { get; init; }
+
+    /// <summary>Whether the address is confirmed; an account whose address is not never signed in.</summary>
+    public required bool EmailConfirmed { get; init; }
+
+    /// <summary>The player's @-name; unique whatever its case.</summary>
+    public required string Nickname { get; init; }
+
+    /// <summary>The player's own name, any language; null without one.</summary>
+    public required string? DisplayName { get; init; }
+
+    /// <summary>The version of the player's avatar's images; null without an avatar.</summary>
+    public required string? AvatarVersion { get; init; }
+
+    /// <summary>When the account registered, in UTC.</summary>
+    public required DateTime RegisteredAtUtc { get; init; }
+
+    /// <summary>Where the account stands.</summary>
+    public required PlayerStatus Status { get; init; }
+
+    /// <summary>Whether the account holds the admin's rights (an admin or the owner).</summary>
+    public required bool IsAdmin { get; init; }
+
+    /// <summary>Whether the account is banned now.</summary>
+    public required bool IsBanned { get; init; }
+
+    /// <summary>The reason an admin gave for the account's last ban, kept after an unban; null when it was never banned.</summary>
+    public required string? BanReason { get; init; }
+
+    /// <summary>The admin who banned the account last; null when it was never banned.</summary>
+    public required Guid? BannedByAdminId { get; init; }
+
+    /// <summary>When the account was banned last, in UTC; null when it was never banned.</summary>
+    public required DateTime? BannedAtUtc { get; init; }
+
+    /// <summary>When the account was closed, in UTC; null while it is not.</summary>
+    public required DateTime? DeactivatedAtUtc { get; init; }
 
     public static AdminAccountDto FromEntry(AccountEntry entry) => new()
     {

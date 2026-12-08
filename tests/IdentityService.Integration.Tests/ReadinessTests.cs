@@ -31,9 +31,9 @@ public sealed class ReadinessTests : IdentityIntegrationTestBase
         var report = await response.Content.ReadFromJsonAsync<ReadinessReport>(PlatformJson.CreateDefault());
         report!.Checks.Should().HaveCount(4);
         report.Checks.Should().ContainSingle(c => c.Name == DatabaseReadinessCheckExtensions.Name)
-            .Which.Status.Should().Be(HealthStatus.Healthy);
+            .Which.Status.Should().Be(ReadinessCheckStatus.Healthy);
         report.Checks.Should().ContainSingle(c => c.Name == RedisReadinessCheck.Name)
-            .Which.Status.Should().Be(HealthStatus.Healthy);
+            .Which.Status.Should().Be(ReadinessCheckStatus.Healthy);
         report.Checks.Should().ContainSingle(c => c.Name.StartsWith("masstransit", StringComparison.Ordinal),
             "the bus is checked too — degraded here, with no broker running");
         report.Checks.Should().ContainSingle(c => c.Name == OutboxReadinessOptions.CheckName,

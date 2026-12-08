@@ -20,6 +20,8 @@ public sealed class UploadAvatarCommandHandler(
 {
     public async Task<AvatarUploaded> Handle(UploadAvatarCommand cmd, CancellationToken ct)
     {
+        // Held before the profile is read: an upload of the same player at once waits, then replaces this one's version.
+        await repository.HoldAvatarAsync(cmd.PlayerId, ct);
         var profile = await repository.GetByIdAsync(cmd.PlayerId, ct);
         if (profile is null)
         {
@@ -30,18 +32,15 @@ public sealed class UploadAvatarCommandHandler(
         var result = avatarImages.Create(cmd.Content);
         var images = result.Images ?? throw Refused(result.Rejection);
 
+        // Every image of the player goes first — the profile's version and any a failed upload left behind, which no
+        // profile names — then the new version is written, before the commit. A failed commit leaves the profile on a
+        // version whose images are gone (its avatar not found until the next upload) and its own images to the next
+        // upload, which removes them; nothing stays for good.
+        await storage.DeletePrefixAsync(IdentityStorage.Bucket, AvatarSizes.Folder(profile.Id), ct);
         foreach (var (size, bytes) in images.BySize)
         {
             await using var content = new MemoryStream(bytes);
             await storage.PutObjectAsync(IdentityStorage.Bucket, AvatarSizes.Key(profile.Id, images.Version, size), content, AvatarSizes.ContentType, ct);
-        }
-
-        // The previous version goes now, before the commit: a failed commit then leaves the profile on a version whose
-        // images are gone — the player app shows the initials until the next upload — rather than old pictures kept for good.
-        var previous = profile.AvatarVersion;
-        if (previous is not null && previous != images.Version)
-        {
-            await storage.DeletePrefixAsync(IdentityStorage.Bucket, $"{AvatarSizes.Folder(profile.Id)}{previous}/", ct);
         }
 
         profile.SetAvatar(images.Version);
@@ -55,8 +54,8 @@ public sealed class UploadAvatarCommandHandler(
         rejection == AvatarRejection.TooLarge
             ? new ValidationFailure(UploadAvatarCommand.FileField,
                 $"Avatar must be at most {AvatarSizes.MaxSourcePixels}x{AvatarSizes.MaxSourcePixels} pixels.")
-            { ErrorCode = "Avatar.TooLarge" }
+            { ErrorCode = DomainErrors.Avatar.TooLargeCode }
             : new ValidationFailure(UploadAvatarCommand.FileField, "Avatar must be a JPEG, PNG or WebP image.")
-            { ErrorCode = "Avatar.NotAnImage" },
+            { ErrorCode = DomainErrors.Avatar.NotAnImageCode },
     ]);
 }

@@ -22,6 +22,8 @@ public sealed class AddPasskeyCommandHandler(
 {
     public async Task<Result> Handle(AddPasskeyCommand cmd, CancellationToken ct)
     {
+        // Held before the profile is read: the link posted twice at once runs once, the second finding it spent.
+        await profiles.HoldCredentialsAsync(cmd.AccountId, ct);
         var profile = await profiles.GetByIdAsync(cmd.AccountId, ct);
         if (profile?.PasskeyChangeRequestId is not { } requestId
             || !await passkeys.IsChangeTokenValidAsync(cmd.AccountId, PasskeyChanges.AdditionPurpose(requestId), cmd.Token, ct))

@@ -13,8 +13,9 @@ namespace TurnBasedGame.IdentityService.Application.Commands.SetAdminRole;
 
 /// <summary>
 /// Writes the role and the admin badge together, so other players see the change at once instead of at the target's
-/// next sign-in. The owner's rights never change here, and a banned or deactivated player is not made an admin. The
-/// target's sessions learn of a taken role at their next token refresh, which then ends them.
+/// next sign-in. The owner's rights never change here, and a banned or deactivated player is not made an admin. A taken
+/// role ends the target's admin sessions at once: the badge going to false raises the event of rights revoked
+/// (<see cref="PlayerProfile.SetAdmin"/>); a refresh refuses the admin scope as well.
 /// </summary>
 public sealed class SetAdminRoleCommandHandler(
     IPlayerProfileRepository repository,

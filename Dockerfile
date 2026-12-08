@@ -15,8 +15,8 @@ COPY src/IdentityService.Application/IdentityService.Application.csproj src/Iden
 COPY src/IdentityService.Infrastructure/IdentityService.Infrastructure.csproj src/IdentityService.Infrastructure/
 COPY src/IdentityService.Api/IdentityService.Api.csproj src/IdentityService.Api/
 RUN --mount=type=secret,id=nuget_token,env=NUGET_TOKEN \
-    NuGetPackageSourceCredentials_github="Username=docker;Password=$NUGET_TOKEN" \
-    NuGetPackageSourceCredentials_tbgp="Username=docker;Password=$NUGET_TOKEN" \
+    NuGetPackageSourceCredentials_PlatformShared="Username=docker;Password=$NUGET_TOKEN" \
+    NuGetPackageSourceCredentials_TurnBasedGame="Username=docker;Password=$NUGET_TOKEN" \
     dotnet restore src/IdentityService.Api/IdentityService.Api.csproj
 
 COPY src/ src/

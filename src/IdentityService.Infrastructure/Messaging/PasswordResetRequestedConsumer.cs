@@ -21,7 +21,6 @@ public sealed class PasswordResetRequestedConsumer(
     {
         var msg = context.Message;
 
-        // The link opens this service's reset page at its public address.
         await emailSender.SendPasswordResetAsync(msg.Email, ResetLink.For(auth.Value.PublicAddress, msg), context.CancellationToken);
 
         IdentityLog.PasswordResetEmailSent(logger, msg.UserId);

@@ -7,11 +7,10 @@ using Platform.Shared.Kernel.Primitives;
 namespace TurnBasedGame.IdentityService.Domain.Entities;
 
 /// <summary>
-/// An e-mail change's own way back: the link of the notice to the previous address gives it back, without a sign-in (whoever
-/// changed it may have changed the password too), until <see cref="ExpiresAtUtc"/>, once. One per change — never the
-/// account's security stamp (a password changed would kill it), never one per account (a second change would wipe the
-/// victim's link). The record keeps the token's hash only, and the keys the account had at the change, so the way back
-/// removes the ones added since.
+/// An e-mail change's way back: the link of the notice to the previous address gives it back without a sign-in (whoever
+/// changed it may have changed the password too), once, until <see cref="ExpiresAtUtc"/>. One per change and not bound to
+/// the security stamp, so neither a second change nor a password change kills it. Keeps the token's hash only, and the
+/// keys the account had at the change, so the way back removes the ones added since.
 /// </summary>
 public sealed class EmailChangeRevert : AggregateRoot<Guid>
 {
@@ -27,7 +26,7 @@ public sealed class EmailChangeRevert : AggregateRoot<Guid>
 
     public DateTime ExpiresAtUtc { get; private set; }
 
-    /// <summary>When the link gave the address back, or a later one stopped it; null while it works.</summary>
+    /// <summary>When the link gave the address back, or the link of an earlier change did; null while it works.</summary>
     public DateTime? UsedAtUtc { get; private set; }
 
     /// <summary>The ids (base64url) of the account's passkeys at the change: the ones added since are removed on the way back.</summary>

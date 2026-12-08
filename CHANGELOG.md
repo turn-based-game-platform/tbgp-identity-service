@@ -7,6 +7,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
+### Security
+
+- **Nicknames kept for the platform:** a player may no longer register or rename themselves as admin, administrator,
+  moderator, support, system, owner, root, staff or official, in any case — a 400 `PlayerProfile.NicknameReserved` under
+  `nickname`, on the registration page too. The owner configured for the platform is seeded whatever their nickname.
+
+### Added
+
+- **The sign-in's security lines:** each refusal of a sign-in is a line saying why, naming the account it was for. As
+  Warnings: an address no account holds (naming nothing), a wrong password, a password refused while its pair of an
+  account and a network is locked, a passkey's answer that did not hold, a pair locked by a row of wrong passwords (until
+  when), a banned or deactivated account trying to get in — by its password, a passkey, an app's authorization or a
+  refresh of its tokens. An account not confirmed yet, a newcomer's way, at Information. The client's address stays the
+  request line's, in the same trace; no line carries an address or a password.
+
+### Changed
+
+- **The email templates speak the service's own contract, its fields renamed:** the owner's template routes answered
+  and took the email provider's SDK types as they were — the SDK's names (`from`, `published_at`, a variable's `key`, a
+  type in lower case) and every change of its shape. They answer and take the service's own records now
+  (`EmailTemplateSummary`, `EmailTemplate`, `EmailTemplateContent`, `EmailTemplateVariable`), which the route carries over
+  into the provider's terms and back: a template's `sender`, its `replyTo`, its moments in UTC (`createdAtUtc`,
+  `updatedAtUtc`, `publishedAtUtc`), whether it changed since it was published (`hasUnpublishedChanges`), a variable's
+  `name` and `type`, a status and a type by their names (`Draft`, `Published`; `String`, `Number`, `Boolean`, `Object`,
+  `List`); a template made is answered as its `templateId`. The provider's version id is not passed on — no route takes
+  it — nor a variable's fallback value, which the SDK writes and reads under a name the provider does not use, so it never
+  reached the provider.
+- **A player's and an account's answers name every member required:** as the service always writes them (a null where
+  there is no value), so a client's generated type makes none of them optional; each member is described. The JSON is
+  the same.
+- **One line for a sent email:** the consumer's, naming the account the email went to, at Information; the provider's
+  acceptance with its id of the email is a detail at Debug. A refused email is a Warning at each attempt, as one the
+  provider did not answer: the consumer retries it, and the bus writes the final failure once, as an Error.
+- **OpenIddict's lines start at Warning:** it wrote a line at Information for every request it handled — the endpoint it
+  matched, the request it read — so each sign-in and refresh filled the log; the service's own lines tell them.
+- **An avatar's read asks less:** its version comes with the player's cached profile, not from the database each time,
+  and the image's tag (`ETag`) is that version — a browser naming the current one is answered 304 without the storage
+  being read (it was read first, then the 304 sent).
+
+### Fixed
+
+- **An emailed link posted twice at once:** a button pressed twice sent the form twice, both posts passed the link's
+  checks, and the second ended in a conflict (409) or an error page while the change was made — for a passkey added or
+  removed, a password reset and an address given back. The link's command now holds the account (the way back, its own
+  record) first: the second post waits and is answered as a link that does not work.
+- **No avatar image stays in the storage for good:** an upload whose commit failed left its images there, named by no
+  profile, and the next upload removed only the profile's version. An upload now first removes every image of the
+  player, so what a failed one left goes with the next.
+- **An account confirmed as the unconfirmed ones are removed stays:** the removal read which players had expired, then
+  deleted them and their accounts by id without asking again, so an account confirmed in between was deleted with its
+  player. Each delete now asks again, and an account goes only with its player.
+- **A ban or a closed account ends the sign-in here at once:** neither changed the account's security stamp, so its
+  sign-in cookie lived on — up to its half hour without use — and its own account's pages (the password, the address,
+  the passkeys) stayed open to it; the apps were closed to it already. Both now renew the stamp.
+- **Avatars uploaded at once:** two uploads of one player both read the version before them; one was refused (409) and
+  its images stayed in the storage for good. An upload now holds the player's avatar first, so they run one after the
+  other, each replacing the version before it.
+- **Instances starting together seed one at a time:** the seeds at start — the apps' clients with their scopes, the
+  roles with the owner — each run in one transaction under a lock of their own. Two instances starting on an empty
+  database both found nothing and both wrote, and one start failed on a unique index (no duplicate was ever kept).
+
+### Dependencies
+
+- **Resend 0.30.0**, past 0.23.0: nothing the service uses changed — its emails and the templates go and come back as
+  before, and the provider's published contract is the same for them. The SDK takes the patched web utilities itself
+  (10.0.15), so the service's own pin of them goes. A template variable's fallback value it still writes under a name
+  the provider does not use, so the service still does not carry it.
+- **Platform.Shared 1.39.1** (1.39.0 breaking), past 1.38.1: the service's spans and metrics go to the receiver its
+  environment names (`Telemetry:Endpoint`) — a request a trace of its steps: its outgoing calls, its database commands,
+  the messages it sends and consumes; a probe and a background poll none — and its metrics: the runtime's, the
+  requests', the database's, the bus's. Its own reference to OpenTelemetry's hosting package goes: the libraries bring
+  it. A client gone while the service answers it with an error is a closed request (499), no longer two Errors and a
+  request line "responded 500".
+- **TurnBasedGame.Contracts 1.4.0**, past 1.3.0: every event described; the events are the same.
+- **Platform.Shared 1.38.1** (1.37.0 breaking), past 1.36.0: the API document says what every route is and does — each
+  operation named (`GetPlayers`, `BanPlayer`, `ListTemplates`, …) and described from the service's own comments, under the
+  tag of its resource (`Players`, `Accounts`, `Email templates` — was `Email Templates`); each value of a route, a query
+  and a body described, the lists' bounds stated, the avatar's form too; every record described, member by member, an
+  account's status with its values; each refusal naming its codes — the domain's (`PlayerProfile.NotFound`,
+  `Roles.Protected`, `PlayerProfile.NicknameTaken`, …), the templates' (`EmailTemplate.NotFound`,
+  `EmailTemplate.Rejected`) and the platform's (`General.ConcurrencyConflict` — a concurrent write of the same profile,
+  `General.UpstreamFailure` — the email provider failing); a 422 no request met — a nickname's or a display name's, which
+  the validator refuses first as a 400 under the field — is named no more; who may call each — an access token this
+  service issues — in the platform's one form, which its test holds. Its page is Scalar at `/scalar/v1`, sending nothing
+  outward, where it was Swagger UI at `/swagger`; a readiness check's status is the platform's type — what `/ready`
+  writes is the same.
+- **Platform.Shared 1.36.0**, past 1.35.0: every run of a scheduled job — the removal of unconfirmed accounts, of
+  expired e-mail reverts and of forgotten lockouts, the token pruning — is a trace of its own, and its end is written at
+  Information, so whether a job ran shows in the log. The API document's check takes the avatar's image as the body it
+  is, so its test keeps no exception for it. The HTTP client factory writes from Warning: a call to the email provider no
+  longer leaves its four lines at Information. The keys the service makes sort in the order it made them, within one
+  millisecond too.
+
 ## [0.8.0] - 2026-12-02
 
 ### Security

@@ -43,9 +43,13 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
         }
 
         // Deleted outright, past the soft delete a player otherwise takes, the player first (its key refuses a player of no
-        // account); the account's own rows (claims, logins, tokens, keys) go with it by the account system's cascade.
-        await context.PlayerProfiles.IgnoreQueryFilters().Where(p => expired.Contains(p.Id)).ExecuteDeleteAsync(ct);
-        return await context.Users.Where(u => expired.Contains(u.Id)).ExecuteDeleteAsync(ct);
+        // account); the account's own rows (claims, logins, tokens, keys) go with it by the account system's cascade. A
+        // player confirmed since the read must stay: its delete asks again whether it is unconfirmed — PostgreSQL reads a row
+        // another transaction changed anew before it deletes it — and an account goes only once its player has gone.
+        await Unconfirmed(context, registeredBeforeUtc).Where(p => expired.Contains(p.Id)).ExecuteDeleteAsync(ct);
+        return await context.Users
+            .Where(u => expired.Contains(u.Id) && !context.PlayerProfiles.IgnoreQueryFilters().Any(p => p.Id == u.Id))
+            .ExecuteDeleteAsync(ct);
     }
 
     /// <summary>
@@ -65,6 +69,12 @@ public sealed class PlayerProfileRepository(IdentityDbContext context) : IPlayer
 
     public async Task HoldNicknameAsync(string nickname, CancellationToken ct = default) =>
         await context.Database.LockForTransactionAsync($"player-nicknames:{Nicknames.Normalize(nickname)}", ct);
+
+    public async Task HoldAvatarAsync(Guid playerId, CancellationToken ct = default) =>
+        await context.Database.LockForTransactionAsync($"player-avatars:{playerId}", ct);
+
+    public async Task HoldCredentialsAsync(Guid accountId, CancellationToken ct = default) =>
+        await context.Database.LockForTransactionAsync($"account-credentials:{accountId}", ct);
 
     public async Task<PlayerProfile?> GetPublicByIdAsync(Guid id, CancellationToken ct = default)
     {

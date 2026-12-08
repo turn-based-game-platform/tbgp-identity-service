@@ -29,7 +29,9 @@ public sealed class ConfirmEmailChangeCommandHandler(
 {
     public async Task<Result> Handle(ConfirmEmailChangeCommand cmd, CancellationToken ct)
     {
-        // An account deactivated since the link was sent is a link that does not work.
+        // An account deactivated since the link was sent is a link that does not work. Held before the profile is read: the
+        // link posted twice at once runs once, the second finding it spent.
+        await profiles.HoldCredentialsAsync(cmd.AccountId, ct);
         var profile = await profiles.GetByIdAsync(cmd.AccountId, ct);
         if (profile is null)
         {

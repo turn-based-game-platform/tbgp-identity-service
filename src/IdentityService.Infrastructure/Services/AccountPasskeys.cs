@@ -1,13 +1,14 @@
 using System.Buffers.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
-using TurnBasedGame.IdentityService.Domain.Repositories;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
@@ -18,9 +19,10 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 public sealed class AccountPasskeys(
     UserManager<IdentityUser<Guid>> userManager,
     SignInManager<IdentityUser<Guid>> signIns,
-    IPlayerProfileRepository profiles,
+    SignInGate gate,
     IdentityDbContext db,
-    TimeProvider clock) : IAccountPasskeys
+    TimeProvider clock,
+    ILogger<AccountPasskeys> logger) : IAccountPasskeys
 {
     public async Task<IReadOnlyList<AccountPasskey>> ListAsync(Guid userId, CancellationToken ct = default)
     {
@@ -47,25 +49,15 @@ public sealed class AccountPasskeys(
         var assertion = await signIns.PerformPasskeyAssertionAsync(credentialJson);
         if (!assertion.Succeeded)
         {
+            IdentityLog.PasskeyRefused(logger);
             return DomainErrors.Account.PasskeySignInFailed();
         }
 
         // The sign-in's gate, as for a password — but the password's lockout, which a key cannot be guessing.
         var account = assertion.User;
-        var profile = await profiles.GetForSignInAsync(account.Id, ct);
-        if (profile is { IsBanned: true })
+        if (await gate.RefusalAsync(account, ct) is { } refusal)
         {
-            return DomainErrors.Account.Banned();
-        }
-
-        if (profile is { IsDeleted: true })
-        {
-            return DomainErrors.Account.Deactivated();
-        }
-
-        if (!account.EmailConfirmed)
-        {
-            return DomainErrors.Account.EmailNotConfirmed();
+            return refusal;
         }
 
         Ensure(await userManager.AddOrUpdatePasskeyAsync(account, assertion.Passkey), "keep the passkey's sign count");
@@ -79,6 +71,7 @@ public sealed class AccountPasskeys(
             db.PasskeySignIns.Add(new PasskeySignIn { CredentialId = assertion.Passkey.CredentialId, LastAtUtc = nowUtc });
         }
 
+        // The sign-in runs in no command, so the key's last sign-in is saved here; Identity's store saved the count itself.
         await db.SaveChangesAsync(ct);
         return account.Id;
     }

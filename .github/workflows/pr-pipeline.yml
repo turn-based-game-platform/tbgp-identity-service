@@ -17,9 +17,9 @@ jobs:
       # Restore needs a PAT with `read:packages` for that org, added as the
       # PACKAGES_READ_TOKEN repository secret — the default GITHUB_TOKEN is scoped to
       # this repo's own org and cannot read another org's private packages.
-      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
+      NuGetPackageSourceCredentials_PlatformShared: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
       # TurnBasedGame.Contracts lives in this product org's GitHub Packages feed (separate from platform-shared).
-      NuGetPackageSourceCredentials_tbgp: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
+      NuGetPackageSourceCredentials_TurnBasedGame: Username=${{ github.actor }};Password=${{ secrets.PACKAGES_READ_TOKEN }}
     steps:
       # The whole history: gitleaks below reads this pull request's commits against its base.
       - uses: actions/checkout@v7

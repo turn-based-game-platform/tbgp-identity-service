@@ -21,7 +21,6 @@ public sealed class EmailChangeRequestedConsumer(
     {
         var msg = context.Message;
 
-        // The link opens this service's page at its public address.
         await emailSender.SendEmailChangeAsync(msg.Email, EmailChangeLink.For(auth.Value.PublicAddress, msg), context.CancellationToken);
 
         IdentityLog.EmailChangeEmailSent(logger, msg.UserId);

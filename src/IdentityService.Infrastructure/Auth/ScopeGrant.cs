@@ -4,12 +4,9 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Which scopes an account may be granted: granted = requested ∩ allowed for the client ∩ allowed for the account. A
-/// scope is the client's delegation — what the app asks to do for the player — and the account part decides whether
-/// the player may delegate it. OpenIddict enforces the client part before any handler runs (a scope the client is not
-/// permitted is refused as an <c>invalid_request</c>); this decides the account part — a scope that needs rights the
-/// account lacks, or a sign-in it was not made with. Such a request is refused outright rather than answered with fewer
-/// scopes: a client that asks for admin access is the admin app, and "signed in, then 403 everywhere" helps nobody.
+/// Which scopes an account may be granted: granted = requested ∩ allowed for the client (OpenIddict refuses the rest
+/// first, as <c>invalid_request</c>) ∩ allowed for the account and its sign-in method — this decides the last part. A
+/// request holding a scope the account may not have is refused whole, never narrowed.
 /// </summary>
 public static class ScopeGrant
 {

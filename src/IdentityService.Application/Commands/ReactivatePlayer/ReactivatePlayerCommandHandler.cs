@@ -17,7 +17,6 @@ public sealed class ReactivatePlayerCommandHandler(
 {
     public async Task<Result> Handle(ReactivatePlayerCommand cmd, CancellationToken ct)
     {
-        // A deactivated profile is hidden by the global query filter, so load it ignoring the filter.
         var profile = await repository.GetByIdIncludingDeactivatedAsync(cmd.PlayerId, ct);
         if (profile is null)
         {

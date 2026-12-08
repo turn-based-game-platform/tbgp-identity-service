@@ -50,7 +50,6 @@ public sealed class IdentityDbContext : IdentityDbContext<IdentityUser<Guid>, Id
         builder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
         builder.AddTransactionalOutboxEntities();
 
-        // OpenIddict applications/authorizations/scopes/tokens tables.
         builder.UseOpenIddict<Guid>();
 
         // OpenIddict's hourly pruning looks for entries created before its threshold. An index on the creation date

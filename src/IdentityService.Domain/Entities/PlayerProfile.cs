@@ -35,8 +35,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     public DateTime? UnbannedAtUtc { get; private set; }
 
     /// <summary>
-    /// Whether the player held the admin role at their last sign-in — the admin badge other players see. The
-    /// role lives in the account system; the sign-in flow keeps this copy up to date (<see cref="SetAdmin"/>).
+    /// Whether the account holds the admin's rights (an admin or the owner) — the admin badge other players see. The role
+    /// lives in the account system; a change of the role writes this copy at once, and each authorization of an app brings
+    /// it in line (<see cref="SetAdmin"/>).
     /// </summary>
     public bool IsAdmin { get; private set; }
 
@@ -84,10 +85,10 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     /// </summary>
     public bool IsActivated { get; private set; }
 
-    // ISoftDeletable — account deactivation (set via Deactivate/Reactivate). A global query
-    // filter hides deactivated profiles from reads; the login gate checks the flag explicitly
-    // (bypassing the filter) so a deactivated player cannot sign in. Distinct from a ban: ban is
-    // moderation (visible, admin-driven), deactivation is account lifecycle (hidden).
+    /// <summary>
+    /// Whether the account is deactivated (<see cref="Deactivate"/>, <see cref="Reactivate"/>): the query filter hides it
+    /// from every read but those that look past it on purpose — the sign-in gate's among them, which refuses it.
+    /// </summary>
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 
@@ -186,9 +187,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         ConfirmationEmailRequestedAtUtc is { } last && nowUtc - last < cooldown;
 
     /// <summary>
-    /// Requests an email confirmation message for this player — refused within the cooldown. Raises a domain
-    /// event that is dispatched via the transactional outbox and handled asynchronously, so registration never
-    /// blocks on email delivery; the request time is the state change it is saved with.
+    /// Requests the confirmation email for this account — refused within the cooldown. Raises
+    /// <see cref="EmailConfirmationRequestedDomainEvent"/>, delivered through the outbox; the request time is the state change
+    /// it is saved with.
     /// </summary>
     public Result RequestEmailConfirmation(string email, string token, string? returnUrl, TimeSpan cooldown, DateTime nowUtc)
     {
@@ -203,9 +204,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
     }
 
     /// <summary>
-    /// Requests a password reset email for this account — refused within the cooldown, so the links already sent keep
-    /// working and the mailbox is not flooded. Raises <see cref="PasswordResetRequestedDomainEvent"/>, delivered through
-    /// the outbox; the request time is the state change it is saved with.
+    /// Requests a password reset email for this account — refused within the cooldown, so the mailbox is not flooded.
+    /// Raises <see cref="PasswordResetRequestedDomainEvent"/>, delivered through the outbox; the request time is the state
+    /// change it is saved with.
     /// </summary>
     public Result RequestPasswordReset(string email, string token, string? returnUrl, TimeSpan cooldown, DateTime nowUtc)
     {
@@ -439,7 +440,9 @@ public sealed class PlayerProfile : AggregateRoot<Guid>, IAuditable, ISoftDeleta
         return Result.Success();
     }
 
-    /// <summary>Reactivates a deactivated account (admin action, mirrors Unban).</summary>
+    /// <summary>
+    /// Reactivates a deactivated account: it may sign in again (its sessions ended at the deactivation); raises no event.
+    /// </summary>
     public Result Reactivate()
     {
         if (!IsDeleted)

@@ -37,6 +37,8 @@ public sealed class RecoverAccountCommandHandler(
         await accounts.RecoverAsync(cmd.AccountId, cmd.NewEmail, ct);
         await accounts.RevokeTokensAsync(cmd.AccountId, ct);
         var token = await accounts.GeneratePasswordResetTokenAsync(cmd.AccountId, ct);
+
+        // It activates the player; a profile players cannot see is never cached (PublicProfiles), so no entry to evict.
         profile.Recovered(cmd.NewEmail, token, clock.GetUtcNow().UtcDateTime);
         AccountLog.AccountRecovered(logger, cmd.AccountId);
         return Result.Success();

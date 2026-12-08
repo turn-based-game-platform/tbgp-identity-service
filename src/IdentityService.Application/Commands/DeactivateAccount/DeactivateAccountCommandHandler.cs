@@ -37,6 +37,7 @@ public sealed class DeactivateAccountCommandHandler(
         var result = profile.Deactivate(clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
+            await accounts.EndSignInsAsync(profile.Id, ct);
             cacheEviction.Evict(PlayerCacheKeys.ById(profile.Id));
             AccountLog.AccountDeactivated(logger, profile.Id);
         }
