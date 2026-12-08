@@ -3,8 +3,8 @@ using Platform.Shared.Contracts;
 namespace TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
 /// <summary>
-/// Integration event requesting a password reset email. Consumed only by this service, so it lives here rather than in
-/// the product's contracts — it never crosses a service boundary.
+/// Integration event requesting a password reset email. Consumed only by this service, so it lives here, not in the
+/// product's contracts.
 /// Topic: identity-service.password-reset-requested
 /// </summary>
 public sealed record PasswordResetRequestedEvent : IntegrationEvent

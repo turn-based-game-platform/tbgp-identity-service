@@ -11,6 +11,7 @@ using TurnBasedGame.Contracts.IdentityService;
 using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -31,7 +32,32 @@ public sealed class EmailChangeTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past the email's cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
+    private readonly AccountWritesAtOnce _writesAtOnce = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        services.AddSingleton<TimeProvider>(_clock);
+        services.ConfigureDbContext<IdentityDbContext>(options => options.AddInterceptors(_writesAtOnce));
+    }
+
+    [Test]
+    public async Task TheLinkPostedTwiceAtOnce_ShouldChangeTheAddressOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a player's link to a new address");
+        var (client, _, _) = await SignedInAsync("twice");
+        var newEmail = UniqueEmail("twice-new");
+        (await ChangeEmailAsync(client, newEmail)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedEmailChangesAsync(newEmail)).Single();
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+
+        TestLog.Act("its button pressed twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(
+            client, link, "/account/email/confirm", ("email", query["email"]), ("token", query["token"]));
+
+        TestLog.Assert("one changed the address; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+    }
 
     [Test]
     public async Task TheLinkSentToTheNewAddress_ShouldChangeIt_AndTheAccountSignsInWithItFromThenOn()

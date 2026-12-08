@@ -41,7 +41,7 @@ public static class SecurityEndpoints
             .RequireAuthorization(IdentityPolicies.SignedInHere)
             .RequireRateLimiting(AttemptLimits.Registration);
 
-        // The links' pages and what they post change what the account signs in with: the sign-in's limit.
+        // The links' posts change what the account signs in with: the sign-in's limit (their pages only open).
         pages.MapGet(PageLinks.AddPasskey, OpenAddLink).RequireAuthorization(IdentityPolicies.SignedInHere);
         pages.MapPost(PageLinks.PasskeyCreationOptions, CreationOptions)
             .RequireAuthorization(IdentityPolicies.SignedInHere)

@@ -37,7 +37,31 @@ public sealed class EmailRevertTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past a cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
+    private readonly AccountWritesAtOnce _writesAtOnce = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        services.AddSingleton<TimeProvider>(_clock);
+        services.ConfigureDbContext<IdentityDbContext>(options => options.AddInterceptors(_writesAtOnce));
+    }
+
+    [Test]
+    public async Task TheLinkPostedTwiceAtOnce_ShouldGiveTheAddressBackOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a player whose address someone changed, and the link giving it back");
+        var (taker, email, _) = await SignedInAsync("twice");
+        var link = await ChangeAsync(taker, email, UniqueEmail("taken"));
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+
+        TestLog.Act("its button pressed twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(CreateClient(), link, PageLinks.EmailRevert,
+            ("id", query["id"]), ("token", query["token"]), ("newPassword", NewPassword));
+
+        TestLog.Assert("one gave the address back; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+        (await PostLoginAsync(CreateClient(), email, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
 
     [Test]
     public async Task TheLinkToThePreviousAddress_ShouldGiveItBack_WithANewPassword_EndingEveryOtherSignIn()

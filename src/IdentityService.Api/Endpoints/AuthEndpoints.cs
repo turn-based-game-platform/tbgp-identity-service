@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Platform.Shared.Web;
 using TurnBasedGame.IdentityService.Api.Pages;
 using TurnBasedGame.IdentityService.Application.Abstractions;
 using TurnBasedGame.IdentityService.Application.Auth;
@@ -11,10 +12,10 @@ using TurnBasedGame.IdentityService.Infrastructure.Auth;
 namespace TurnBasedGame.IdentityService.Api.Endpoints;
 
 /// <summary>
-/// The sign-in page of the Identity Service's own cookie session. The BFF redirects the browser here for the
-/// Authorization Code flow; after a successful sign-in the browser is redirected back to the authorize endpoint (via
-/// returnUrl). The session ends at the end session endpoint (<see cref="Infrastructure.Auth.EndSessionRequestHandler"/>),
-/// where a BFF's sign-out sends the browser.
+/// The sign-in page of the Identity Service's own cookie session, by a password or a passkey: the cookie's challenge — at
+/// the authorize endpoint or an account page — leads the browser here, and a sign-in returns it there (returnUrl; without
+/// one, to <see cref="AuthOptions.DefaultReturnUrl"/>). The session ends at the end session endpoint
+/// (<see cref="Infrastructure.Auth.EndSessionRequestHandler"/>), where a BFF's sign-out sends the browser.
 /// </summary>
 public static class AuthEndpoints
 {
@@ -76,7 +77,7 @@ public static class AuthEndpoints
     {
         var local = ReturnUrls.Local(returnUrl);
 
-        var result = await accountService.ValidateLoginAsync(email, password, ClientNetwork.Of(http), ct);
+        var result = await accountService.ValidateLoginAsync(email, password, ClientNetworks.OfRequest(http), ct);
         if (result.IsFailure)
         {
             // Past a wrong address or password the gate says what stops the account (the password was right).

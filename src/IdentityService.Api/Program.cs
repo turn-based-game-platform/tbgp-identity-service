@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
@@ -32,8 +33,30 @@ try
 
     builder.UsePlatformSerilog();
 
-    builder.Services.AddEndpointsApiExplorer();
-    builder.Services.AddPlatformOpenApi();
+    // The API document, described from this process's own comments; the sign-in, the registration and an account's own
+    // pages are forms of this service, outside it.
+    builder.Services.AddOpenApi(options => options.UsePlatformDocument(
+        "Identity service",
+        "The platform's players and accounts: a player's names and avatar, the picker that finds players, closing one's own " +
+        "account; the admins' registry of the accounts and their moderation, the owner's admins and the email templates the " +
+        "platform sends in its own name.",
+        new Dictionary<string, string>
+        {
+            [IdentityEndpoints.PlayersTag] = "The players — the people in the games: their profiles, names and avatars.",
+            [IdentityEndpoints.AccountsTag] = "The accounts — the sign-in and its life: closing one's own; an admin's registry, " +
+                "ban and closing; the owner's admins.",
+            [EmailTemplateEndpoints.Tag] = "The email provider's templates the platform's emails are made of — the owner's."
+        }));
+
+    // A caller of the API proves itself with an access token this service issues, which OpenIddict's validation reads —
+    // not ASP.NET Core's Bearer scheme, by which the platform's document finds a token by itself — so the document is told.
+    builder.Services.AddSingleton(new PlatformApiSecurity("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "An access token this service issues, in the Authorization header."
+    }));
 
     builder.Services.AddIdentityInfrastructure(builder.Configuration);
     builder.Services.AddIdentityMessaging(builder.Configuration);
@@ -55,13 +78,11 @@ try
     // The platform pipeline: Logging → Validation (the validators above) → CacheInvalidation → SaveChanges.
     builder.Services.AddPlatformBehaviors();
 
-    // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache. A central
-    // override, if ever needed, goes here and nowhere else.
+    // The one platform JSON policy for every channel here — HTTP, the bus and the Redis cache.
     builder.Services.AddPlatformJson();
     builder.Services.AddPlatformWeb();
     builder.Services.AddAntiforgery();
-    // The account pages (sign-in, registration, confirmation) are Razor components rendered by the endpoints, under the
-    // brand of the deployment's environment.
+    // The account pages are Razor components rendered by the endpoints, under the brand of the deployment's environment.
     builder.Services.AddRazorComponents();
     builder.Services.AddOptions<BrandingOptions>()
         .Bind(builder.Configuration.GetSection(BrandingOptions.SectionName))

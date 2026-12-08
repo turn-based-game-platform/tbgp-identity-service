@@ -26,6 +26,9 @@ public sealed class RevertEmailChangeCommandHandler(
     public async Task<Result> Handle(RevertEmailChangeCommand cmd, CancellationToken ct)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
+
+        // Held before the record is read: the link posted twice at once runs once, the second finding it used.
+        await reverts.HoldAsync(cmd.RevertId, ct);
         var revert = await reverts.GetByIdAsync(cmd.RevertId, ct);
         if (revert is null || !revert.Opens(cmd.Token, nowUtc))
         {

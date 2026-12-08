@@ -9,29 +9,27 @@ using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using TurnBasedGame.IdentityService.Application.Commands.SyncAdminBadge;
 using TurnBasedGame.IdentityService.Domain.Entities;
-using TurnBasedGame.IdentityService.Domain.Repositories;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Auth;
 
 /// <summary>
-/// Handles the authorization endpoint (Authorization Code flow + PKCE). The user is
-/// already authenticated via the Identity Service's own cookie (login session). This
-/// handler enforces the login gate (ban, deactivation, email confirmation), brings the
-/// admin badge up to date, decides the granted scopes (<see cref="ScopeGrant"/>) and signs
-/// in the authorization code principal. The code is later exchanged at the token endpoint.
+/// Handles the authorization endpoint (Authorization Code flow + PKCE): reads the sign-in here (this service's cookie) —
+/// none, or one the app asks to be made anew (<c>prompt=login</c>, past <c>max_age</c>), leads to the sign-in page, or
+/// is <c>login_required</c> under <c>prompt=none</c> — then applies the gate (<see cref="SignInGate"/>), brings the admin
+/// badge up to date, decides the granted scopes (<see cref="ScopeGrant"/>) and signs in the code's principal. The code is
+/// later exchanged at the token endpoint.
 /// </summary>
 public sealed class AuthorizationRequestHandler(
     UserManager<IdentityUser<Guid>> userManager,
-    IPlayerProfileRepository profiles,
+    SignInGate gate,
     ISender sender,
     TimeProvider clock)
     : IOpenIddictServerHandler<OpenIddictServerEvents.HandleAuthorizationRequestContext>
 {
     public async ValueTask HandleAsync(OpenIddictServerEvents.HandleAuthorizationRequestContext context)
     {
-        // The OpenIddict server middleware runs at the very start of the pipeline (via
-        // IStartupFilter), BEFORE UseAuthentication(). HttpContext.User is therefore not
-        // yet populated by the cookie handler, so we must authenticate explicitly.
+        // OpenIddict handles the request inside UseAuthentication(), before HttpContext.User is set — and the default
+        // authenticate scheme is the bearer token's: the cookie is read explicitly.
         var httpContext = context.Transaction.GetHttpRequest()?.HttpContext;
         if (httpContext is null)
         {
@@ -67,33 +65,15 @@ public sealed class AuthorizationRequestHandler(
             return;
         }
 
-        // Include deactivated profiles (hidden by the query filter) so the gate can reject them.
-        var profile = await profiles.GetForSignInAsync(user.Id, httpContext.RequestAborted);
-        if (profile is { IsBanned: true })
+        if (await gate.RefusalAsync(user, httpContext.RequestAborted) is { } refusal)
         {
-            context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
-                description: "This account has been banned.");
+            context.Reject(error: OpenIddictConstants.Errors.AccessDenied, description: refusal.Message);
             return;
         }
 
-        if (profile is { IsDeleted: true })
-        {
-            context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
-                description: "This account has been deactivated.");
-            return;
-        }
-
-        if (!user.EmailConfirmed)
-        {
-            context.Reject(
-                error: OpenIddictConstants.Errors.AccessDenied,
-                description: "Email address is not confirmed.");
-            return;
-        }
-
-        // The badge shows the admin's rights — the owner's too, who is never shown as anything but an admin.
+        // The badge shows the admin's rights — the owner's too, who is never shown as anything but an admin. It follows the
+        // account, not this request: written (a command of its own) before the scopes are decided, for a request refused
+        // below too.
         var roles = await userManager.GetRolesAsync(user);
         await sender.Send(new SyncAdminBadgeCommand(user.Id, AccountRoles.RoleOf(roles).HoldsAdminRights()));
 
@@ -155,7 +135,7 @@ public sealed class AuthorizationRequestHandler(
             roleType: OpenIddictConstants.Claims.Role);
 
         identity.SetClaim(OpenIddictConstants.Claims.Subject, user.Id.ToString());
-        // The account's name is its id; the apps show its address.
+        // The name claim carries the address the apps show (the account system's user name is the id).
         identity.SetClaim(OpenIddictConstants.Claims.Name, user.Email ?? user.Id.ToString());
         identity.SetClaim(OpenIddictConstants.Claims.Email, user.Email ?? string.Empty);
 

@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using OpenIddict.Abstractions;
@@ -13,25 +14,27 @@ using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
+using TurnBasedGame.IdentityService.Infrastructure.Logging;
 
 namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 
-/// <summary>
-/// ASP.NET Core Identity implementation of <see cref="IAccountService"/>.
-/// </summary>
 public sealed class AccountService(
     UserManager<IdentityUser<Guid>> userManager,
     IdentityDbContext db,
-    IPlayerProfileRepository profiles,
     IPasswordLockoutRepository lockouts,
     IOpenIddictTokenManager tokens,
+    SignInGate gate,
     IOptions<AuthOptions> auth,
-    TimeProvider clock) : IAccountService
+    TimeProvider clock,
+    ILogger<AccountService> logger) : IAccountService
 {
     private static readonly IdentityUser<Guid> DummyUser = new();
     private static string? _dummyHash;
 
-    /// <summary>A hash of a random password, made by this service's own hasher (same algorithm and cost).</summary>
+    /// <summary>
+    /// A hash of a random password, made by this service's own hasher (same algorithm and cost), once per process. Its
+    /// field is set without a lock: two first calls at once each make a hash, and either serves.
+    /// </summary>
     private string DummyHash() =>
         _dummyHash ??= userManager.PasswordHasher.HashPassword(DummyUser, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
 
@@ -143,13 +146,14 @@ public sealed class AccountService(
 
     public async Task<Result<Guid>> ValidateLoginAsync(string email, string password, string network, CancellationToken ct = default)
     {
-        // Every answer up to the password check costs one password hash and reads the same, so neither the time
-        // nor the text tells an unknown address, a wrong password and a locked pair apart. An account is found by its
+        // Every answer up to the password check costs one password hash and reads the same — an unknown address, a wrong
+        // password and a locked pair alike; a wrong password's count adds only a short write. An account is found by its
         // address, unique among the accounts; its name is its id.
         var user = await userManager.FindByEmailAsync(email);
         if (user is null)
         {
             userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyHash(), password);
+            IdentityLog.SignInNamedNoAccount(logger);
             return DomainErrors.Account.InvalidCredentials();
         }
 
@@ -158,25 +162,9 @@ public sealed class AccountService(
             return DomainErrors.Account.InvalidCredentials();
         }
 
-        // Include deactivated profiles — they are hidden by the global query filter, but the
-        // login gate must still see them to reject a deactivated (or banned) account.
-        var profile = await profiles.GetForSignInAsync(user.Id, ct);
-        if (profile is { IsBanned: true })
-        {
-            return DomainErrors.Account.Banned();
-        }
-
-        if (profile is { IsDeleted: true })
-        {
-            return DomainErrors.Account.Deactivated();
-        }
-
-        if (!user.EmailConfirmed)
-        {
-            return DomainErrors.Account.EmailNotConfirmed();
-        }
-
-        return Result<Guid>.Success(user.Id);
+        return await gate.RefusalAsync(user, ct) is { } refusal
+            ? refusal
+            : Result<Guid>.Success(user.Id);
     }
 
     public async Task<RegisteredAccount?> FindAccountAsync(string email, CancellationToken ct = default)
@@ -344,6 +332,9 @@ public sealed class AccountService(
     public async Task RevokeTokensAsync(Guid userId, CancellationToken ct = default) =>
         await tokens.RevokeBySubjectAsync(userId.ToString(), ct);
 
+    public async Task EndSignInsAsync(Guid userId, CancellationToken ct = default) =>
+        Ensure(await userManager.UpdateSecurityStampAsync(await FindAccountAsync(userId)), "renew the security stamp");
+
     public async Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default)
     {
         var user = await userManager.FindByIdAsync(userId.ToString());
@@ -398,11 +389,13 @@ public sealed class AccountService(
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         if (await lockouts.IsLockedAsync(user.Id, network, nowUtc, ct))
         {
+            IdentityLog.PasswordWhileLocked(logger, user.Id);
             return false;
         }
 
         if (!matches)
         {
+            IdentityLog.PasswordWrong(logger, user.Id);
             await CountFailureAsync(user.Id, network, nowUtc, ct);
             return false;
         }
@@ -427,7 +420,11 @@ public sealed class AccountService(
                 await lockouts.AddAsync(pair, ct);
             }
 
-            pair.Fail(nowUtc, auth.Value.Lockout.Rule);
+            if (pair.Fail(nowUtc, auth.Value.Lockout.Rule))
+            {
+                IdentityLog.PairLocked(logger, accountId, pair.LockedUntilUtc!.Value);
+            }
+
             await db.SaveChangesAsync(ct);
             if (own is not null)
             {

@@ -45,7 +45,7 @@ stops the start, naming the key.
 | `ConnectionStrings:Default` | PostgreSQL — the accounts, the profiles, OpenIddict, the outbox, the scheduler and the key ring |
 | `ConnectionStrings:redis` | Redis — the profile cache |
 | `RabbitMQ:Host` | The broker |
-| `ObjectStorage:ServiceUrl`, `ObjectStorage:Region`, `ObjectStorage:AccessKey`, `ObjectStorage:SecretKey` | The S3-compatible object storage of the avatars (the bucket is created at start); the region is the one the storage is configured with |
+| `ObjectStorage:ServiceUrl`, `ObjectStorage:Region`, `ObjectStorage:AccessKey`, `ObjectStorage:SecretKey` | The S3-compatible object storage of the avatars (the bucket `identity-service` is created at start; once a deployment is up, the key may create no other); the region is the one the storage is configured with |
 | `Auth:PublicAddress` | This service's public address: the issuer of the tokens and the base of the confirmation link; https, or plain http only when it is local. Its scheme decides: on https `/connect/*` takes only https requests |
 | `Auth:DefaultReturnUrl` | Where a sign-in without a return address lands (the player app) |
 | `Auth:Keys:Signing`, `Auth:Keys:Encryption` | The keys that sign the tokens and encrypt the codes and refresh tokens — RSA private keys in PEM |
@@ -57,8 +57,9 @@ stops the start, naming the key.
 | `Owner:Email`, `Owner:Password`, `Owner:Nickname` | The owner to seed while the platform has none — required in a deployment (where its environment file is) until then; a password outside the rule (below) stops the start |
 | `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — the logs go to Seq where the deployment names it |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — behind a proxy that takes TLS off, needed for an https `Auth:PublicAddress`, and for the client's own address, by whose network the attempt limits and the password lockout count |
-| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/swagger`), anonymous; off without the key |
+| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/scalar/v1`, Scalar — nothing sent outward), anonymous; off without the key |
 | `Diagnostics:StackTraces` | `true` puts an exception's stack into its error answer — a developer's setting; off without the key |
+| `Telemetry:Endpoint` | The OpenTelemetry receiver's base address (OTLP over HTTP — Seq's is `http://<seq>/ingest/otlp`): the service's spans and metrics go there; nothing is shipped without it |
 
 ## Endpoints
 
@@ -124,18 +125,24 @@ stops the start, naming the key.
   passkey's sign-in is not locked. A reset, an e-mail address given back and the operator's recovery lift every lock of the
   account; the scheduler forgets a pair a day after its last wrong password. The attempt limits count a client by the same
   network.
-- **The API document** names every answer — the success's type and each refusal as the platform's problem — and the rules
-  of the fields a request body carries; it leaves the account pages out (forms, not the API) and is published where the
-  deployment says so (`Diagnostics:ApiDocument`). A success with nothing to say is 204.
+- **The API document** says what every route is and does, described from the service's own comments — each operation
+  named and under its resource's tag (`Players`, `Accounts`, `Email templates`), each value and record described, each
+  refusal naming its codes, the rules of the fields a request body carries — in the platform's one form, which its test
+  holds; it leaves the account pages out (forms, not the API) and is published where the deployment says so
+  (`Diagnostics:ApiDocument`). A success with nothing to say is 204. The email templates are the service's own records,
+  carried over into the email provider's SDK and back by the routes — its types never cross the API.
 - **Request bodies:** at most 64 KB on any route; the avatar's upload takes its picture and form, an email template
   256 KB; a larger body is a 413 as it is read.
 - **Avatars:** an upload (`multipart/form-data`, at most 512 KB and 1024×1024 pixels; the player app crops and shrinks
   it first) is read by its content — JPEG, PNG or WebP, whatever type the client claims — and encoded anew as WebP in
   64, 128 and 256 pixels, so no metadata (a photo's location) and nothing embedded is kept; the images live in the
-  object storage under their version (a short hash), the previous version is removed. `GET /players/{id}/avatar` serves
-  one size: at the current version (`v`, from the profile's `avatarVersion`) cached by the browser for good
-  (`immutable`), otherwise checked each time.
-- **Ban / deactivation enforcement:** custom OpenIddict handler + login gate reject token issuance/refresh for banned **or** deactivated users (`IsDeleted`). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /accounts/me`, admin via `/admin/accounts/{id}/deactivate` + `/admin/accounts/{id}/reactivate`; a global query filter hides deactivated profiles.
+  object storage under their version (a short hash), and an upload first removes every earlier image of the player — the
+  previous version and any a failed upload left; uploads of one player run one after the other, so none is refused and
+  no image stays behind. `GET /players/{id}/avatar` serves one size: at the current
+  version (`v`, from the profile's `avatarVersion`) cached by the browser for good (`immutable`), otherwise checked each
+  time; the version comes with the cached profile and is the image's tag, so a browser holding it gets a 304 without the
+  storage being read.
+- **Ban / deactivation enforcement:** one gate at every way in — a sign-in by a password or a passkey, an app's authorization, a refresh — refuses a banned or deactivated account (`IsDeleted`), or one not confirmed yet, each refusal a line naming the account; a ban or a closed account also ends the sign-in here at once (a new security stamp). Deactivation (`ISoftDeletable`) is account lifecycle, distinct from ban: self via `DELETE /accounts/me`, admin via `/admin/accounts/{id}/deactivate` + `/admin/accounts/{id}/reactivate`; a global query filter hides deactivated profiles.
 - **Registration, sign-in and the password change are pages of this service,** so a password never passes through an
   app. The sign-in here lives 30 minutes without use (`Auth:SignInLifetime`) and is checked against the account's
   security stamp at every use. A player signed in here changes the password on `/account/password` — the current one

@@ -23,6 +23,8 @@ public sealed class RemovePasskeyCommandHandler(
 {
     public async Task<Result> Handle(RemovePasskeyCommand cmd, CancellationToken ct)
     {
+        // Held before the profile is read: the link posted twice at once runs once, the second finding it spent.
+        await profiles.HoldCredentialsAsync(cmd.AccountId, ct);
         var profile = await profiles.GetByIdAsync(cmd.AccountId, ct);
         if (profile?.PasskeyChangeRequestId is not { } requestId
             || !await passkeys.IsChangeTokenValidAsync(cmd.AccountId, PasskeyChanges.RemovalPurpose(requestId, cmd.PasskeyId), cmd.Token, ct)

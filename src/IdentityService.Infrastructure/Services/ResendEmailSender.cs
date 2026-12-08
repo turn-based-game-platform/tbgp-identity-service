@@ -11,8 +11,8 @@ namespace TurnBasedGame.IdentityService.Infrastructure.Services;
 /// Resend transactional email sender backed by the official Resend .NET SDK. Each email is a Resend template named in
 /// <see cref="EmailTemplates"/>, filled with its variables: the confirmation email's <c>confirmationUrl</c>, the password
 /// reset's <c>resetUrl</c>, the reset notice's <c>forgotPasswordUrl</c>, the e-mail change's <c>confirmationUrl</c>, its
-/// notice's <c>newEmail</c>, the passkey addition's and removal's <c>confirmationUrl</c>, the address attempt notice's
-/// <c>attempt</c> and <c>forgotPasswordUrl</c>.
+/// notice's <c>newEmail</c> and <c>revertUrl</c>, the passkey addition's and removal's <c>confirmationUrl</c>, the
+/// address attempt notice's <c>attempt</c> and <c>forgotPasswordUrl</c>.
 /// </summary>
 public sealed class ResendEmailSender(
     IResend resend,

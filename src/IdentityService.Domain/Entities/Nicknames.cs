@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 
 namespace TurnBasedGame.IdentityService.Domain.Entities;
@@ -37,6 +38,17 @@ public static partial class Nicknames
     /// allowed characters are ASCII, so the invariant upper case is exact.
     /// </summary>
     public static string Normalize(string nickname) => nickname.ToUpperInvariant();
+
+    /// <summary>
+    /// Whether <paramref name="nickname"/>, whatever its case, is kept for the platform: a player named so would pass for
+    /// the platform's own. A player's request is held to it; the owner's seed is not — the owner is the platform's.
+    /// </summary>
+    public static bool IsReserved(string nickname) => Reserved.Contains(Normalize(nickname));
+
+    private static readonly FrozenSet<string> Reserved = new[]
+    {
+        "admin", "administrator", "moderator", "support", "system", "owner", "root", "staff", "official"
+    }.Select(Normalize).ToFrozenSet(StringComparer.Ordinal);
 
     [GeneratedRegex(Pattern)]
     private static partial Regex AllowedCharacters();

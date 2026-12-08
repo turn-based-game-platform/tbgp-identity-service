@@ -6,7 +6,7 @@ namespace TurnBasedGame.IdentityService.Application.Validation;
 
 /// <summary>
 /// The nickname rule (<see cref="Nicknames"/>) for a request's validator — a 400 under its field, one problem at a time
-/// (an empty nickname is not also reported as one of disallowed characters).
+/// (an empty nickname is not also reported as one of disallowed characters); a nickname kept for the platform is one.
 /// </summary>
 public static class NicknameRules
 {
@@ -17,5 +17,8 @@ public static class NicknameRules
             .MaximumLength(Nicknames.MaxLength).WithMessage($"Nickname must not exceed {Nicknames.MaxLength} characters.")
             .Matches(Nicknames.Pattern)
             .WithErrorCode(DomainErrors.PlayerProfile.NicknameInvalidCode)
-            .WithMessage(DomainErrors.PlayerProfile.NicknameInvalidMessage);
+            .WithMessage(DomainErrors.PlayerProfile.NicknameInvalidMessage)
+            .Must(nickname => !Nicknames.IsReserved(nickname))
+            .WithErrorCode(DomainErrors.PlayerProfile.NicknameReservedCode)
+            .WithMessage(DomainErrors.PlayerProfile.NicknameReservedMessage);
 }

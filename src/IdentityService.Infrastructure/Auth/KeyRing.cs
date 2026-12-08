@@ -39,6 +39,7 @@ public static class KeyRing
 
     private static X509Certificate2 Certificate(KeyRingOptions settings)
     {
+        // The certificate is read alone first, then with its key, so a failure names the setting at fault.
         try
         {
             X509Certificate2.CreateFromPem(settings.Certificate).Dispose();

@@ -13,6 +13,7 @@ using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
 using TurnBasedGame.IdentityService.Infrastructure.Auth;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 using TurnBasedGame.IdentityService.Infrastructure.Messaging;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
@@ -33,7 +34,33 @@ public sealed class PasswordResetTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past the email's cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
+    private readonly AccountWritesAtOnce _writesAtOnce = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        services.AddSingleton<TimeProvider>(_clock);
+        services.ConfigureDbContext<IdentityDbContext>(options => options.AddInterceptors(_writesAtOnce));
+    }
+
+    [Test]
+    public async Task TheLinkPostedTwiceAtOnce_ShouldSetThePasswordOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a confirmed player's reset link");
+        var email = UniqueEmail("reset-twice");
+        await RegisterAndConfirmAsync(CreateClient(), email);
+        (await ForgotPasswordAsync(CreateClient(), email)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasswordResetsAsync(email)).Single().Link;
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+
+        TestLog.Act("its button pressed twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(CreateClient(), link, "/reset-password",
+            ("userId", query["userId"]), ("token", query["token"]), ("returnUrl", query["returnUrl"]), ("newPassword", NewPassword));
+
+        TestLog.Assert("one set the password; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+        (await PostLoginAsync(CreateClient(), email, NewPassword)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+    }
 
     [Test]
     public async Task ForgotPassword_ShouldEmailALink_ToAnAccount_AnsweringTheSameWhateverTheAddress()

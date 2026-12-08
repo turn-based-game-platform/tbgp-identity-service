@@ -4,9 +4,7 @@ using TurnBasedGame.IdentityService.Domain.Entities;
 namespace TurnBasedGame.IdentityService.Application.Abstractions;
 
 /// <summary>
-/// Abstraction over the ASP.NET Core Identity account system. Keeps the Application
-/// layer free of Identity-specific types (UserManager, IdentityUser). Implemented in
-/// Infrastructure.
+/// The account system (ASP.NET Core Identity) as the commands use it.
 /// </summary>
 public interface IAccountService
 {
@@ -25,7 +23,8 @@ public interface IAccountService
     Task<Result<string>> GenerateEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>
-    /// Issues a fresh email confirmation token and invalidates every one issued before it.
+    /// Issues a fresh email confirmation token under a new security stamp: every confirmation link sent before dies, and
+    /// with them every other link bound to the stamp (a pending password reset's).
     /// </summary>
     Task<Result<string>> RenewEmailConfirmationTokenAsync(Guid userId, CancellationToken ct = default);
 
@@ -117,6 +116,12 @@ public interface IAccountService
 
     /// <summary>Revokes every token issued to the account: an app's refresh token is refused from then on.</summary>
     Task RevokeTokensAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ends every sign-in here of the account at once — a new security stamp, which the sign-in cookie is checked against
+    /// at every use: its access was taken away (banned, closed), so its own account's pages close to it too.
+    /// </summary>
+    Task EndSignInsAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>The account's place in the platform's roles, read from the account system at the time of the call.</summary>
     Task<AccountRole> GetRoleAsync(Guid userId, CancellationToken ct = default);

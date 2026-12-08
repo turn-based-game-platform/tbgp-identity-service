@@ -2,16 +2,19 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using Platform.Shared.Web;
 using TurnBasedGame.IdentityService.Application.Auth;
 
 namespace TurnBasedGame.IdentityService.Api.Pages;
 
 /// <summary>
-/// Limits on the account pages' form posts, per client network (<see cref="ClientNetwork"/>): signing in, with the password
-/// change — whose current password is a guess too — and the reset (against guessing passwords — the lock of a pair of an
-/// account and a network holds one account; this holds a network trying many) and registration with requests for the
-/// confirmation email again and for a reset link (against enumerating addresses and flooding mailboxes). A refused attempt
-/// is a 429 with <c>Retry-After</c> and a page saying when to try again. Limits come from <see cref="AuthOptions"/>.
+/// Limits on the account pages' posts, per client network (<see cref="ClientNetworks.OfRequest"/>), from
+/// <see cref="AuthOptions"/>. <see cref="SignIn"/> on whatever tries or changes what an account signs in with — a sign-in by
+/// a password or a passkey, a password changed or set by a link, an address changed or given back, a passkey added or
+/// removed (the lock of a pair of an account and a network holds one account; this holds a network trying many).
+/// <see cref="Registration"/> on the asks that email an address and take no password — a registration, the confirmation
+/// email again, a reset link, a link changing the passkeys (against enumerating addresses and flooding mailboxes). A
+/// refused attempt is a 429 with <c>Retry-After</c> and a page saying when to try again.
 /// </summary>
 public static class AttemptLimits
 {
@@ -46,7 +49,7 @@ public static class AttemptLimits
     {
         var limit = limitOf(context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value);
         return RateLimitPartition.GetFixedWindowLimiter(
-            ClientNetwork.Of(context),
+            ClientNetworks.OfRequest(context),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limit.PermitLimit, Window = limit.Window, QueueLimit = 0 });
     }
 }

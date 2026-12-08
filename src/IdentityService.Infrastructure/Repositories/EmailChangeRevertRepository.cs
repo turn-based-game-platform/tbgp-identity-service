@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Shared.Infrastructure.Persistence;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Repositories;
 using TurnBasedGame.IdentityService.Infrastructure.Data;
@@ -12,6 +13,9 @@ public sealed class EmailChangeRevertRepository(IdentityDbContext context) : IEm
 
     public async Task<EmailChangeRevert?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         await context.EmailChangeReverts.FindAsync([id], ct);
+
+    public async Task HoldAsync(Guid id, CancellationToken ct = default) =>
+        await context.Database.LockForTransactionAsync($"email-reverts:{id}", ct);
 
     public async Task<List<EmailChangeRevert>> GetLaterAsync(Guid accountId, DateTime changedAtUtc, CancellationToken ct = default) =>
         await Later(context, accountId, changedAtUtc).ToListAsync(ct);

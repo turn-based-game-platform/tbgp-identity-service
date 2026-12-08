@@ -10,8 +10,8 @@ public sealed class ResendOptions
     public const string SectionName = "Resend";
 
     /// <summary>
-    /// How long a call to the provider waits for its answer — past it the call fails, and a consumer retries it on its
-    /// ladder; the confirmation email's consumer holds its inbox's transaction meanwhile.
+    /// How long a call to the provider waits for its answer — past it the call fails, and the consumer retries it on its
+    /// ladder; the consumer holds its inbox's transaction meanwhile.
     /// </summary>
     public TimeSpan Timeout { get; init; }
 
@@ -47,7 +47,10 @@ public sealed class EmailTemplates
     /// <summary>The email to a new address of an account; its one variable is <c>confirmationUrl</c>.</summary>
     public string EmailChange { get; init; } = string.Empty;
 
-    /// <summary>The email telling an account's previous address it was changed; its one variable is <c>newEmail</c>, masked.</summary>
+    /// <summary>
+    /// The email telling an account's previous address it was changed; its variables are <c>newEmail</c>, masked, and
+    /// <c>revertUrl</c>, the link that gives the previous address back.
+    /// </summary>
     public string EmailChangeNotice { get; init; } = string.Empty;
 
     /// <summary>The email whose link adds a passkey to the account; its one variable is <c>confirmationUrl</c>.</summary>

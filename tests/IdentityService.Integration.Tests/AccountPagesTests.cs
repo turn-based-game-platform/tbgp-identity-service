@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -89,6 +90,19 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task Register_WithANicknameKeptForThePlatform_ShouldSaySoOnThePage_AndMakeNoAccount()
+    {
+        var email = UniqueEmail("name-kept");
+
+        var response = await RegisterAsync(CreateClient(), email, nickname: "Support");
+
+        var page = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain("kept for the platform");
+        (await QueuedConfirmationEmailsAsync(email)).Should().BeEmpty();
+    }
+
+    [Test]
     public async Task Register_WithInvalidFields_ShouldShowEachProblem_AndKeepWhatWasTyped()
     {
         var response = await RegisterAsync(CreateClient(), "not-an-email", password: "short", nickname: "");
@@ -118,6 +132,47 @@ public sealed class AccountPagesTests : IdentityIntegrationTestBase
         var accepted = await RegisterAsync(CreateClient(), email, password: Password[..Passwords.MinLength]);
 
         TestLog.Assert("on to \"check your email\"");
+        accepted.StatusCode.Should().Be(HttpStatusCode.Redirect, await accepted.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Register_WithAPasswordOneLongerThanTheRule_ShouldBeRefused_AndWithOneAsLongAsTheRule_Accepted()
+    {
+        var email = UniqueEmail("password-longest");
+        var longest = Convert.ToBase64String(RandomNumberGenerator.GetBytes(Passwords.MaxLength / 4 * 3));
+
+        TestLog.Act($"register with a password of {Passwords.MaxLength + 1} characters");
+        var refused = await RegisterAsync(CreateClient(), email, password: longest + "x");
+
+        TestLog.Assert("the page names the rule, and no account is made");
+        var page = await refused.Content.ReadAsStringAsync();
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain($"{Passwords.MaxLength} characters or fewer");
+        (await FindAccountAsync(email)).Should().BeNull();
+
+        TestLog.Act($"the same address with a password of {Passwords.MaxLength} characters");
+        var accepted = await RegisterAsync(CreateClient(), email, password: longest);
+
+        TestLog.Assert("on to \"check your email\"");
+        longest.Length.Should().Be(Passwords.MaxLength);
+        accepted.StatusCode.Should().Be(HttpStatusCode.Redirect, await accepted.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Register_WithAnAddressOneLongerThanTheRule_ShouldBeRefused_AndWithOneAsLongAsTheRule_Accepted()
+    {
+        const string domain = "@test.com";
+        var longest = $"a{Guid.NewGuid():N}".PadRight(EmailAddresses.MaxLength - domain.Length, 'a') + domain;
+        var tooLong = "b" + longest;
+
+        var refused = await RegisterAsync(CreateClient(), tooLong);
+        var accepted = await RegisterAsync(CreateClient(), longest);
+
+        var page = await refused.Content.ReadAsStringAsync();
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, page);
+        page.Should().Contain($"{EmailAddresses.MaxLength} characters or fewer");
+        (await FindAccountAsync(tooLong)).Should().BeNull();
+        longest.Length.Should().Be(EmailAddresses.MaxLength);
         accepted.StatusCode.Should().Be(HttpStatusCode.Redirect, await accepted.Content.ReadAsStringAsync());
     }
 

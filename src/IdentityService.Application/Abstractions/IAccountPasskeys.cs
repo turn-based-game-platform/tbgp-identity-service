@@ -3,8 +3,8 @@ using Platform.Shared.Kernel.Primitives;
 namespace TurnBasedGame.IdentityService.Application.Abstractions;
 
 /// <summary>
-/// An account's passkeys, kept by the account system (ASP.NET Core Identity): what this service asks of them, free of
-/// Identity's types. A key is named by its credential id in base64url. Implemented in Infrastructure.
+/// An account's passkeys, kept by the account system (ASP.NET Core Identity), as the commands and the sign-in use them. A
+/// key is named by its credential id in base64url.
 /// </summary>
 public interface IAccountPasskeys
 {

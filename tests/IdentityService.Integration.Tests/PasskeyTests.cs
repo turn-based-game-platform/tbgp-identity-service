@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NUnit.Framework;
@@ -12,6 +14,7 @@ using TurnBasedGame.Contracts.IdentityService;
 using TurnBasedGame.IdentityService.Application.Auth;
 using TurnBasedGame.IdentityService.Domain.Entities;
 using TurnBasedGame.IdentityService.Domain.Errors;
+using TurnBasedGame.IdentityService.Infrastructure.Data;
 
 namespace TurnBasedGame.IdentityService.Integration.Tests;
 
@@ -29,7 +32,14 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     /// <summary>The service's clock: a test moves it past the emails' cooldown instead of waiting.</summary>
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
 
-    protected override void ConfigureTestServices(IServiceCollection services) => services.AddSingleton<TimeProvider>(_clock);
+    private readonly AccountWritesAtOnce _writesAtOnce = new();
+
+    // The lines a refused key leaves, Warnings both, are read from this provider.
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        services.AddSingleton<TimeProvider>(_clock).AddLogging(logging => logging.AddFakeLogging());
+        services.ConfigureDbContext<IdentityDbContext>(options => options.AddInterceptors(_writesAtOnce));
+    }
 
     /// <summary>Just past the cooldown of the passkeys' emails.</summary>
     private TimeSpan Cooldown =>
@@ -165,6 +175,51 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     }
 
     [Test]
+    public async Task ARemovalLinkPostedTwiceAtOnce_ShouldRemoveOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a player with a key and the link removing it");
+        var (client, email, accountId) = await SignedInAsync("removes-twice");
+        using var device = new SoftwareAuthenticator();
+        (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        _clock.Advance(Cooldown);
+        (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-remove", ("id", device.Id)))
+            .StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasskeyRemovalsAsync(email)).Single();
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query);
+
+        TestLog.Act("its button pressed twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(
+            client, link, "/account/security/passkeys/remove", ("id", query["id"]), ("token", query["token"]));
+
+        TestLog.Assert("one removed the key; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+        (await KeysAsync(accountId)).Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task AnAdditionLinkPostedTwiceAtOnce_ShouldAddOnce_TheOtherToldItDoesNotWork()
+    {
+        TestLog.Arrange("a player's link adding a key, the key made by the device");
+        var (client, email, accountId) = await SignedInAsync("adds-twice");
+        (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-add")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasskeyAdditionsAsync(email)).Single();
+        var token = System.Web.HttpUtility.ParseQueryString(new Uri(new Uri(Origin), link).Query)["token"];
+        var options = await SubmitFormAsync(client, link, "/account/security/passkeys/creation-options", ("token", token));
+        using var device = new SoftwareAuthenticator();
+        var credential = device.Create(await options.Content.ReadAsStringAsync(), Origin);
+
+        TestLog.Act("the key posted twice: both posts past the link's checks before either writes");
+        _writesAtOnce.Arm();
+        var answers = await SubmitFormTwiceAtOnceAsync(
+            client, link, "/account/security/passkeys/add", ("token", token), ("credentialJson", credential));
+
+        TestLog.Assert("one added the key; the other is the page of a link that does not work");
+        await ShouldBeOneDoneTheOtherSpentAsync(answers);
+        (await KeysAsync(accountId)).Should().ContainSingle();
+    }
+
+    [Test]
     public async Task TheLinks_ShouldWorkOnlySignedInToTheirAccount()
     {
         TestLog.Arrange("a player's link to add a key, a browser not signed in and a browser of another account");
@@ -276,9 +331,12 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         TestLog.Act("the key signs in");
         var refused = await SignInWithPasskeyAsync(CreateClient(), device, accountId);
 
-        TestLog.Assert("refused as the sign-in refuses a banned account");
+        TestLog.Assert("refused as the sign-in refuses a banned account, its line the same Warning");
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.Banned().Message);
+        Factory.Services.GetFakeLogCollector().GetSnapshot().Should().ContainSingle(line => line.Id.Name == "BannedAccountRefused"
+                && line.StructuredState!.Contains(new KeyValuePair<string, string?>("TargetUserId", accountId.ToString())))
+            .Which.Level.Should().Be(LogLevel.Warning);
     }
 
     [Test]
@@ -308,11 +366,14 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         (await AddPasskeyAsync(client, email, device)).StatusCode.Should().Be(HttpStatusCode.Redirect);
 
         TestLog.Act("it is posted");
+        var before = Factory.Services.GetFakeLogCollector().GetSnapshot().Count(line => line.Id.Name == "PasskeyRefused");
         var refused = await SignInWithPasskeyAsync(CreateClient(), device, accountId, origin: "https://elsewhere.example");
 
-        TestLog.Assert("refused");
+        TestLog.Assert("refused, and a line says so");
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain(DomainErrors.Account.PasskeySignInFailedMessage);
+        Factory.Services.GetFakeLogCollector().GetSnapshot().Where(line => line.Id.Name == "PasskeyRefused")
+            .Should().HaveCount(before + 1).And.OnlyContain(line => line.Level == LogLevel.Warning);
     }
 
     [Test]
@@ -394,6 +455,26 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
     }
 
     /// <summary>The account's keys as the account system keeps them.</summary>
+    [Test]
+    public async Task AKeysName_AtItsLongest_ShouldBeKept_AndOneLongerRefused()
+    {
+        TestLog.Arrange("a player signed in here, the emailed link to add a key, and a device");
+        var (client, email, accountId) = await SignedInAsync("key-name");
+        using var device = new SoftwareAuthenticator();
+        (await SubmitFormAsync(client, SecurityPage, "/account/security/passkeys/ask-to-add")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var link = (await QueuedPasskeyAdditionsAsync(email))[^1];
+        var longest = new string('k', Passkeys.MaxNameLength);
+
+        TestLog.Act("the key posted under a name one past the longest, then under the longest");
+        var refused = await AddPasskeyByLinkAsync(client, link, device, longest + "k");
+        var added = await AddPasskeyByLinkAsync(client, link, device, longest);
+
+        TestLog.Assert("the first refused, the second kept under its name");
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        added.StatusCode.Should().Be(HttpStatusCode.Redirect, await added.Content.ReadAsStringAsync());
+        (await KeysAsync(accountId)).Should().ContainSingle().Which.Name.Should().Be(longest);
+    }
+
     private async Task<IList<UserPasskeyInfo>> KeysAsync(Guid accountId)
     {
         using var scope = Factory.Services.CreateScope();
