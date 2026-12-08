@@ -70,6 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
+- **Resend 0.30.0**, past 0.23.0: nothing the service uses changed — its emails and the templates go and come back as
+  before, and the provider's published contract is the same for them. The SDK takes the patched web utilities itself
+  (10.0.15), so the service's own pin of them goes. A template variable's fallback value it still writes under a name
+  the provider does not use, so the service still does not carry it.
 - **Platform.Shared 1.39.0** (breaking), past 1.38.1: the service's spans and metrics go to the receiver its environment
   names (`Telemetry:Endpoint`) — a request a trace of its steps: its outgoing calls, its database commands, the
   messages it sends and consumes; a probe and a background poll none — and its metrics: the runtime's, the requests',
