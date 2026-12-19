@@ -62,8 +62,9 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         var kept = (await KeysAsync(accountId)).Should().ContainSingle().Subject;
         kept.CredentialId.Should().Equal(device.CredentialId);
         kept.PublicKey.Should().NotBeEmpty();
-        kept.AttestationObject.Should().BeEmpty("the raw registration may name the device");
-        kept.ClientDataJson.Should().BeEmpty();
+        var record = (await KeptPasskeysAsync(accountId)).Should().ContainSingle().Subject;
+        record.Data.AttestationObject.Should().BeEmpty("the raw registration may name the device");
+        record.Data.ClientDataJson.Should().BeEmpty();
     }
 
     [Test]
@@ -480,6 +481,15 @@ public sealed class PasskeyTests : IdentityIntegrationTestBase
         using var scope = Factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
         return await users.GetPasskeysAsync((await users.FindByIdAsync(accountId.ToString()))!);
+    }
+
+    /// <summary>The account's keys as the database keeps them — Identity's passkey info hands out no raw registration, so
+    /// what is kept of it is read from the record.</summary>
+    private async Task<List<IdentityUserPasskey<Guid>>> KeptPasskeysAsync(Guid accountId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        return await context.Set<IdentityUserPasskey<Guid>>().AsNoTracking().Where(key => key.UserId == accountId).ToListAsync();
     }
 
     /// <summary>A confirmed player signed in here: the browser, the e-mail address and the account's id.</summary>
