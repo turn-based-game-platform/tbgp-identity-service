@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **On the .NET security servicing release 10.0.16** (from 10.0.15; CVE-2026-128145, a denial of service): the
+  platform's libraries 1.39.2, the .NET packages and the EF tool 10.0.16, the SDK 10.0.405, the runtime image
+  `aspnet:10.0.16`, by digest.
+
+### Changed
+
+- **The image holds its own platform's files alone:** restored and published for the platform it is built for
+  (`-a $TARGETARCH`), it no longer carries the avatars' image library for every platform the package ships (Windows'
+  with its debug symbols among them) — about 350 MB instead of about 990 MB.
+- The pull request's checks run with a token that reads the repository and nothing else.
+
 ## [0.9.0] - 2026-12-08
 
 ### Security
