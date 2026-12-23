@@ -4,25 +4,36 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
+  <!-- The shared checks' settings a restore must see: NuGet's restore reads no package's props, so they are the
+       repository's, the same text in every one, and the package's build checks them. A vulnerable package, transitive
+       ones too, fails the restore; no project overrides a central version. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+  </PropertyGroup>
+
   <!-- The platform's shared checks hold every project of this repository: analyzers as errors, the C# style, the
        banned APIs, the reference checks, the audit of vulnerable packages. -->
   <ItemGroup>
-    <GlobalPackageReference Include="Platform.Shared.Build" Version="1.40.0" />
+    <GlobalPackageReference Include="Platform.Shared.Build" Version="1.41.0" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Platform Shared -->
-    <PackageVersion Include="Platform.Shared.Kernel" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Contracts" Version="1.40.0" />
+    <PackageVersion Include="Platform.Shared.Kernel" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Contracts" Version="1.41.0" />
     <PackageVersion Include="TurnBasedGame.Contracts" Version="1.4.0" />
-    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Web" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Security" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Messaging" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Storage" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Caching" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Validation" Version="1.40.0" />
-    <PackageVersion Include="Platform.Shared.Testing" Version="1.40.0" />
+    <PackageVersion Include="Platform.Shared.Infrastructure" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Web" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Security" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Messaging" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Storage" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Caching" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Validation" Version="1.41.0" />
+    <PackageVersion Include="Platform.Shared.Testing" Version="1.41.0" />
 
     <!-- ASP.NET Core -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
